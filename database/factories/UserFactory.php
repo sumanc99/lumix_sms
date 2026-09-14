@@ -43,8 +43,17 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function staff(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'staff_id' => 'LUM-' . fake()->unique()->numerify('####'),
+            'gender' => fake()->randomElement(['male', 'female']),
+            'is_active' => true,
+        ]);
+    }
+
     /**
      * Indicate that the model has two-factor authentication configured.
      */
-    public function withTwoFactor(): static {}
+    // public function withTwoFactor(): static {}
 }
