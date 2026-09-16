@@ -3,23 +3,133 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        /*
+        |--------------------------------------------------------------------------
+        | Permissions
+        |--------------------------------------------------------------------------
+        */
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $permissions = [
+            // 'manage_users',
+            // 'manage_roles',
+            // 'manage_permissions',
+
+            'manage_schools'
+            // 'manage_faculties',
+            // 'manage_departments',
+
+            // 'manage_students',
+            // 'manage_lecturers',
+
+            // 'manage_courses',
+            // 'assign_courses',
+
+            // 'manage_cbt_tests',
+            // 'manage_cbt_questions',
+            // 'manage_cbt_attempts',
+            // 'view_results',
+        ];
+
+        foreach ($permissions as $permission) {
+            DB::table('permissions')->insert([
+                'name' => $permission,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Roles
+        |--------------------------------------------------------------------------
+        */
+
+        $roles = [
+            'Super Admin',
+            'Admin',
+            'HOD',
+            'Lecturer',
+            'Exam Officer',
+            'Student',
+        ];
+
+        foreach ($roles as $role) {
+            DB::table('roles')->insert([
+                'name' => $role,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Users
+        |--------------------------------------------------------------------------
+        */
+
+        $superAdmin = User::create([
+            'name' => 'Super Admin',
+            'email' => 'admin@example.com',
+            'password' => Hash::make('password'),
+            'is_active' => true,
         ]);
+
+        /*
+        |--------------------------------------------------------------------------
+        | Get Role IDs
+        |--------------------------------------------------------------------------
+        */
+
+        $superAdminRole = DB::table('roles')
+            ->where('name', 'Super Admin')
+            ->first();
+
+     
+        /*
+        |--------------------------------------------------------------------------
+        | Assign Roles To Users
+        |--------------------------------------------------------------------------
+        */
+
+        DB::table('role_user')->insert([
+            [
+                'user_id' => $superAdmin->id,
+                'role_id' => $superAdminRole->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            
+        ]);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Super Admin Permissions
+        |--------------------------------------------------------------------------
+        */
+
+        $superAdminPermissions = DB::table('permissions')
+            ->pluck('id');
+
+        foreach ($superAdminPermissions as $permissionId) {
+            DB::table('permission_role')->insert([
+                'role_id' => $superAdminRole->id,
+                'permission_id' => $permissionId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+
     }
 }
