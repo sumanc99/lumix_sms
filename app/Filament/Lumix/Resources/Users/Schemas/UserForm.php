@@ -16,36 +16,37 @@ class UserForm
             ->components([
                 Select::make('school_id')
                     ->relationship('school', 'name'),
-                Select::make('department_id')
-                    ->relationship('department', 'name'),
+                // Select::make('department_id')
+                //     ->relationship('department', 'name'),
                 TextInput::make('name')
+                    ->label('Fullname')
                     ->required(),
                 TextInput::make('email')
                     ->label('Email address')
                     ->email()
-                    ->required(),
+                    ->required()
+                    ->maxLength(255)
+                    ->unique(ignoreRecord: true),
                 // DateTimePicker::make('email_verified_at'),
                 // TextInput::make('password')
                 //     ->password()
                 //     ->required(),
                 // TextInput::make('staff_id'),
-                 Select::make('roles')
-                ->label('User Role')
-                ->relationship('roles', 'name')
-                ->multiple()
-                ->preload()
-                ->searchable()
-                ->required(),
                 TextInput::make('password')
-    ->label('Password')
-    ->password()
-    ->revealable()
-    ->required(fn (string $operation): bool => $operation === 'create')
-    ->dehydrated(fn (?string $state): bool => filled($state)),
-    // ->dehydrateStateUsing(fn (string $state): string => Hash::make($state)),
-                TextInput::make('gender'),
+                    ->label('Password')
+                    ->password()
+                    ->revealable()
+                    ->required(fn (string $operation): bool => $operation === 'create')
+                    ->dehydrated(fn (?string $state): bool => filled($state)),
+                // ->dehydrateStateUsing(fn (string $state): string => Hash::make($state)),
+                Select::make('gender')
+                    ->options([
+                        'male' => 'Male',
+                        'female' => 'Female',
+                    ]),
                 Toggle::make('is_active')
-                    ->required(),
+                    // ->required()
+                    ->default(true),
             ]);
     }
 }
