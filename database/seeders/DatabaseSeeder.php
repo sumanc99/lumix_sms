@@ -4,8 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -22,13 +22,14 @@ class DatabaseSeeder extends Seeder
             // 'manage_roles',
             // 'manage_permissions',
 
-            'manage_schools'
+            'manage_schools',
             // 'manage_faculties',
             // 'manage_departments',
 
-            // 'manage_students',
+            'manage_students',
             // 'manage_lecturers',
 
+            'view_courses',
             // 'manage_courses',
             // 'assign_courses',
 
@@ -45,7 +46,6 @@ class DatabaseSeeder extends Seeder
                 'updated_at' => now(),
             ]);
         }
-
 
         /*
         |--------------------------------------------------------------------------
@@ -70,7 +70,6 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-
         /*
         |--------------------------------------------------------------------------
         | Users
@@ -94,7 +93,6 @@ class DatabaseSeeder extends Seeder
             ->where('name', 'Super Admin')
             ->first();
 
-     
         /*
         |--------------------------------------------------------------------------
         | Assign Roles To Users
@@ -108,9 +106,8 @@ class DatabaseSeeder extends Seeder
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
-            
-        ]);
 
+        ]);
 
         /*
         |--------------------------------------------------------------------------
@@ -129,7 +126,6 @@ class DatabaseSeeder extends Seeder
                 'updated_at' => now(),
             ]);
         }
-
 
     }
 }

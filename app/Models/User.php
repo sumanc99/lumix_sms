@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasRolesAndPermissions;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable implements FilamentUser
 {
-    use HasFactory, Notifiable;
+    use HasFactory, HasRolesAndPermissions, Notifiable;
 
     protected $fillable = [
         'school_id', 'department_id', 'staff_id', 'name', 'email',
@@ -45,11 +46,6 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasOne(Department::class, 'hod_id');
     }
 
-    public function roles(): BelongsToMany
-    {
-        return $this->belongsToMany(Role::class)->withTimestamps();
-    }
-
     // courses this user lectures (course_user pivot)
     public function coursesTaught(): BelongsToMany
     {
@@ -76,12 +72,11 @@ class User extends Authenticatable implements FilamentUser
             return $this->isAdmin();
         }
 
-        return false;
-    }
+        if ($panel->getId() === 'staff') {
+            return $this->isHod() || $this->isLecturer() || $this->isExamOfficer();
+        }
 
-    public function hasRole(string $role): bool
-    {
-        return $this->roles()->where('name', $role)->exists();
+        return false;
     }
 
     public function isSuperAdmin(): bool
@@ -92,5 +87,20 @@ class User extends Authenticatable implements FilamentUser
     public function isAdmin(): bool
     {
         return $this->hasRole('Admin');
+    }
+
+    public function isHod(): bool
+    {
+        return $this->hasRole('HOD');
+    }
+
+    public function isLecturer(): bool
+    {
+        return $this->hasRole('Lecturer');
+    }
+
+    public function isExamOfficer(): bool
+    {
+        return $this->hasRole('Exam Officer');
     }
 }

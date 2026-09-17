@@ -14,6 +14,11 @@ class Role extends Model
         return $this->belongsToMany(User::class)->withTimestamps();
     }
 
+    public function students(): BelongsToMany
+    {
+        return $this->belongsToMany(Student::class)->withTimestamps();
+    }
+
     public function permissions(): BelongsToMany
     {
         return $this->belongsToMany(Permission::class)->withTimestamps();
