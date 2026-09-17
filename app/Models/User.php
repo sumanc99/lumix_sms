@@ -7,10 +7,10 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Override;
 
 class User extends Authenticatable implements FilamentUser
 {
@@ -47,13 +47,28 @@ class User extends Authenticatable implements FilamentUser
 
     public function roles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class);
+        return $this->belongsToMany(Role::class)->withTimestamps();
     }
 
-    
+    // courses this user lectures (course_user pivot)
+    public function coursesTaught(): BelongsToMany
+    {
+        return $this->belongsToMany(Course::class, 'course_user')->withTimestamps();
+    }
+
+    public function cbtTestsCreated(): HasMany
+    {
+        return $this->hasMany(CbtTest::class, 'created_by');
+    }
+
+    public function approvedCourseRegistrations(): HasMany
+    {
+        return $this->hasMany(CourseRegistration::class, 'approved_by');
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
-       if ($panel->getId() === 'lumix') {
+        if ($panel->getId() === 'lumix') {
             return $this->roles()
                 ->where('name', 'Super Admin')
                 ->exists();

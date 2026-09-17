@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use Database\Factories\CbtTestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CbtTest extends Model
 {
-    /** @use HasFactory<\Database\Factories\CbtTestFactory> */
+    /** @use HasFactory<CbtTestFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -35,5 +37,15 @@ class CbtTest extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(CbtQuestion::class);
+    }
+
+    public function attempts(): HasMany
+    {
+        return $this->hasMany(CbtAttempt::class);
     }
 }

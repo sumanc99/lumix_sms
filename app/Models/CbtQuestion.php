@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\CbtQuestionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CbtQuestion extends Model
 {
-    /** @use HasFactory<\Database\Factories\CbtQuestionFactory> */
+    /** @use HasFactory<CbtQuestionFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -33,5 +34,10 @@ class CbtQuestion extends Model
     public function options(): HasMany
     {
         return $this->hasMany(CbtOption::class);
+    }
+
+    public function answers(): HasMany
+    {
+        return $this->hasMany(CbtAnswer::class);
     }
 }

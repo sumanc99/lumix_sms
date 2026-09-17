@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Course extends Model
 {
-    /** @use HasFactory<\Database\Factories\CourseFactory> */
+    /** @use HasFactory<CourseFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -39,18 +40,18 @@ class Course extends Model
     /**
      * Many-to-many: a lecturer can be assigned multiple courses.
      */
-    // public function lecturers(): BelongsToMany
-    // {
-    //     return $this->belongsToMany(User::class, 'course_lecturer');
-    // }
+    public function lecturers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'course_user')->withTimestamps();
+    }
 
-    // public function registrations(): HasMany
-    // {
-    //     return $this->hasMany(CourseRegistration::class);
-    // }
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(CourseRegistration::class);
+    }
 
-    // public function cbtTests(): HasMany
-    // {
-    //     return $this->hasMany(CbtTest::class);
-    // }
+    public function cbtTests(): HasMany
+    {
+        return $this->hasMany(CbtTest::class);
+    }
 }

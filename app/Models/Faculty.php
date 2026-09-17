@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Faculty extends Model
 {
@@ -23,19 +24,19 @@ class Faculty extends Model
         return $this->hasMany(Department::class);
     }
 
-//   public function students(): HasManyThrough
-// {
-//     return $this->hasManyThrough(Student::class, Department::class);
-// }
+    public function students(): HasManyThrough
+    {
+        return $this->hasManyThrough(Student::class, Department::class, 'faculty_id', 'department_id');
+    }
 
-// public function courses(): HasManyThrough
-// {
-//     return $this->hasManyThrough(Course::class, Department::class);
-// }
+    public function courses(): HasManyThrough
+    {
+        return $this->hasManyThrough(Course::class, Department::class, 'faculty_id', 'department_id');
+    }
 
-// public function staff(): HasManyThrough
-// {
-//     return $this->hasManyThrough(User::class, Department::class);
-// }
-
+    // staff
+    public function staff(): HasManyThrough
+    {
+        return $this->hasManyThrough(User::class, Department::class, 'faculty_id', 'department_id');
+    }
 }
