@@ -13,7 +13,7 @@ class CourseRegistration extends Model
     protected $fillable = [
         'student_id',
         'course_id',
-        'academic_session',
+        'academic_session_id',
         'status',
         'approved_by',
         'approved_at',
@@ -31,6 +31,11 @@ class CourseRegistration extends Model
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
+    }
+
+    public function academicSession(): BelongsTo
+    {
+        return $this->belongsTo(AcademicSession::class);
     }
 
     public function approvedBy(): BelongsTo

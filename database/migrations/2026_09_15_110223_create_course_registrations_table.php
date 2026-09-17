@@ -13,8 +13,9 @@ return new class extends Migration
             $table->foreignId('student_id')->constrained()->cascadeOnDelete();
             $table->foreignId('course_id')->constrained()->cascadeOnDelete();
 
-          
-            $table->string('academic_session')->nullable();
+            // required: the unique index below relies on it never being null,
+            // since NULL != NULL would otherwise let duplicate registrations through
+            $table->foreignId('academic_session_id')->constrained()->cascadeOnDelete();
 
             $table->enum('status', ['pending', 'approved', 'rejected'])->default('pending');
             $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
@@ -22,7 +23,7 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->unique(['student_id', 'course_id', 'academic_session']);
+            $table->unique(['student_id', 'course_id', 'academic_session_id']);
         });
     }
 

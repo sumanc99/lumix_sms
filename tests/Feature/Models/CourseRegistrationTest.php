@@ -1,11 +1,13 @@
 <?php
 
+use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -25,25 +27,26 @@ function setupCourseRegistrationDeps(): array
         'school_id' => $school->id,
         'department_id' => $department->id,
     ]);
+    $academicSession = AcademicSession::factory()->create(['school_id' => $school->id]);
 
-    return compact('school', 'faculty', 'department', 'course', 'student');
+    return compact('school', 'faculty', 'department', 'course', 'student', 'academicSession');
 }
 
 it('creates the course_registrations table with expected columns', function () {
     expect(Schema::hasTable('course_registrations'))->toBeTrue();
 
-    foreach (['student_id', 'course_id', 'academic_session', 'status', 'approved_by', 'approved_at'] as $column) {
+    foreach (['student_id', 'course_id', 'academic_session_id', 'status', 'approved_by', 'approved_at'] as $column) {
         expect(Schema::hasColumn('course_registrations', $column))->toBeTrue("Missing column: {$column}");
     }
 });
 
 it('defaults status to pending', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
 
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -57,25 +60,25 @@ it('defaults status to pending', function () {
 });
 
 it('only allows pending, approved, or rejected as status', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
 
     expect(fn () => DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'status' => 'maybe',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('prevents duplicate registration for the same student, course, and session', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
 
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -83,19 +86,20 @@ it('prevents duplicate registration for the same student, course, and session', 
     expect(fn () => DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('allows the same student and course to register across different sessions', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'school' => $school, 'academicSession' => $sessionA] = setupCourseRegistrationDeps();
+    $sessionB = AcademicSession::factory()->create(['school_id' => $school->id]);
 
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $sessionA->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -103,7 +107,7 @@ it('allows the same student and course to register across different sessions', f
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2026/2027',
+        'academic_session_id' => $sessionB->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -115,13 +119,13 @@ it('allows the same student and course to register across different sessions', f
 });
 
 it('records who approved a registration and when', function () {
-    ['course' => $course, 'student' => $student, 'school' => $school] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'school' => $school, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
     $hod = User::factory()->staff()->create(['school_id' => $school->id]);
 
     $id = DB::table('course_registrations')->insertGetId([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'status' => 'approved',
         'approved_by' => $hod->id,
         'approved_at' => now(),
@@ -137,13 +141,13 @@ it('records who approved a registration and when', function () {
 });
 
 it('sets approved_by to null when the approving user is deleted, without deleting the registration', function () {
-    ['course' => $course, 'student' => $student, 'school' => $school] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'school' => $school, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
     $hod = User::factory()->staff()->create(['school_id' => $school->id]);
 
     $id = DB::table('course_registrations')->insertGetId([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'status' => 'approved',
         'approved_by' => $hod->id,
         'created_at' => now(),
@@ -159,12 +163,12 @@ it('sets approved_by to null when the approving user is deleted, without deletin
 });
 
 it('deletes the registration when the student is deleted', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
 
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -175,12 +179,12 @@ it('deletes the registration when the student is deleted', function () {
 });
 
 it('deletes the registration when the course is deleted', function () {
-    ['course' => $course, 'student' => $student] = setupCourseRegistrationDeps();
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
 
     DB::table('course_registrations')->insert([
         'student_id' => $student->id,
         'course_id' => $course->id,
-        'academic_session' => '2025/2026',
+        'academic_session_id' => $academicSession->id,
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -188,4 +192,20 @@ it('deletes the registration when the course is deleted', function () {
     $course->delete();
 
     expect(DB::table('course_registrations')->where('course_id', $course->id)->count())->toBe(0);
+});
+
+it('deletes the registration when the academic session is deleted', function () {
+    ['course' => $course, 'student' => $student, 'academicSession' => $academicSession] = setupCourseRegistrationDeps();
+
+    DB::table('course_registrations')->insert([
+        'student_id' => $student->id,
+        'course_id' => $course->id,
+        'academic_session_id' => $academicSession->id,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $academicSession->delete();
+
+    expect(DB::table('course_registrations')->where('academic_session_id', $academicSession->id)->count())->toBe(0);
 });

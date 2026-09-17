@@ -10,7 +10,6 @@ class School extends Model
 {
     use HasFactory;
 
-
     protected $fillable = [
         'name', 'short_name', 'slug', 'address', 'email',
         'phone', 'logo_path', 'is_active',
@@ -20,7 +19,7 @@ class School extends Model
         'is_active' => 'boolean',
     ];
 
-     public function faculties(): HasMany
+    public function faculties(): HasMany
     {
         return $this->hasMany(Faculty::class);
     }
@@ -43,5 +42,10 @@ class School extends Model
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class);
+    }
+
+    public function academicSessions(): HasMany
+    {
+        return $this->hasMany(AcademicSession::class);
     }
 }
