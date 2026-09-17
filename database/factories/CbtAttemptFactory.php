@@ -3,6 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\CbtAttempt;
+use App\Models\CbtTest;
+use App\Models\Student;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,7 +20,12 @@ class CbtAttemptFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'cbt_test_id' => CbtTest::factory(),
+            'student_id' => Student::factory(),
+            'started_at' => null,
+            'submitted_at' => null,
+            'status' => 'in_progress',
+            'score' => null,
         ];
     }
 }
