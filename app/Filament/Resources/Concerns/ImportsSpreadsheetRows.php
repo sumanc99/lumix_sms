@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Filament\Resources\Concerns;
+
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use OpenSpout\Reader\CSV\Reader as CsvReader;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
+
+/**
+ * Parses an uploaded CSV/XLSX file (from the local disk) into plain PHP
+ * arrays, synchronously, in the current request. No queues, jobs, or
+ * background processing are involved.
+ */
+trait ImportsSpreadsheetRows
+{
+    /**
+     * @return array<int, array<string, string>> rows keyed by the lower-cased, trimmed column headers from the first row
+     */
+    protected function parseSpreadsheetRows(string $storagePath): array
+    {
+        $fullPath = Storage::disk('local')->path($storagePath);
+        $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+
+        $reader = match ($extension) {
+            'csv' => new CsvReader,
+            'xlsx' => new XlsxReader,
+            default => null,
+        };
+
+        if (! $reader) {
+            return [];
+        }
+
+        $rows = [];
+        $headers = [];
+        $isFirstRow = true;
+
+        $reader->open($fullPath);
+
+        foreach ($reader->getSheetIterator() as $sheet) {
+            foreach ($sheet->getRowIterator() as $row) {
+                $cells = array_map(
+                    fn ($value): string => trim((string) $value),
+                    $row->toArray(),
+                );
+
+                if ($isFirstRow) {
+                    $headers = array_map(fn (string $value): string => Str::lower($value), $cells);
+                    $isFirstRow = false;
+
+                    continue;
+                }
+
+                if (implode('', $cells) === '') {
+                    continue;
+                }
+
+                $length = min(count($headers), count($cells));
+
+                $rows[] = array_combine(
+                    array_slice($headers, 0, $length),
+                    array_slice($cells, 0, $length),
+                );
+            }
+
+            break;
+        }
+
+        $reader->close();
+
+        return $rows;
+    }
+}

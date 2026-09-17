@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Faculties;
 
+use App\Filament\Resources\Faculties\Pages\BulkCreateFaculties;
 use App\Filament\Resources\Faculties\Pages\CreateFaculty;
 use App\Filament\Resources\Faculties\Pages\EditFaculty;
 use App\Filament\Resources\Faculties\Pages\ListFaculties;
@@ -13,7 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-
+use Illuminate\Database\Eloquent\Builder;
 
 class FacultyResource extends Resource
 {
@@ -23,8 +24,6 @@ class FacultyResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-   
-
     public static function form(Schema $schema): Schema
     {
         return FacultyForm::configure($schema);
@@ -33,6 +32,12 @@ class FacultyResource extends Resource
     public static function table(Table $table): Table
     {
         return FacultiesTable::configure($table);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->where('school_id', auth()->user()->school_id);
     }
 
     public static function getRelations(): array
@@ -47,6 +52,7 @@ class FacultyResource extends Resource
         return [
             'index' => ListFaculties::route('/'),
             'create' => CreateFaculty::route('/create'),
+            'bulk-create' => BulkCreateFaculties::route('/bulk-create'),
             'edit' => EditFaculty::route('/{record}/edit'),
         ];
     }

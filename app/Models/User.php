@@ -69,17 +69,28 @@ class User extends Authenticatable implements FilamentUser
     public function canAccessPanel(Panel $panel): bool
     {
         if ($panel->getId() === 'lumix') {
-            return $this->roles()
-                ->where('name', 'Super Admin')
-                ->exists();
+            return $this->isSuperAdmin();
         }
 
         if ($panel->getId() === 'admin') {
-            return $this->roles()
-                ->where('name', 'Admin')
-                ->exists();
+            return $this->isAdmin();
         }
 
         return false;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->roles()->where('name', $role)->exists();
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole('Super Admin');
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole('Admin');
     }
 }

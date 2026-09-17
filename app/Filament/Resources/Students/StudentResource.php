@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Students;
 
+use App\Filament\Resources\Students\Pages\BulkCreateStudents;
 use App\Filament\Resources\Students\Pages\CreateStudent;
 use App\Filament\Resources\Students\Pages\EditStudent;
 use App\Filament\Resources\Students\Pages\ListStudents;
@@ -13,7 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-
+use Illuminate\Database\Eloquent\Builder;
 
 class StudentResource extends Resource
 {
@@ -23,8 +24,6 @@ class StudentResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-  
-
     public static function form(Schema $schema): Schema
     {
         return StudentForm::configure($schema);
@@ -33,6 +32,12 @@ class StudentResource extends Resource
     public static function table(Table $table): Table
     {
         return StudentsTable::configure($table);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->where('school_id', auth()->user()->school_id);
     }
 
     public static function getRelations(): array
@@ -47,6 +52,7 @@ class StudentResource extends Resource
         return [
             'index' => ListStudents::route('/'),
             'create' => CreateStudent::route('/create'),
+            'bulk-create' => BulkCreateStudents::route('/bulk-create'),
             'edit' => EditStudent::route('/{record}/edit'),
         ];
     }

@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Departments;
 
-
+use App\Filament\Resources\Departments\Pages\BulkCreateDepartments;
 use App\Filament\Resources\Departments\Pages\CreateDepartment;
 use App\Filament\Resources\Departments\Pages\EditDepartment;
 use App\Filament\Resources\Departments\Pages\ListDepartments;
@@ -14,7 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-
+use Illuminate\Database\Eloquent\Builder;
 
 class DepartmentResource extends Resource
 {
@@ -24,7 +24,6 @@ class DepartmentResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
-  
     public static function form(Schema $schema): Schema
     {
         return DepartmentForm::configure($schema);
@@ -33,6 +32,12 @@ class DepartmentResource extends Resource
     public static function table(Table $table): Table
     {
         return DepartmentsTable::configure($table);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->where('school_id', auth()->user()->school_id);
     }
 
     public static function getRelations(): array
@@ -47,6 +52,7 @@ class DepartmentResource extends Resource
         return [
             'index' => ListDepartments::route('/'),
             'create' => CreateDepartment::route('/create'),
+            'bulk-create' => BulkCreateDepartments::route('/bulk-create'),
             'edit' => EditDepartment::route('/{record}/edit'),
         ];
     }
