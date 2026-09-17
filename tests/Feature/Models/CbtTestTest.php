@@ -1,10 +1,13 @@
 <?php
 
+use App\Models\CbtTest;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
 use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -61,7 +64,7 @@ it('only allows draft, live, or closed as status', function () {
         'status' => 'archived',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('allows starts_at and ends_at to be nullable', function () {
@@ -137,4 +140,96 @@ it('deletes the cbt test when the creating lecturer is deleted', function () {
     $lecturer->delete();
 
     expect(DB::table('cbt_tests')->where('created_by', $lecturer->id)->count())->toBe(0);
+});
+
+it('belongs to a course', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+    ]);
+
+    expect($test->course)->toBeInstanceOf(Course::class);
+    expect($test->course->id)->toBe($course->id);
+});
+
+it('belongs to a creator', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+    ]);
+
+    expect($test->createdBy)->toBeInstanceOf(User::class);
+    expect($test->createdBy->id)->toBe($lecturer->id);
+});
+
+it('defaults status to draft via factory', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+    ]);
+
+    expect($test->status)->toBe('draft');
+});
+
+it('can be created in a live state', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->live()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+    ]);
+
+    expect($test->status)->toBe('live');
+    expect($test->starts_at)->not->toBeNull();
+    expect($test->ends_at)->not->toBeNull();
+});
+
+it('casts starts_at and ends_at to datetime', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+        'starts_at' => now(),
+        'ends_at' => now()->addHour(),
+    ]);
+
+    expect($test->starts_at)->toBeInstanceOf(CarbonInterface::class);
+    expect($test->ends_at)->toBeInstanceOf(CarbonInterface::class);
+});
+
+it('casts duration_minutes to an integer', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+        'duration_minutes' => '60', // deliberately a string
+    ]);
+
+    expect($test->duration_minutes)->toBeInt();
+    expect($test->duration_minutes)->toBe(60);
+});
+
+it('can transition from draft to live to closed', function () {
+    ['course' => $course, 'lecturer' => $lecturer] = setupCbtTestDeps();
+
+    $test = CbtTest::factory()->create([
+        'course_id' => $course->id,
+        'created_by' => $lecturer->id,
+    ]);
+
+    expect($test->status)->toBe('draft');
+
+    $test->update(['status' => 'live']);
+    expect($test->fresh()->status)->toBe('live');
+
+    $test->update(['status' => 'closed']);
+    expect($test->fresh()->status)->toBe('closed');
 });
