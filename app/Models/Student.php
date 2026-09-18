@@ -3,13 +3,15 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasRolesAndPermissions;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class Student extends Authenticatable
+class Student extends Authenticatable implements FilamentUser
 {
     use HasFactory, HasRolesAndPermissions, Notifiable;
 
@@ -43,5 +45,10 @@ class Student extends Authenticatable
     public function cbtAttempts(): HasMany
     {
         return $this->hasMany(CbtAttempt::class);
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $panel->getId() === 'student';
     }
 }
