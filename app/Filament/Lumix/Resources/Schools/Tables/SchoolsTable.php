@@ -16,13 +16,24 @@ class SchoolsTable
         return $table
             ->columns([
                 TextColumn::make('name')
+                    ->label("School Name")
                     ->searchable(),
                 // TextColumn::make('short_name')
                 //     ->searchable(),
                 // TextColumn::make('slug')
                 //     ->searchable(),
+                TextColumn::make('department_students_count')
+                    ->label('Students')
+                    ->counts('departmentStudents')
+                    ->badge()
+                    ->color('info')
+                    ->sortable(),
                 TextColumn::make('address')
-                    ->searchable(),
+                    ->searchable()
+                    ->limit(40)
+                    ->tooltip(fn (TextColumn $column): ?string => strlen((string) $column->getState()) > $column->getCharacterLimit()
+                        ? $column->getState()
+                        : null),
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),

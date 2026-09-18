@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class School extends Model
 {
@@ -37,6 +38,14 @@ class School extends Model
     public function students(): HasMany
     {
         return $this->hasMany(Student::class);
+    }
+
+    /**
+     * Every student enrolled in any department (across all faculties) of this school.
+     */
+    public function departmentStudents(): HasManyThrough
+    {
+        return $this->hasManyThrough(Student::class, Department::class);
     }
 
     public function courses(): HasMany
