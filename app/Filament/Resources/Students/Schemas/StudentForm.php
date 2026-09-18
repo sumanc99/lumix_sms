@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\Students\Schemas;
 
 use App\Models\Level;
+use App\Models\Student;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rules\Unique;
 
 class StudentForm
 {
@@ -24,7 +27,14 @@ class StudentForm
                 TextInput::make('matric_number')
                     ->required()
                     ->maxLength(255)
-                    ->unique(ignoreRecord: true),
+                    // unique per school + faculty + department, not globally
+                    ->unique(
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn (Unique $rule, Get $get) => Student::scopeMatricNumberRule($rule, auth()->user()->school_id, $get('department_id')),
+                    )
+                    ->validationMessages([
+                        'unique' => 'This matric number is already used by another student in the same school, faculty and department.',
+                    ]),
                 TextInput::make('name')
                     ->required()
                     ->maxLength(255),

@@ -5,8 +5,12 @@ namespace App\Filament\Staff\Resources\Students;
 use App\Filament\Staff\Resources\Students\Pages\CreateStudent;
 use App\Filament\Staff\Resources\Students\Pages\EditStudent;
 use App\Filament\Staff\Resources\Students\Pages\ListStudents;
+use App\Filament\Staff\Resources\Students\Pages\SelectDepartment;
+use App\Filament\Staff\Resources\Students\Pages\SelectLevel;
 use App\Filament\Staff\Resources\Students\Schemas\StudentForm;
 use App\Filament\Staff\Resources\Students\Tables\StudentsTable;
+use App\Models\Department;
+use App\Models\Level;
 use App\Models\Student;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -14,12 +18,15 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class StudentResource extends Resource
 {
     protected static ?string $model = Student::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -78,6 +85,79 @@ class StudentResource extends Resource
         return $query;
     }
 
+    /**
+     * The one department an HOD works in, or null for staff who span
+     * departments (Exam Officer, Lecturer) - those pick a department first.
+     */
+    public static function getFixedDepartmentId(): ?int
+    {
+        $user = auth()->user();
+
+        if ($user->isHod() && ! $user->isExamOfficer() && ! $user->isLecturer()) {
+            return $user->department_id;
+        }
+
+        return null;
+    }
+
+    /**
+     * A department of the user's school that has students this user may see
+     * (an HOD's own department is always allowed), otherwise a 404.
+     */
+    public static function resolveDepartment(int|string $id): Department
+    {
+        $department = Department::query()
+            ->where('school_id', auth()->user()->school_id)
+            ->findOrFail($id);
+
+        abort_unless(
+            $department->getKey() === auth()->user()->department_id
+                || static::getEloquentQuery()->where('department_id', $department->getKey())->exists(),
+            404,
+        );
+
+        return $department;
+    }
+
+    /**
+     * Visible students per level for one department (only levels that have students).
+     *
+     * @return Collection<int, array{code: string|null, label: string, count: int}>
+     */
+    public static function getLevelCounts(int $departmentId): Collection
+    {
+        $counts = static::getEloquentQuery()
+            ->where('department_id', $departmentId)
+            ->reorder()
+            ->selectRaw('level, count(*) as total')
+            ->groupBy('level')
+            ->pluck('total', 'level');
+
+        $rows = collect(Level::optionsForSchool(auth()->user()->school_id))
+            ->map(fn (string $label, string $code): array => ['code' => $code, 'label' => $label, 'count' => (int) ($counts[$code] ?? 0)]);
+
+        foreach ($counts->except(array_merge($rows->keys()->all(), [''])) as $code => $total) {
+            $rows->put((string) $code, ['code' => (string) $code, 'label' => (string) $code, 'count' => (int) $total]);
+        }
+
+        if (($counts[''] ?? 0) > 0) {
+            $rows->put('', ['code' => null, 'label' => 'No level set', 'count' => (int) $counts['']]);
+        }
+
+        return $rows->filter(fn (array $row): bool => $row['count'] > 0)->values();
+    }
+
+    /**
+     * URL of the student list for one department and level (null level = students without one).
+     */
+    public static function getListUrl(int $departmentId, ?string $levelCode): string
+    {
+        return static::getUrl('list', [
+            'department' => $departmentId,
+            'level' => $levelCode ?: ListStudents::NO_LEVEL,
+        ]);
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -88,7 +168,9 @@ class StudentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListStudents::route('/'),
+            'index' => SelectDepartment::route('/'),
+            'levels' => SelectLevel::route('/department/{department}'),
+            'list' => ListStudents::route('/department/{department}/level/{level}'),
             'create' => CreateStudent::route('/create'),
             'edit' => EditStudent::route('/{record}/edit'),
         ];

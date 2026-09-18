@@ -154,7 +154,7 @@ class BulkCreateStudents extends Page
         $created = [];
         $failed = [];
         $seenEmails = [];
-        $seenMatricNumbers = [];
+        $seenMatricNumbers = []; // keyed by department, since matric numbers are only unique within one
 
         foreach ($rows as $index => $row) {
             $rowNumber = $index + 1;
@@ -183,7 +183,9 @@ class BulkCreateStudents extends Page
                 continue;
             }
 
-            if (in_array($email, $seenEmails, true) || in_array($matricNumber, $seenMatricNumbers, true)) {
+            $matricKey = $departmentId.'|'.$matricNumber;
+
+            if (in_array($email, $seenEmails, true) || in_array($matricKey, $seenMatricNumbers, true)) {
                 $failed[] = "Row {$rowNumber} ({$email}): duplicate in this list.";
 
                 continue;
@@ -191,7 +193,11 @@ class BulkCreateStudents extends Page
 
             if (
                 Student::query()->where('email', $email)->exists()
-                || Student::query()->where('matric_number', $matricNumber)->exists()
+                || Student::query()
+                    ->where('school_id', $schoolId)
+                    ->where('department_id', $departmentId)
+                    ->where('matric_number', $matricNumber)
+                    ->exists()
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): already exists.";
 
@@ -215,7 +221,7 @@ class BulkCreateStudents extends Page
             }
 
             $seenEmails[] = $email;
-            $seenMatricNumbers[] = $matricNumber;
+            $seenMatricNumbers[] = $matricKey;
             $created[] = $email;
         }
 

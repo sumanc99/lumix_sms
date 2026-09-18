@@ -10,11 +10,22 @@ class EditStudent extends EditRecord
 {
     protected static string $resource = StudentResource::class;
 
+    protected function getRedirectUrl(): ?string
+    {
+        return $this->listUrl();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->successRedirectUrl(fn (): string => $this->listUrl()),
         ];
+    }
+
+    protected function listUrl(): string
+    {
+        return StudentResource::getListUrl($this->getRecord()->department_id, $this->getRecord()->level);
     }
 
     protected function mutateFormDataBeforeSave(array $data): array

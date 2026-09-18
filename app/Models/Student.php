@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Validation\Rules\Unique;
 
 class Student extends Authenticatable implements FilamentUser
 {
@@ -27,9 +28,37 @@ class Student extends Authenticatable implements FilamentUser
         'password' => 'hashed',
     ];
 
+    protected static function booted(): void
+    {
+        // The faculty is always the department's faculty, so it is derived
+        // here rather than accepted from input.
+        static::saving(function (Student $student): void {
+            if ($student->department_id !== null && ($student->isDirty('department_id') || $student->faculty_id === null)) {
+                $student->faculty_id = Department::query()->whereKey($student->department_id)->value('faculty_id');
+            }
+        });
+    }
+
+    /**
+     * Narrows a "unique matric_number" rule to one school + faculty + department.
+     * The faculty comes from the department, never from request input.
+     */
+    public static function scopeMatricNumberRule(Unique $rule, int|string|null $schoolId, int|string|null $departmentId): Unique
+    {
+        return $rule
+            ->where('school_id', $schoolId)
+            ->where('faculty_id', Department::query()->whereKey($departmentId)->value('faculty_id'))
+            ->where('department_id', $departmentId);
+    }
+
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
+    }
+
+    public function faculty(): BelongsTo
+    {
+        return $this->belongsTo(Faculty::class);
     }
 
     public function department(): BelongsTo

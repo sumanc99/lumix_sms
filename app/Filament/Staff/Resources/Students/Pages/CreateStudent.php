@@ -9,6 +9,11 @@ class CreateStudent extends CreateRecord
 {
     protected static string $resource = StudentResource::class;
 
+    protected function getRedirectUrl(): string
+    {
+        return StudentResource::getListUrl($this->getRecord()->department_id, $this->getRecord()->level);
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $user = auth()->user();
