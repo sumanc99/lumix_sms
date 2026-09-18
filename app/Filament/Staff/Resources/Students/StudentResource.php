@@ -9,10 +9,14 @@ use App\Filament\Staff\Resources\Students\Pages\SelectDepartment;
 use App\Filament\Staff\Resources\Students\Pages\SelectLevel;
 use App\Filament\Staff\Resources\Students\Schemas\StudentForm;
 use App\Filament\Staff\Resources\Students\Tables\StudentsTable;
+use App\Models\AcademicSession;
+use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Level;
 use App\Models\Student;
 use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -91,13 +95,7 @@ class StudentResource extends Resource
      */
     public static function getFixedDepartmentId(): ?int
     {
-        $user = auth()->user();
-
-        if ($user->isHod() && ! $user->isExamOfficer() && ! $user->isLecturer()) {
-            return $user->department_id;
-        }
-
-        return null;
+        return auth()->user()->getSingleDepartmentId();
     }
 
     /**
@@ -156,6 +154,43 @@ class StudentResource extends Resource
             'department' => $departmentId,
             'level' => $levelCode ?: ListStudents::NO_LEVEL,
         ]);
+    }
+
+    /**
+     * HOD action: give the students of their own department (optionally one
+     * level) their core courses for the current session. Authorised again on
+     * the server, not just hidden in the UI.
+     */
+    public static function makeAllocateAction(int $departmentId, ?string $levelCode = null): Action
+    {
+        return Action::make('allocateCourses')
+            ->label('Allocate core courses')
+            ->icon(Heroicon::OutlinedClipboardDocumentList)
+            ->visible(fn (): bool => static::getFixedDepartmentId() === $departmentId)
+            ->requiresConfirmation()
+            ->modalDescription('Adds each student\'s core courses to their draft course list for the current session. Lists already submitted or approved are not changed.')
+            ->action(function () use ($departmentId, $levelCode): void {
+                abort_unless(static::getFixedDepartmentId() === $departmentId, 403);
+
+                $user = auth()->user();
+                $session = AcademicSession::currentFor($user->school_id);
+
+                if (! $session) {
+                    Notification::make()->warning()->title('No current academic session')->body('Ask your school admin to mark a session as current.')->send();
+
+                    return;
+                }
+
+                $result = CourseRegistrationSubmission::allocateForDepartment(
+                    static::resolveDepartment($departmentId),
+                    $session,
+                    $levelCode,
+                );
+
+                Notification::make()->success()
+                    ->title("{$result['courses']} course(s) allocated to {$result['students']} student(s)")
+                    ->send();
+            });
     }
 
     public static function getRelations(): array

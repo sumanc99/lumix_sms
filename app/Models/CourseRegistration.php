@@ -14,12 +14,17 @@ class CourseRegistration extends Model
         'student_id',
         'course_id',
         'academic_session_id',
+        'is_carryover',
+        'student_level_code',
+        'course_level_code',
+        'source',
         'status',
         'approved_by',
         'approved_at',
     ];
 
     protected $casts = [
+        'is_carryover' => 'boolean',
         'approved_at' => 'datetime',
     ];
 

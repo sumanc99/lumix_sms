@@ -1,4 +1,5 @@
 <?php
+
 // database/factories/DepartmentFactory.php
 
 namespace Database\Factories;
@@ -14,8 +15,8 @@ class DepartmentFactory extends Factory
     {
         return [
             'school_id' => School::factory(),
-            'faculty_id' => Faculty::factory(),
-            'name' => fake()->unique()->word() . ' Department',
+            'faculty_id' => fn (array $attributes) => Faculty::factory()->create(['school_id' => $attributes['school_id']])->id,
+            'name' => fake()->unique()->word().' Department',
             'code' => strtoupper(fake()->unique()->lexify('???')),
             'hod_id' => null, // assign explicitly via ->withHod() when needed
         ];

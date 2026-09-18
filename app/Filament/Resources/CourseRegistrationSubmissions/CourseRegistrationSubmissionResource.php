@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Filament\Resources\CourseRegistrationSubmissions;
+
+use App\Filament\Resources\Concerns\DrillDown\DrillDownSource;
+use App\Filament\Resources\Concerns\DrillDown\ProvidesDrillDown;
+use App\Filament\Resources\Concerns\DrillDown\RegistrationDrillDownSource;
+use App\Filament\Resources\CourseRegistrationSubmissions\Pages\ListCourseRegistrationSubmissions;
+use App\Filament\Resources\CourseRegistrationSubmissions\Pages\ReviewCourseRegistration;
+use App\Filament\Resources\CourseRegistrationSubmissions\Pages\SelectDepartment;
+use App\Filament\Resources\CourseRegistrationSubmissions\Pages\SelectFaculty;
+use App\Filament\Resources\CourseRegistrationSubmissions\Pages\SelectLevel;
+use App\Filament\Staff\Resources\CourseRegistrationSubmissions\Tables\CourseRegistrationSubmissionsTable;
+use App\Models\CourseRegistration;
+use App\Models\CourseRegistrationSubmission;
+use BackedEnum;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * The Admin's fallback view of course lists, drilled down
+ * Faculty -> Department -> Level -> Students -> Course registration.
+ */
+class CourseRegistrationSubmissionResource extends Resource
+{
+    use ProvidesDrillDown;
+
+    protected static ?string $model = CourseRegistrationSubmission::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
+
+    protected static ?string $navigationLabel = 'Course Approvals';
+
+    protected static ?string $modelLabel = 'course list';
+
+    protected static ?int $navigationSort = 8;
+
+    public static function table(Table $table): Table
+    {
+        return CourseRegistrationSubmissionsTable::configure($table, static::class);
+    }
+
+    /**
+     * Which lists this user may ever see (submitted, approved or rejected; a
+     * draft is not the reviewer's concern yet).
+     */
+    public static function getScopedQuery(): Builder
+    {
+        $user = auth()->user();
+
+        return CourseRegistrationSubmission::query()
+            ->whereHas('student', fn (Builder $students) => $students
+                ->where('school_id', $user->school_id))
+            ->where('status', '!=', CourseRegistrationSubmission::DRAFT);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return static::getScopedQuery()
+            ->with(['student.department', 'student.faculty', 'academicSession'])
+            ->addSelect(['registrations_count' => CourseRegistration::query()
+                ->selectRaw('count(*)')
+                ->whereColumn('course_registrations.student_id', 'course_registration_submissions.student_id')
+                ->whereColumn('course_registrations.academic_session_id', 'course_registration_submissions.academic_session_id'),
+            ]);
+    }
+
+    public static function getDrillDownSource(): DrillDownSource
+    {
+        return new RegistrationDrillDownSource(static::getScopedQuery(), null);
+    }
+
+    public static function getDrillDownUnit(): string
+    {
+        return 'Course list';
+    }
+
+    public static function getDrillDownBadge(int $attention): ?string
+    {
+        return $attention > 0 ? "{$attention} awaiting approval" : null;
+    }
+
+    public static function getDrillDownEmptyMessage(): string
+    {
+        return 'No course lists have been submitted yet.';
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => SelectFaculty::route('/'),
+            'departments' => SelectDepartment::route('/faculty/{faculty}'),
+            'levels' => SelectLevel::route('/department/{department}'),
+            'list' => ListCourseRegistrationSubmissions::route('/department/{department}/level/{level}'),
+            'review' => ReviewCourseRegistration::route('/review/{record}'),
+        ];
+    }
+}

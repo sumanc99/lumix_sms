@@ -29,6 +29,22 @@ class Level extends Model
             ->exists();
     }
 
+    public function hasCourses(): bool
+    {
+        return Course::query()
+            ->where('school_id', $this->school_id)
+            ->where('level_code', $this->code)
+            ->exists();
+    }
+
+    /**
+     * A level cannot be deleted while students or courses still use it.
+     */
+    public function isInUse(): bool
+    {
+        return $this->hasStudents() || $this->hasCourses();
+    }
+
     /**
      * A school's level display names keyed by code, in display order.
      *

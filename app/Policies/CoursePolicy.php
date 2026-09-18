@@ -57,7 +57,7 @@ class CoursePolicy
         }
 
         if ($user->isHod() && $user->hasPermissionTo('view_courses')) {
-            return $user->department_id !== null && $course->department_id === $user->department_id;
+            return $user->department_id !== null && $this->isOwnOrSharedWithDepartment($course, $user->department_id);
         }
 
         if ($user->isExamOfficer() && $user->hasPermissionTo('view_courses')) {
@@ -65,5 +65,75 @@ class CoursePolicy
         }
 
         return false;
+    }
+
+    public function create(User|Student $user): bool
+    {
+        return $user instanceof User && ($user->isSuperAdmin() || $user->isAdmin());
+    }
+
+    public function update(User|Student $user, Course $course): bool
+    {
+        return $this->canManage($user, $course);
+    }
+
+    public function delete(User|Student $user, Course $course): bool
+    {
+        return $this->canManage($user, $course);
+    }
+
+    public function deleteAny(User|Student $user): bool
+    {
+        return $user instanceof User && ($user->isSuperAdmin() || $user->isAdmin());
+    }
+
+    /**
+     * Admins manage courses of their school; an HOD who has been granted
+     * `assign_courses` may assign lecturers to their own department's courses.
+     */
+    public function assignLecturers(User|Student $user, Course $course): bool
+    {
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        if ($this->canManage($user, $course)) {
+            return true;
+        }
+
+        return $user->isHod()
+            && $user->hasPermissionTo('assign_courses')
+            && $course->school_id === $user->school_id
+            && $user->department_id !== null
+            && $course->department_id === $user->department_id;
+    }
+
+    protected function canManage(User|Student $user, Course $course): bool
+    {
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $user->isAdmin() && $course->school_id === $user->school_id;
+    }
+
+    /**
+     * The HOD's own department course, or a shared elective open to their department.
+     */
+    protected function isOwnOrSharedWithDepartment(Course $course, int $departmentId): bool
+    {
+        if ($course->department_id !== null) {
+            return $course->department_id === $departmentId;
+        }
+
+        return Course::query()
+            ->whereKey($course->getKey())
+            ->whereNull('department_id')
+            ->availableToDepartment($departmentId)
+            ->exists();
     }
 }

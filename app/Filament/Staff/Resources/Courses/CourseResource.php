@@ -2,7 +2,15 @@
 
 namespace App\Filament\Staff\Resources\Courses;
 
+use App\Filament\Resources\Concerns\DrillDown\CourseDrillDownSource;
+use App\Filament\Resources\Concerns\DrillDown\DrillDownSource;
+use App\Filament\Resources\Concerns\DrillDown\HasSharedElectives;
 use App\Filament\Staff\Resources\Courses\Pages\ListCourses;
+use App\Filament\Staff\Resources\Courses\Pages\ListFacultyElectives;
+use App\Filament\Staff\Resources\Courses\Pages\ListSchoolElectives;
+use App\Filament\Staff\Resources\Courses\Pages\SelectDepartment;
+use App\Filament\Staff\Resources\Courses\Pages\SelectFaculty;
+use App\Filament\Staff\Resources\Courses\Pages\SelectLevel;
 use App\Filament\Staff\Resources\Courses\Pages\ViewCourse;
 use App\Filament\Staff\Resources\Courses\Schemas\CourseInfolist;
 use App\Filament\Staff\Resources\Courses\Tables\CoursesTable;
@@ -16,6 +24,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CourseResource extends Resource
 {
+    use HasSharedElectives;
+
     protected static ?string $model = Course::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
@@ -54,7 +64,8 @@ class CourseResource extends Resource
             }
 
             if ($user->isHod() && $user->hasPermissionTo('view_courses') && $user->department_id !== null) {
-                $scoped->orWhere('department_id', $user->department_id);
+                $scoped->orWhere('department_id', $user->department_id)
+                    ->orWhere(fn (Builder $shared) => $shared->whereNull('department_id')->availableToDepartment($user->department_id));
                 $hasScope = true;
             }
 
@@ -71,6 +82,21 @@ class CourseResource extends Resource
         return $query;
     }
 
+    public static function getDrillDownSource(): DrillDownSource
+    {
+        return new CourseDrillDownSource(static::getEloquentQuery(), auth()->user()->getSingleDepartmentId());
+    }
+
+    public static function getDrillDownUnit(): string
+    {
+        return 'Course';
+    }
+
+    public static function getDrillDownEmptyMessage(): string
+    {
+        return 'There are no courses to show yet.';
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -81,7 +107,12 @@ class CourseResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListCourses::route('/'),
+            'index' => SelectFaculty::route('/'),
+            'departments' => SelectDepartment::route('/faculty/{faculty}'),
+            'levels' => SelectLevel::route('/department/{department}'),
+            'list' => ListCourses::route('/department/{department}/level/{level}'),
+            'faculty-electives' => ListFacultyElectives::route('/electives/faculty/{faculty}'),
+            'school-electives' => ListSchoolElectives::route('/electives/school'),
             'view' => ViewCourse::route('/{record}'),
         ];
     }

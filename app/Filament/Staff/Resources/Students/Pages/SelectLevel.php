@@ -59,6 +59,7 @@ class SelectLevel extends Page
     protected function getHeaderActions(): array
     {
         return [
+            StudentResource::makeAllocateAction($this->departmentId),
             Action::make('create')
                 ->label('New student')
                 ->url(fn (): string => StudentResource::getUrl('create'))

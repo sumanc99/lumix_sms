@@ -46,10 +46,12 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasOne(Department::class, 'hod_id');
     }
 
-    // courses this user lectures (course_user pivot)
+    // courses this user lectures in the current session (course_user pivot)
     public function coursesTaught(): BelongsToMany
     {
-        return $this->belongsToMany(Course::class, 'course_user')->withTimestamps();
+        return $this->belongsToMany(Course::class, 'course_user')
+            ->withTimestamps()
+            ->wherePivotIn('academic_session_id', AcademicSession::query()->where('is_current', true)->select('id'));
     }
 
     public function cbtTestsCreated(): HasMany
@@ -77,6 +79,19 @@ class User extends Authenticatable implements FilamentUser
         }
 
         return false;
+    }
+
+    /**
+     * The one department an HOD works in, or null for staff who span
+     * departments (Exam Officer, Lecturer, Admin).
+     */
+    public function getSingleDepartmentId(): ?int
+    {
+        if ($this->isHod() && ! $this->isExamOfficer() && ! $this->isLecturer()) {
+            return $this->department_id;
+        }
+
+        return null;
     }
 
     public function isSuperAdmin(): bool

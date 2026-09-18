@@ -53,19 +53,19 @@ class LevelsTable
     }
 
     /**
-     * A level that students still use cannot be deleted, otherwise those
-     * students would be left with a level that no longer exists.
+     * A level that students or courses still use cannot be deleted, otherwise
+     * they would be left with a level that no longer exists.
      */
     public static function haltIfInUse(Level $level, DeleteAction|DeleteBulkAction $action): void
     {
-        if (! $level->hasStudents()) {
+        if (! $level->isInUse()) {
             return;
         }
 
         Notification::make()
             ->danger()
             ->title('Cannot delete '.$level->name)
-            ->body('Students are still assigned to this level.')
+            ->body('Students or courses are still assigned to this level.')
             ->send();
 
         $action->cancel();

@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Filament\Resources\Courses\Tables;
+
+use App\Models\Course;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+
+class CoursesTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->defaultSort('code')
+            ->columns([
+                TextColumn::make('code')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('title')
+                    ->searchable(),
+                TextColumn::make('semester')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),
+                TextColumn::make('credit_units')
+                    ->label('Units'),
+                IconColumn::make('is_elective')
+                    ->label('Elective')
+                    ->boolean(),
+                TextColumn::make('lecturers.name')
+                    ->badge()
+                    ->toggleable(),
+            ])
+            ->filters([
+                SelectFilter::make('semester')
+                    ->options(['first' => 'First semester', 'second' => 'Second semester']),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                // Deleting a course would also delete every registration made on it.
+                DeleteAction::make()
+                    ->hidden(fn (Course $record): bool => $record->registrations()->exists()),
+            ]);
+    }
+}

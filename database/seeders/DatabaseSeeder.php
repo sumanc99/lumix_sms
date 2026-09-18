@@ -32,7 +32,7 @@ class DatabaseSeeder extends Seeder
 
             'view_courses',
             // 'manage_courses',
-            // 'assign_courses',
+            'assign_courses',
 
             // 'manage_cbt_tests',
             // 'manage_cbt_questions',
@@ -106,5 +106,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call(TestDataSeeder::class);
         $this->call(LevelSeeder::class);
+        $this->call(AcademicSessionSeeder::class);
+        $this->call(CourseSeeder::class);
     }
 }

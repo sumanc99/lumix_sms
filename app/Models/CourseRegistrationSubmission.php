@@ -1,0 +1,314 @@
+<?php
+
+namespace App\Models;
+
+use DomainException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * A student's whole course list for one session (semester), and the
+ * workflow it moves through: draft -> submitted -> approved, or back to the
+ * student as rejected. Registrations are only editable while it is a draft
+ * or rejected; approval by the HOD locks the list.
+ */
+class CourseRegistrationSubmission extends Model
+{
+    use HasFactory;
+
+    public const DRAFT = 'draft';
+
+    public const SUBMITTED = 'submitted';
+
+    public const APPROVED = 'approved';
+
+    public const REJECTED = 'rejected';
+
+    protected $attributes = [
+        'status' => self::DRAFT,
+    ];
+
+    protected $fillable = [
+        'student_id', 'academic_session_id', 'status', 'submitted_at',
+        'reviewed_by', 'reviewed_at', 'rejection_reason',
+    ];
+
+    protected $casts = [
+        'submitted_at' => 'datetime',
+        'reviewed_at' => 'datetime',
+    ];
+
+    public function student(): BelongsTo
+    {
+        return $this->belongsTo(Student::class);
+    }
+
+    public function academicSession(): BelongsTo
+    {
+        return $this->belongsTo(AcademicSession::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /**
+     * The registrations that make up this list (same student and session).
+     *
+     * @return Builder<CourseRegistration>
+     */
+    public function registrations(): Builder
+    {
+        return CourseRegistration::query()
+            ->where('student_id', $this->student_id)
+            ->where('academic_session_id', $this->academic_session_id);
+    }
+
+    public static function forStudent(Student $student, AcademicSession $session): self
+    {
+        return static::firstOrCreate([
+            'student_id' => $student->id,
+            'academic_session_id' => $session->id,
+        ]);
+    }
+
+    /**
+     * Allocates core courses to every student of a department (optionally
+     * just one level) for a session. Lists that are already submitted or
+     * approved are left alone.
+     *
+     * @return array{students: int, courses: int}
+     */
+    public static function allocateForDepartment(Department $department, AcademicSession $session, ?string $levelCode = null): array
+    {
+        $students = Student::query()
+            ->where('school_id', $department->school_id)
+            ->where('department_id', $department->id)
+            ->whereNotNull('level')
+            ->when($levelCode !== null, fn (Builder $query) => $query->where('level', $levelCode))
+            ->get();
+
+        $touched = 0;
+        $courses = 0;
+
+        foreach ($students as $student) {
+            $submission = static::forStudent($student, $session);
+
+            if (! $submission->isEditable()) {
+                continue;
+            }
+
+            $added = $submission->allocateCoreCourses();
+            $courses += $added;
+            $touched += $added > 0 ? 1 : 0;
+        }
+
+        return ['students' => $touched, 'courses' => $courses];
+    }
+
+    public function isEditable(): bool
+    {
+        return in_array($this->status, [self::DRAFT, self::REJECTED], true);
+    }
+
+    /**
+     * Copies the department's core courses for the student's level into the
+     * draft. Returns how many were added; courses already on the list are skipped.
+     */
+    public function allocateCoreCourses(): int
+    {
+        $this->ensureEditable();
+
+        $student = $this->student;
+
+        if (blank($student->level)) {
+            return 0;
+        }
+
+        $added = 0;
+
+        $courses = Course::query()
+            ->where('school_id', $student->school_id)
+            ->where('department_id', $student->department_id)
+            ->where('level_code', $student->level)
+            ->where('is_elective', false)
+            ->tap(fn (Builder $query) => $this->limitToSessionSemester($query))
+            ->get();
+
+        foreach ($courses as $course) {
+            if ($this->registrations()->where('course_id', $course->id)->exists()) {
+                continue;
+            }
+
+            $this->createRegistration($course, 'allocated');
+            $added++;
+        }
+
+        return $added;
+    }
+
+    /**
+     * Courses this student may still add: department courses of any
+     * department in their school, plus the faculty and school-wide electives
+     * open to their department, at their own level or a lower one (lower =
+     * carryover), for this semester, and not already on the list.
+     *
+     * @return Builder<Course>
+     */
+    public function eligibleCourses(): Builder
+    {
+        $student = $this->student;
+        $ranks = $this->levelRanks();
+        $studentRank = $ranks[$student->level] ?? null;
+
+        $allowedLevels = $studentRank === null
+            ? []
+            : array_keys(array_filter($ranks, fn (int $rank): bool => $rank <= $studentRank));
+
+        return Course::query()
+            ->where('school_id', $student->school_id)
+            ->whereIn('level_code', $allowedLevels)
+            ->availableToDepartment((int) $student->department_id)
+            ->tap(fn (Builder $query) => $this->limitToSessionSemester($query))
+            ->whereNotIn('id', $this->registrations()->select('course_id'))
+            ->orderBy('code');
+    }
+
+    public function addCourse(Course $course): CourseRegistration
+    {
+        $this->ensureEditable();
+
+        if (! $this->eligibleCourses()->whereKey($course->id)->exists()) {
+            throw new DomainException('This course is not available for you to register this semester.');
+        }
+
+        return $this->createRegistration($course, 'self');
+    }
+
+    /**
+     * Only courses the student added themselves can be removed; allocated
+     * core courses stay.
+     */
+    public function removeCourse(CourseRegistration $registration): void
+    {
+        $this->ensureEditable();
+
+        if ($registration->source !== 'self') {
+            throw new DomainException('Core courses allocated by your department cannot be removed.');
+        }
+
+        $registration->delete();
+    }
+
+    public function submit(): void
+    {
+        $this->ensureEditable();
+
+        if (! $this->registrations()->exists()) {
+            throw new DomainException('Add at least one course before submitting.');
+        }
+
+        $this->update([
+            'status' => self::SUBMITTED,
+            'submitted_at' => now(),
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+            'rejection_reason' => null,
+        ]);
+    }
+
+    public function approve(User $reviewer): void
+    {
+        $this->ensureSubmitted();
+
+        DB::transaction(function () use ($reviewer): void {
+            $this->registrations()->update([
+                'status' => 'approved',
+                'approved_by' => $reviewer->id,
+                'approved_at' => now(),
+            ]);
+
+            $this->update([
+                'status' => self::APPROVED,
+                'reviewed_by' => $reviewer->id,
+                'reviewed_at' => now(),
+                'rejection_reason' => null,
+            ]);
+        });
+    }
+
+    public function reject(User $reviewer, string $reason): void
+    {
+        $this->ensureSubmitted();
+
+        $this->update([
+            'status' => self::REJECTED,
+            'reviewed_by' => $reviewer->id,
+            'reviewed_at' => now(),
+            'rejection_reason' => $reason,
+        ]);
+    }
+
+    protected function createRegistration(Course $course, string $source): CourseRegistration
+    {
+        $student = $this->student;
+        $ranks = $this->levelRanks();
+
+        return CourseRegistration::create([
+            'student_id' => $student->id,
+            'course_id' => $course->id,
+            'academic_session_id' => $this->academic_session_id,
+            'status' => 'pending',
+            'source' => $source,
+            'student_level_code' => $student->level,
+            'course_level_code' => $course->level_code,
+            'is_carryover' => ($ranks[$course->level_code] ?? 0) < ($ranks[$student->level] ?? 0),
+        ]);
+    }
+
+    /**
+     * Level codes of the student's school mapped to their order, so "lower
+     * level" is decided by the school's own sort order.
+     *
+     * @return array<string, int>
+     */
+    protected function levelRanks(): array
+    {
+        return Level::query()
+            ->where('school_id', $this->student->school_id)
+            ->pluck('sort_order', 'code')
+            ->map(fn ($order): int => (int) $order)
+            ->all();
+    }
+
+    /**
+     * Semester-specific courses only match a session of the same semester;
+     * courses or sessions without a semester are not filtered.
+     */
+    protected function limitToSessionSemester(Builder $query): void
+    {
+        $semester = $this->academicSession->semester;
+
+        if ($semester !== null) {
+            $query->where(fn (Builder $query) => $query->whereNull('semester')->orWhere('semester', $semester));
+        }
+    }
+
+    protected function ensureEditable(): void
+    {
+        if (! $this->isEditable()) {
+            throw new DomainException('This course list has been submitted and can no longer be changed.');
+        }
+    }
+
+    protected function ensureSubmitted(): void
+    {
+        if ($this->status !== self::SUBMITTED) {
+            throw new DomainException('Only a submitted course list can be reviewed.');
+        }
+    }
+}

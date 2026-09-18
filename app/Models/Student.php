@@ -71,6 +71,11 @@ class Student extends Authenticatable implements FilamentUser
         return $this->hasMany(CourseRegistration::class);
     }
 
+    public function courseRegistrationSubmissions(): HasMany
+    {
+        return $this->hasMany(CourseRegistrationSubmission::class);
+    }
+
     public function cbtAttempts(): HasMany
     {
         return $this->hasMany(CbtAttempt::class);
