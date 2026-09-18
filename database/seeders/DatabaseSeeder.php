@@ -108,5 +108,6 @@ class DatabaseSeeder extends Seeder
         $this->call(LevelSeeder::class);
         $this->call(AcademicSessionSeeder::class);
         $this->call(CourseSeeder::class);
+        $this->call(LecturerSeeder::class);
     }
 }
