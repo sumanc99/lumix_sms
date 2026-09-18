@@ -2,9 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
@@ -40,11 +41,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($permissions as $permission) {
-            DB::table('permissions')->insert([
-                'name' => $permission,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            Permission::firstOrCreate(['name' => $permission]);
         }
 
         /*
@@ -63,11 +60,7 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($roles as $role) {
-            DB::table('roles')->insert([
-                'name' => $role,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            Role::firstOrCreate(['name' => $role]);
         }
 
         /*
@@ -76,22 +69,14 @@ class DatabaseSeeder extends Seeder
         |--------------------------------------------------------------------------
         */
 
-        $superAdmin = User::create([
-            'name' => 'Super Admin',
-            'email' => 'admin@example.com',
-            'password' => Hash::make('password'),
-            'is_active' => true,
-        ]);
-
-        /*
-        |--------------------------------------------------------------------------
-        | Get Role IDs
-        |--------------------------------------------------------------------------
-        */
-
-        $superAdminRole = DB::table('roles')
-            ->where('name', 'Super Admin')
-            ->first();
+        $superAdmin = User::firstOrCreate(
+            ['email' => 'admin@example.com'],
+            [
+                'name' => 'Super Admin',
+                'password' => Hash::make('password'),
+                'is_active' => true,
+            ],
+        );
 
         /*
         |--------------------------------------------------------------------------
@@ -99,15 +84,9 @@ class DatabaseSeeder extends Seeder
         |--------------------------------------------------------------------------
         */
 
-        DB::table('role_user')->insert([
-            [
-                'user_id' => $superAdmin->id,
-                'role_id' => $superAdminRole->id,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ],
+        $superAdminRole = Role::where('name', 'Super Admin')->first();
 
-        ]);
+        $superAdmin->roles()->syncWithoutDetaching([$superAdminRole->id]);
 
         /*
         |--------------------------------------------------------------------------
@@ -115,17 +94,16 @@ class DatabaseSeeder extends Seeder
         |--------------------------------------------------------------------------
         */
 
-        $superAdminPermissions = DB::table('permissions')
-            ->pluck('id');
+        $superAdminRole->permissions()->syncWithoutDetaching(
+            Permission::pluck('id'),
+        );
 
-        foreach ($superAdminPermissions as $permissionId) {
-            DB::table('permission_role')->insert([
-                'role_id' => $superAdminRole->id,
-                'permission_id' => $permissionId,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-        }
+        /*
+        |--------------------------------------------------------------------------
+        | Realistic test data (schools, faculties, departments, students, staff)
+        |--------------------------------------------------------------------------
+        */
 
+        $this->call(TestDataSeeder::class);
     }
 }
