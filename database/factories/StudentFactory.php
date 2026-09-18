@@ -1,4 +1,5 @@
 <?php
+
 // database/factories/StudentFactory.php
 
 namespace Database\Factories;
@@ -20,7 +21,7 @@ class StudentFactory extends Factory
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => Hash::make('password'), // default test password
-            'level' => fake()->randomElement(['100L', '200L', '300L', '400L', '500L']),
+            'level' => null, // must be an existing level of the student's school
             'email_verified_at' => now(),
             'remember_token' => Str::random(10),
         ];

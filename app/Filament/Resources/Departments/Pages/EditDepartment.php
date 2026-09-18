@@ -10,10 +10,21 @@ class EditDepartment extends EditRecord
 {
     protected static string $resource = DepartmentResource::class;
 
+    protected function getRedirectUrl(): ?string
+    {
+        return $this->listUrl();
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->successRedirectUrl(fn (): string => $this->listUrl()),
         ];
+    }
+
+    protected function listUrl(): string
+    {
+        return DepartmentResource::getListUrl($this->getRecord()->faculty_id);
     }
 }

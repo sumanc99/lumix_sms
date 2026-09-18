@@ -71,6 +71,7 @@ class TestDataSeeder extends Seeder
 
         foreach (self::SCHOOLS as $schoolIndex => $schoolName) {
             $school = $this->findOrCreateSchool($schoolName);
+            LevelSeeder::seedSchool($school);
 
             foreach (self::FACULTIES as $facultyName => $departments) {
                 $faculty = Faculty::firstOrCreate([
@@ -130,6 +131,7 @@ class TestDataSeeder extends Seeder
                 'department_id' => $department->id,
                 'matric_number' => $matricNumber,
                 'email' => Str::slug($matricNumber).'@example.test',
+                'level' => LevelSeeder::DEFAULT_LEVELS[($sequence - 1) % count(LevelSeeder::DEFAULT_LEVELS)]['code'],
             ]);
         }
     }

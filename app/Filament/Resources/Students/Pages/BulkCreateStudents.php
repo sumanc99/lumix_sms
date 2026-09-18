@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Students\Pages;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Students\StudentResource;
 use App\Models\Department;
+use App\Models\Level;
 use App\Models\Student;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -76,13 +77,7 @@ class BulkCreateStudents extends Page
                             ->revealable()
                             ->required(),
                         Select::make('level')
-                            ->options([
-                                '100L' => '100 Level',
-                                '200L' => '200 Level',
-                                '300L' => '300 Level',
-                                '400L' => '400 Level',
-                                '500L' => '500 Level',
-                            ]),
+                            ->options(fn (): array => Level::optionsForSchool(auth()->user()->school_id)),
                     ])
                     ->addActionLabel('Add another student')
                     ->defaultItems(1)
@@ -154,6 +149,7 @@ class BulkCreateStudents extends Page
     {
         $schoolId = auth()->user()->school_id;
         $departmentIds = Department::query()->where('school_id', $schoolId)->pluck('id')->all();
+        $levelOptions = Level::optionsForSchool($schoolId);
 
         $created = [];
         $failed = [];
@@ -167,6 +163,7 @@ class BulkCreateStudents extends Page
             $matricNumber = trim((string) ($row['matric_number'] ?? ''));
             $departmentId = $row['department_id'] ?? null;
             $password = (string) ($row['password'] ?? '');
+            $level = $this->resolveLevelCode($row['level'] ?? null, $levelOptions);
 
             if ($name === '' || $email === '' || $matricNumber === '' || $password === '' || $departmentId === null) {
                 $failed[] = "Row {$rowNumber}: department, matric number, name, email and password are required.";
@@ -176,6 +173,12 @@ class BulkCreateStudents extends Page
 
             if (! in_array((int) $departmentId, $departmentIds, true)) {
                 $failed[] = "Row {$rowNumber} ({$email}): invalid department.";
+
+                continue;
+            }
+
+            if ($level === false) {
+                $failed[] = "Row {$rowNumber} ({$email}): unknown level.";
 
                 continue;
             }
@@ -203,7 +206,7 @@ class BulkCreateStudents extends Page
                     'name' => $name,
                     'email' => $email,
                     'password' => $password,
-                    'level' => $row['level'] ?: null,
+                    'level' => $level,
                 ]);
             } catch (Throwable) {
                 $failed[] = "Row {$rowNumber} ({$email}): could not be created.";
@@ -226,5 +229,29 @@ class BulkCreateStudents extends Page
         $failed === [] ? $notification->success() : $notification->warning();
 
         $notification->send();
+    }
+
+    /**
+     * Matches a spreadsheet/form level value to one of the school's level
+     * codes (by code or display name, ignoring case). Blank means no level;
+     * false means the value is not one of the school's levels.
+     *
+     * @param  array<string, string>  $levelOptions  level names keyed by code
+     */
+    protected function resolveLevelCode(mixed $value, array $levelOptions): string|false|null
+    {
+        $value = Str::lower(trim((string) $value));
+
+        if ($value === '') {
+            return null;
+        }
+
+        foreach ($levelOptions as $code => $name) {
+            if ($value === Str::lower((string) $code) || $value === Str::lower($name)) {
+                return (string) $code;
+            }
+        }
+
+        return false;
     }
 }

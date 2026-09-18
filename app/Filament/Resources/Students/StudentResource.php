@@ -6,6 +6,8 @@ use App\Filament\Resources\Students\Pages\BulkCreateStudents;
 use App\Filament\Resources\Students\Pages\CreateStudent;
 use App\Filament\Resources\Students\Pages\EditStudent;
 use App\Filament\Resources\Students\Pages\ListStudents;
+use App\Filament\Resources\Students\Pages\SelectDepartment;
+use App\Filament\Resources\Students\Pages\SelectLevel;
 use App\Filament\Resources\Students\Schemas\StudentForm;
 use App\Filament\Resources\Students\Tables\StudentsTable;
 use App\Models\Student;
@@ -42,6 +44,17 @@ class StudentResource extends Resource
             ->where('school_id', auth()->user()->school_id);
     }
 
+    /**
+     * URL of the student list for one department and level (null level = students without one).
+     */
+    public static function getListUrl(int $departmentId, ?string $levelCode): string
+    {
+        return static::getUrl('list', [
+            'department' => $departmentId,
+            'level' => $levelCode ?? ListStudents::NO_LEVEL,
+        ]);
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -52,7 +65,9 @@ class StudentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListStudents::route('/'),
+            'index' => SelectDepartment::route('/'),
+            'levels' => SelectLevel::route('/department/{department}'),
+            'list' => ListStudents::route('/department/{department}/level/{level}'),
             'create' => CreateStudent::route('/create'),
             'bulk-create' => BulkCreateStudents::route('/bulk-create'),
             'edit' => EditStudent::route('/{record}/edit'),

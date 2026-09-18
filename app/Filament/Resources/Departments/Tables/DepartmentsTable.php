@@ -2,9 +2,12 @@
 
 namespace App\Filament\Resources\Departments\Tables;
 
+use App\Models\Department;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -14,8 +17,6 @@ class DepartmentsTable
     {
         return $table
             ->columns([
-                TextColumn::make('faculty.name')
-                    ->searchable(),
                 TextColumn::make('name')
                     ->searchable(),
                 TextColumn::make('code')
@@ -35,6 +36,18 @@ class DepartmentsTable
                 //
             ])
             ->recordActions([
+                Action::make('studentsByLevel')
+                    ->label('Students by level')
+                    ->icon(Heroicon::OutlinedChartBar)
+                    ->authorize('view')
+                    ->modalHeading(fn (Department $record): string => "{$record->name} — students by level")
+                    ->modalWidth('md')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close')
+                    ->modalContent(fn (Department $record) => view(
+                        'filament.resources.departments.student-level-counts',
+                        ['levels' => $record->studentCountsByLevel((int) auth()->user()->school_id)],
+                    )),
                 EditAction::make(),
             ])
             ->toolbarActions([

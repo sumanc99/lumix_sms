@@ -6,6 +6,7 @@ use App\Filament\Resources\Departments\Pages\BulkCreateDepartments;
 use App\Filament\Resources\Departments\Pages\CreateDepartment;
 use App\Filament\Resources\Departments\Pages\EditDepartment;
 use App\Filament\Resources\Departments\Pages\ListDepartments;
+use App\Filament\Resources\Departments\Pages\SelectFaculty;
 use App\Filament\Resources\Departments\Schemas\DepartmentForm;
 use App\Filament\Resources\Departments\Tables\DepartmentsTable;
 use App\Models\Department;
@@ -42,6 +43,14 @@ class DepartmentResource extends Resource
             ->where('school_id', auth()->user()->school_id);
     }
 
+    /**
+     * URL of the department list for one faculty.
+     */
+    public static function getListUrl(int $facultyId): string
+    {
+        return static::getUrl('list', ['faculty' => $facultyId]);
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -52,7 +61,8 @@ class DepartmentResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListDepartments::route('/'),
+            'index' => SelectFaculty::route('/'),
+            'list' => ListDepartments::route('/faculty/{faculty}'),
             'create' => CreateDepartment::route('/create'),
             'bulk-create' => BulkCreateDepartments::route('/bulk-create'),
             'edit' => EditDepartment::route('/{record}/edit'),

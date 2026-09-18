@@ -20,13 +20,11 @@ class UsersTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
-                TextColumn::make('department.name')
-                    ->searchable(),
                 TextColumn::make('roles.name')
                     ->label('Role')
                     ->badge(),
-                TextColumn::make('staff_id')
-                    ->searchable(),
+                // TextColumn::make('staff_id')
+                //     ->searchable(),
                 TextColumn::make('gender')
                     ->searchable(),
                 IconColumn::make('is_active')

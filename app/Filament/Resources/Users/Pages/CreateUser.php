@@ -9,6 +9,11 @@ class CreateUser extends CreateRecord
 {
     protected static string $resource = UserResource::class;
 
+    protected function getRedirectUrl(): string
+    {
+        return UserResource::getListUrl($this->getRecord()->department_id);
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         // Not a form field - always the creating Admin's own school, never

@@ -3,9 +3,11 @@
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Models\Level;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use Database\Seeders\LevelSeeder;
 
 it('belongs to a school', function () {
     $school = School::factory()->create();
@@ -144,4 +146,32 @@ it('deletes its students, courses, and staff when the department is deleted', fu
     expect(Student::where('department_id', $department->id)->count())->toBe(0);
     expect(Course::where('department_id', $department->id)->count())->toBe(0);
     expect(User::where('department_id', $department->id)->count())->toBe(0);
+});
+it('counts its students per academic level within the given school only', function () {
+    $school = School::factory()->create();
+    $otherSchool = School::factory()->create();
+    $department = Department::factory()->create(['school_id' => $school->id]);
+
+    $this->seed(LevelSeeder::class);
+
+    Student::factory()->count(2)->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '100L']);
+    Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '300L']);
+    Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => null]);
+    Student::factory()->create(['school_id' => $school->id, 'department_id' => Department::factory()->create(['school_id' => $school->id])->id, 'level' => '100L']);
+    Student::factory()->create(['school_id' => $otherSchool->id, 'department_id' => $department->id, 'level' => '100L']);
+
+    $counts = $department->studentCountsByLevel($school->id)->pluck('count', 'label');
+
+    expect($counts['100 Level'])->toBe(2)
+        ->and($counts['200 Level'])->toBe(0)
+        ->and($counts['300 Level'])->toBe(1)
+        ->and($counts['No level set'])->toBe(1);
+});
+
+it('lists levels from the levels table, so newly added levels appear', function () {
+    $department = Department::factory()->create();
+    Level::factory()->create(['school_id' => $department->school_id, 'code' => '600L', 'name' => '600 Level', 'sort_order' => 600]);
+    Level::factory()->create(['code' => '700L', 'name' => '700 Level', 'sort_order' => 700]);
+
+    expect($department->studentCountsByLevel($department->school_id)->pluck('label')->all())->toBe(['600 Level']);
 });

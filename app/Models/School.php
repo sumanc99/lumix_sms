@@ -48,6 +48,11 @@ class School extends Model
         return $this->hasManyThrough(Student::class, Department::class);
     }
 
+    public function levels(): HasMany
+    {
+        return $this->hasMany(Level::class);
+    }
+
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class);

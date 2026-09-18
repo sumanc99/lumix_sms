@@ -105,5 +105,6 @@ class DatabaseSeeder extends Seeder
         */
 
         $this->call(TestDataSeeder::class);
+        $this->call(LevelSeeder::class);
     }
 }

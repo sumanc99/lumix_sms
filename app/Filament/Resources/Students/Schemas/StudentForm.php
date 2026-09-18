@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Students\Schemas;
 
+use App\Models\Level;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
@@ -40,13 +41,7 @@ class StudentForm
                     ->required(fn (string $operation): bool => $operation === 'create')
                     ->dehydrated(fn (?string $state): bool => filled($state)),
                 Select::make('level')
-                    ->options([
-                        '100L' => '100 Level',
-                        '200L' => '200 Level',
-                        '300L' => '300 Level',
-                        '400L' => '400 Level',
-                        '500L' => '500 Level',
-                    ]),
+                    ->options(fn (): array => Level::optionsForSchool(auth()->user()->school_id)),
             ]);
     }
 }

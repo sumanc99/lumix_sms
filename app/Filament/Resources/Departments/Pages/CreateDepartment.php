@@ -9,6 +9,11 @@ class CreateDepartment extends CreateRecord
 {
     protected static string $resource = DepartmentResource::class;
 
+    protected function getRedirectUrl(): string
+    {
+        return DepartmentResource::getListUrl($this->getRecord()->faculty_id);
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         // Not a form field - always the creating Admin's own school, never
