@@ -49,6 +49,10 @@ class CbtTest extends Model
         'reopen_count',
         'reopened_at',
         'reopened_by',
+        'violation_limit',
+        'sync_grace_seconds',
+        'shuffle_questions',
+        'shuffle_options',
     ];
 
     protected $casts = [
@@ -59,6 +63,10 @@ class CbtTest extends Model
         'validated_at' => 'datetime',
         'reopened_at' => 'datetime',
         'reopen_count' => 'integer',
+        'violation_limit' => 'integer',
+        'sync_grace_seconds' => 'integer',
+        'shuffle_questions' => 'boolean',
+        'shuffle_options' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -163,6 +171,34 @@ class CbtTest extends Model
         return $total === 0 ? 0.0 : round($raw / $total * $this->resultMaxScore(), 2);
     }
 
+    /**
+     * How many counted violations end the attempt: the CBT's own setting, or
+     * the default for its type (2 for an exam, 3 for a test).
+     */
+    public function effectiveViolationLimit(): int
+    {
+        return $this->violation_limit ?? ($this->type === self::TYPE_EXAM ? 2 : 3);
+    }
+
+    /**
+     * Live CBTs a student is registered for (approved registration for the
+     * course in the CBT's session), inside the student's own school.
+     *
+     * @param  Builder<CbtTest>  $query
+     */
+    public function scopeAvailableTo(Builder $query, Student $student): void
+    {
+        $query->where('status', self::LIVE)
+            ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $student->school_id))
+            ->whereExists(fn ($registration) => $registration
+                ->selectRaw('1')
+                ->from('course_registrations')
+                ->whereColumn('course_registrations.course_id', 'cbt_tests.course_id')
+                ->whereColumn('course_registrations.academic_session_id', 'cbt_tests.academic_session_id')
+                ->where('course_registrations.student_id', $student->id)
+                ->where('course_registrations.status', 'approved'));
+    }
+
     public function isEditable(): bool
     {
         return $this->status === self::DRAFT;
@@ -177,6 +213,10 @@ class CbtTest extends Model
      */
     public function readinessProblems(): array
     {
+        if (self::titleIsTaken($this->course_id, $this->academic_session_id, $this->title, $this->id)) {
+            return [self::titleTakenMessage($this->title)];
+        }
+
         $questions = $this->questions()->with('options')->orderBy('order')->get();
 
         if ($questions->isEmpty()) {
@@ -211,6 +251,29 @@ class CbtTest extends Model
         }
 
         return $problems;
+    }
+
+    /**
+     * Whether another CBT, or an assessment (its official column in the marks
+     * sheet), already uses this title for the course in the semester. Every
+     * live CBT becomes an assessment, and an assessment's title is unique per
+     * course and semester.
+     */
+    public static function titleIsTaken(int $courseId, int $sessionId, string $title, ?int $ignoreCbtId = null): bool
+    {
+        return self::query()
+            ->where('course_id', $courseId)->where('academic_session_id', $sessionId)->where('title', $title)
+            ->when($ignoreCbtId, fn ($query) => $query->whereKeyNot($ignoreCbtId))
+            ->exists()
+            || Assessment::query()
+                ->where('course_id', $courseId)->where('academic_session_id', $sessionId)->where('title', $title)
+                ->when($ignoreCbtId, fn ($query) => $query->where(fn ($inner) => $inner->whereNull('cbt_test_id')->orWhere('cbt_test_id', '!=', $ignoreCbtId)))
+                ->exists();
+    }
+
+    public static function titleTakenMessage(string $title): string
+    {
+        return "The title \"{$title}\" is already used by another CBT or assessment of this course this semester. Give this CBT a different title (for example \"{$title} (Retake)\").";
     }
 
     /**
@@ -341,7 +404,7 @@ class CbtTest extends Model
 
         DB::transaction(function () use ($by): void {
             $inProgress = $this->attempts()->where('status', 'in_progress')->get();
-            $inProgress->each->finalize(auto: true);
+            $inProgress->each->finalize(auto: true, reason: 'cbt_closed');
 
             $this->update(['status' => self::CLOSED]);
             $this->recordEvent('closed', $by, self::LIVE, self::CLOSED, null, ['attempts_auto_submitted' => $inProgress->count()]);

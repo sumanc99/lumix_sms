@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -40,6 +41,7 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'student' => ($student = $request->user('student')) ? ['id' => $student->id, 'name' => $student->name, 'matric_number' => $student->matric_number, 'home_url' => Filament::getPanel('student')->getUrl()] : null,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

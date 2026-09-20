@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // students sign in through the Student panel, not the staff login
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('cbt', 'cbt/*') ? '/student/login' : route('login'));
+
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,

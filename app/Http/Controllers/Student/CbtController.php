@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Http\Controllers\Student;
+
+use App\Actions\Cbt\CbtAttemptException;
+use App\Actions\Cbt\FinalizeExpiredCbtAttempts;
+use App\Actions\Cbt\StartCbtAttempt;
+use App\Http\Controllers\Controller;
+use App\Models\CbtAttempt;
+use App\Models\CbtTest;
+use App\Models\Student;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * What a student sees before taking a CBT: the CBTs they may take (or have
+ * taken), the instructions, and starting. A student only ever reaches CBTs of
+ * their own school that they are registered for, or ones they have an attempt
+ * on; anything else is a 404.
+ */
+class CbtController extends Controller
+{
+    public function index(Request $request, FinalizeExpiredCbtAttempts $expiry): Response
+    {
+        $student = $this->student($request);
+
+        $cbts = CbtTest::query()->availableTo($student)->with('course')->get()
+            ->merge(CbtTest::query()->whereHas('attempts', fn ($attempts) => $attempts->where('student_id', $student->id))->with('course')->get())
+            ->unique('id')
+            ->sortByDesc('id')
+            ->values();
+
+        $attempts = $student->cbtAttempts()->whereIn('cbt_test_id', $cbts->pluck('id'))->get()->each(fn (CbtAttempt $attempt) => $expiry->one($attempt))->keyBy('cbt_test_id');
+
+        return Inertia::render('student/cbt/index', [
+            'cbts' => $cbts->map(fn (CbtTest $cbt): array => $this->card($cbt, $attempts->get($cbt->id)))->all(),
+        ]);
+    }
+
+    public function show(Request $request, FinalizeExpiredCbtAttempts $expiry, int $cbt): Response
+    {
+        $student = $this->student($request);
+        $test = $this->visibleCbt($student, $cbt);
+        $attempt = $student->cbtAttempts()->where('cbt_test_id', $test->id)->first();
+
+        if ($attempt) {
+            $expiry->one($attempt);
+        }
+
+        return Inertia::render('student/cbt/show', [
+            'cbt' => $this->card($test, $attempt) + [
+                'question_count' => $test->questions()->count(),
+                'total_marks' => $test->totalMarks(),
+                'violation_limit' => $test->effectiveViolationLimit(),
+                'sync_grace_seconds' => $test->sync_grace_seconds,
+            ],
+            'attempt_id' => $attempt?->id,
+        ]);
+    }
+
+    public function start(Request $request, StartCbtAttempt $start, int $cbt): RedirectResponse
+    {
+        $student = $this->student($request);
+        $test = $this->visibleCbt($student, $cbt);
+
+        try {
+            $attempt = $start->handle($student, $test, $request->ip(), $request->userAgent());
+        } catch (CbtAttemptException $exception) {
+            return back()->withErrors(['cbt' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('student.cbt.attempts.take', $attempt->id);
+    }
+
+    protected function student(Request $request): Student
+    {
+        return $request->user('student');
+    }
+
+    /**
+     * A CBT the student may see: one they are registered for and that is live,
+     * or one they already have an attempt on.
+     */
+    protected function visibleCbt(Student $student, int $id): CbtTest
+    {
+        return CbtTest::query()
+            ->whereKey($id)
+            ->where(fn ($query) => $query
+                ->whereIn('id', CbtTest::query()->availableTo($student)->select('cbt_tests.id'))
+                ->orWhereHas('attempts', fn ($attempts) => $attempts->where('student_id', $student->id)))
+            ->with('course')
+            ->firstOrFail();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function card(CbtTest $cbt, ?CbtAttempt $attempt): array
+    {
+        $status = match (true) {
+            $attempt?->isInProgress() === true => 'in_progress',
+            $attempt !== null => 'submitted',
+            $cbt->status !== CbtTest::LIVE => 'ended',
+            $cbt->starts_at?->isFuture() === true => 'upcoming',
+            $cbt->ends_at !== null && ! $cbt->ends_at->isFuture() => 'ended',
+            default => 'available',
+        };
+
+        return [
+            'id' => $cbt->id,
+            'title' => $cbt->title,
+            'type' => $cbt->type,
+            'course_code' => $cbt->course->code,
+            'course_title' => $cbt->course->title,
+            'duration_minutes' => $cbt->duration_minutes,
+            'opens_at' => $cbt->starts_at?->toIso8601String(),
+            'closes_at' => $cbt->ends_at?->toIso8601String(),
+            'status' => $status,
+            'submitted_at' => $attempt?->submitted_at?->toIso8601String(),
+            'attempt_id' => $attempt?->id,
+            'can_start' => in_array($status, ['available', 'in_progress'], true),
+        ];
+    }
+}

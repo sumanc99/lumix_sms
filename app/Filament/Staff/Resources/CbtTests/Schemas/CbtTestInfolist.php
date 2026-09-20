@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\CbtTests\Schemas;
 
+use App\Models\CbtTest;
 use App\Models\CbtTestEvent;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -29,6 +30,9 @@ class CbtTestInfolist
                         TextEntry::make('status')->badge()->formatStateUsing(fn (string $state): string => str($state)->replace('_', ' ')->ucfirst()->toString()),
                         TextEntry::make('duration_minutes')->label('Duration (minutes)'),
                         TextEntry::make('max_score')->label('Counts out of')->placeholder('Total marks of the questions'),
+                        TextEntry::make('violation_limit')
+                            ->label('Times a student may leave the page')
+                            ->state(fn (CbtTest $record): int => $record->effectiveViolationLimit()),
                         TextEntry::make('reopen_count')
                             ->label('Times reopened')
                             ->badge()

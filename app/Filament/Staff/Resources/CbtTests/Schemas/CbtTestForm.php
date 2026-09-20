@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\CbtTests\Schemas;
 
+use App\Models\AcademicSession;
 use App\Models\CbtTest;
 use App\Models\Course;
 use Closure;
@@ -47,7 +48,17 @@ class CbtTestForm
                             ->helperText('A test counts towards the student\'s CA; an exam counts towards the exam mark.'),
                         TextInput::make('title')
                             ->required()
-                            ->maxLength(255),
+                            ->maxLength(255)
+                            ->rules([
+                                fn (Get $get, ?CbtTest $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
+                                    $course = Course::find($record?->course_id ?? $get('course_id'));
+                                    $sessionId = $record?->academic_session_id ?? ($course ? AcademicSession::currentFor($course->school_id)?->id : null);
+
+                                    if ($course && $sessionId && CbtTest::titleIsTaken($course->id, $sessionId, (string) $value, $record?->id)) {
+                                        $fail(CbtTest::titleTakenMessage((string) $value));
+                                    }
+                                },
+                            ]),
                         TextInput::make('duration_minutes')
                             ->label('Duration (minutes)')
                             ->numeric()->integer()->minValue(1)->maxValue(600)
@@ -68,6 +79,23 @@ class CbtTestForm
                             ->seconds(false)
                             ->displayFormat('d M Y, H:i')
                             ->after('starts_at'),
+                    ]),
+                Section::make('While students take it')
+                    ->columnSpanFull()
+                    ->columns(2)
+                    ->collapsible()
+                    ->schema([
+                        TextInput::make('violation_limit')
+                            ->label('Times a student may leave the page')
+                            ->numeric()->integer()->minValue(1)->maxValue(20)
+                            ->placeholder(fn (Get $get): string => $get('type') === CbtTest::TYPE_EXAM ? '2 (exam default)' : '3 (test default)')
+                            ->helperText('Switching tabs or windows is warned about, then the CBT is submitted automatically at this many. Leave blank for the default.'),
+                        TextInput::make('sync_grace_seconds')
+                            ->label('Seconds allowed after time is up')
+                            ->numeric()->integer()->minValue(0)->maxValue(600)->default(90)->required()
+                            ->helperText('Answers a student saved offline are still accepted for this long after the deadline, if they were made before it.'),
+                        Toggle::make('shuffle_questions')->label('Shuffle the order of questions')->inline(false),
+                        Toggle::make('shuffle_options')->label('Shuffle the order of options')->inline(false),
                     ]),
                 Section::make('Questions')
                     ->columnSpanFull()

@@ -9,6 +9,7 @@ use App\Filament\Staff\Resources\CbtTests\Pages\SelectCourse;
 use App\Filament\Staff\Resources\CbtTests\Pages\SelectDepartment;
 use App\Filament\Staff\Resources\CbtTests\Pages\SelectLevel;
 use App\Filament\Staff\Resources\CbtTests\Pages\ViewCbtTest;
+use App\Filament\Staff\Resources\CbtTests\RelationManagers\AttemptsRelationManager;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestForm;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestInfolist;
 use App\Filament\Staff\Resources\CbtTests\Tables\CbtTestsTable;
@@ -43,6 +44,13 @@ class CbtTestResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return CbtTestInfolist::configure($schema);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            AttemptsRelationManager::class,
+        ];
     }
 
     public static function table(Table $table): Table

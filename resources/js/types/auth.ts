@@ -9,6 +9,15 @@ export type User = {
     [key: string]: unknown;
 };
 
+export type Student = {
+    id: number;
+    name: string;
+    matric_number: string;
+    /** the student's account (the Student panel) */
+    home_url: string;
+};
+
 export type Auth = {
     user: User;
+    student: Student | null;
 };

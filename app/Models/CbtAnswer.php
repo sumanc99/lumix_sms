@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\CbtAnswerFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CbtAnswer extends Model
 {
-    /** @use HasFactory<\Database\Factories\CbtAnswerFactory> */
+    /** @use HasFactory<CbtAnswerFactory> */
     use HasFactory;
 
     protected $fillable = [
@@ -18,11 +19,17 @@ class CbtAnswer extends Model
         'answer_text',
         'is_correct',
         'marks_awarded',
+        'revision',
+        'answered_at',
+        'flagged',
     ];
 
     protected $casts = [
         'is_correct' => 'boolean',
         'marks_awarded' => 'decimal:2',
+        'revision' => 'integer',
+        'answered_at' => 'datetime',
+        'flagged' => 'boolean',
     ];
 
     public function attempt(): BelongsTo

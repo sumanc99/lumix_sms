@@ -2,13 +2,18 @@
 
 namespace App\Providers\Filament;
 
+use App\Models\CbtTest;
+use Filament\Enums\ThemeMode;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -23,8 +28,16 @@ class StudentPanelProvider extends PanelProvider
         return $panel
             ->id('student')
             ->path('student')
+            ->defaultThemeMode(ThemeMode::Light)
             ->login()
             ->authGuard('student')
+            ->navigationItems([
+                NavigationItem::make('CBT Tests')
+                    ->url(fn (): string => route('student.cbt.index'))
+                    ->icon(Heroicon::OutlinedComputerDesktop)
+                    ->sort(3)
+                    ->badge(fn (): ?int => Filament::auth()->user() ? (CbtTest::query()->availableTo(Filament::auth()->user())->count() ?: null) : null),
+            ])
             ->colors([
                 'primary' => Color::Gray,
             ])
