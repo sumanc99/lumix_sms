@@ -207,6 +207,11 @@ class Course extends Model
         $this->lecturersForSession($session)->sync($validIds);
     }
 
+    public function assessments(): HasMany
+    {
+        return $this->hasMany(Assessment::class);
+    }
+
     public function registrations(): HasMany
     {
         return $this->hasMany(CourseRegistration::class);

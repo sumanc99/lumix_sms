@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Assessment;
 use App\Models\Course;
 use App\Models\Student;
 use App\Models\User;
@@ -106,6 +107,38 @@ class CoursePolicy
             && $course->school_id === $user->school_id
             && $user->department_id !== null
             && $course->department_id === $user->department_id;
+    }
+
+    /**
+     * Attendance and CA sheets: only a Lecturer who is assigned to teach the
+     * course in the current session (any one of several lecturers on it).
+     */
+    public function generateSheets(User|Student $user, Course $course): bool
+    {
+        return $user instanceof User
+            && $user->isLecturer()
+            && $course->school_id === $user->school_id
+            && $user->coursesTaught()->where('courses.id', $course->id)->exists();
+    }
+
+    /**
+     * Who may create assessments for a course and record or upload its marks.
+     * Tests / CA: a Lecturer assigned to the course in the current session.
+     * Exams recorded by hand: the Exam Officer of the school, or the HOD of the
+     * course's own department.
+     */
+    public function recordResults(User|Student $user, Course $course, string $type): bool
+    {
+        if (! $user instanceof User || $course->school_id !== $user->school_id) {
+            return false;
+        }
+
+        if ($type === Assessment::TYPE_TEST) {
+            return $this->generateSheets($user, $course);
+        }
+
+        return $user->isExamOfficer()
+            || ($user->isHod() && $user->department_id !== null && $course->department_id === $user->department_id);
     }
 
     protected function canManage(User|Student $user, Course $course): bool

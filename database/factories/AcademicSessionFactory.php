@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class AcademicSessionFactory extends Factory
 {
+    private static int $sequence = 0;
+
     /**
      * Define the model's default state.
      *
@@ -18,7 +20,8 @@ class AcademicSessionFactory extends Factory
      */
     public function definition(): array
     {
-        $startYear = fake()->numberBetween(2023, 2030);
+        // Unique per call: names are unique per school, and a random year collided now and then.
+        $startYear = 3000 + self::$sequence++;
         $semester = fake()->randomElement(['First Semester', 'Second Semester']);
 
         return [

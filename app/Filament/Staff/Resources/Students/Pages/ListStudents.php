@@ -81,8 +81,11 @@ class ListStudents extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            // Students without a level have no core courses to allocate.
-            ...($this->levelCode === self::NO_LEVEL ? [] : [StudentResource::makeAllocateAction($this->departmentId, $this->levelCode)]),
+            // Students without a level have no level list to print and no core courses to allocate.
+            ...($this->levelCode === self::NO_LEVEL ? [] : [
+                StudentResource::makePrintListAction($this->departmentId, $this->levelCode),
+                StudentResource::makeAllocateAction($this->departmentId, $this->levelCode),
+            ]),
             CreateAction::make(),
         ];
     }

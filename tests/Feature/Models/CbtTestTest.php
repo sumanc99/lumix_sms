@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AcademicSession;
 use App\Models\CbtTest;
 use App\Models\Course;
 use App\Models\Department;
@@ -10,6 +11,11 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+function cbtSession(Course $course): AcademicSession
+{
+    return AcademicSession::firstOrCreate(['school_id' => $course->school_id, 'name' => '2026/2027 - First Semester']);
+}
 
 function setupCbtTestDeps(): array
 {
@@ -31,7 +37,7 @@ function setupCbtTestDeps(): array
 it('creates the cbt_tests table with expected columns', function () {
     expect(Schema::hasTable('cbt_tests'))->toBeTrue();
 
-    foreach (['course_id', 'created_by', 'title', 'duration_minutes', 'starts_at', 'ends_at', 'status'] as $column) {
+    foreach (['course_id', 'academic_session_id', 'created_by', 'title', 'type', 'duration_minutes', 'starts_at', 'ends_at', 'status'] as $column) {
         expect(Schema::hasColumn('cbt_tests', $column))->toBeTrue("Missing column: {$column}");
     }
 });
@@ -41,6 +47,8 @@ it('defaults status to draft', function () {
 
     DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'Midterm CBT',
         'duration_minutes' => 60,
@@ -58,6 +66,8 @@ it('only allows draft, live, or closed as status', function () {
 
     expect(fn () => DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'Invalid Status Test',
         'duration_minutes' => 60,
@@ -72,6 +82,8 @@ it('allows starts_at and ends_at to be nullable', function () {
 
     DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'No Schedule Test',
         'duration_minutes' => 45,
@@ -92,6 +104,8 @@ it('stores duration_minutes, starts_at, and ends_at correctly', function () {
 
     DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'Scheduled Test',
         'duration_minutes' => 90,
@@ -113,6 +127,8 @@ it('deletes the cbt test when the course is deleted', function () {
 
     DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'Cascade Course Test',
         'duration_minutes' => 60,
@@ -130,6 +146,8 @@ it('deletes the cbt test when the creating lecturer is deleted', function () {
 
     DB::table('cbt_tests')->insert([
         'course_id' => $course->id,
+        'academic_session_id' => cbtSession($course)->id,
+        'type' => 'test',
         'created_by' => $lecturer->id,
         'title' => 'Cascade Lecturer Test',
         'duration_minutes' => 60,

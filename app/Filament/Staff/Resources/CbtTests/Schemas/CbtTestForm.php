@@ -1,0 +1,151 @@
+<?php
+
+namespace App\Filament\Staff\Resources\CbtTests\Schemas;
+
+use App\Models\CbtTest;
+use App\Models\Course;
+use Closure;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+
+class CbtTestForm
+{
+    public static function configure(Schema $schema): Schema
+    {
+        // one column: "CBT details" on top, "Questions" below it (Filament's default is two side by side)
+        return $schema
+            ->columns(1)
+            ->components([
+                Section::make('CBT details')
+                    ->columnSpanFull()
+                    ->columns(2)
+                    ->schema([
+                        Select::make('course_id')
+                            ->label('Course')
+                            ->options(fn (): array => auth()->user()->coursesTaught()
+                                ->orderBy('code')
+                                ->get()
+                                ->mapWithKeys(fn (Course $course): array => [$course->id => "{$course->code} — {$course->title}"])
+                                ->all())
+                            ->searchable()
+                            ->required()
+                            ->disabledOn('edit')
+                            ->helperText('Only courses you teach this semester.'),
+                        Select::make('type')
+                            ->label('Type')
+                            ->options([CbtTest::TYPE_TEST => 'Test / CA', CbtTest::TYPE_EXAM => 'Exam'])
+                            ->required()
+                            ->helperText('A test counts towards the student\'s CA; an exam counts towards the exam mark.'),
+                        TextInput::make('title')
+                            ->required()
+                            ->maxLength(255),
+                        TextInput::make('duration_minutes')
+                            ->label('Duration (minutes)')
+                            ->numeric()->integer()->minValue(1)->maxValue(600)
+                            ->required(),
+                        TextInput::make('max_score')
+                            ->label('Counts out of (optional)')
+                            ->numeric()->minValue(1)->maxValue(1000)
+                            ->helperText('Leave blank to count out of the total marks of the questions. Otherwise scores are scaled to this maximum.'),
+                        DateTimePicker::make('starts_at')
+                            ->label('Opens at')
+                            ->native(false)
+                            ->seconds(false)
+                            ->displayFormat('d M Y, H:i')
+                            ->helperText('Optional. Leave blank if the CBT has no fixed opening time.'),
+                        DateTimePicker::make('ends_at')
+                            ->label('Closes at')
+                            ->native(false)
+                            ->seconds(false)
+                            ->displayFormat('d M Y, H:i')
+                            ->after('starts_at'),
+                    ]),
+                Section::make('Questions')
+                    ->columnSpanFull()
+                    ->description('Upload a file of questions, add them one by one below, or both. Multiple choice or true/false; mark exactly one option as correct.')
+                    ->schema([
+                        FileUpload::make('questions_file')
+                            ->label('Upload questions from a file (optional)')
+                            ->helperText('Excel (.xlsx) or CSV, one question per row: Question, Type, Marks, Option A to F, Correct Answer. Use "Download question template" at the top of this page. The file is checked when you save, and any problem rows are listed by row number.')
+                            ->acceptedFileTypes([
+                                'text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel',
+                                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            ])
+                            ->disk('local')
+                            ->directory('cbt-imports')
+                            ->visibility('private')
+                            ->maxSize(5120)
+                            ->live()
+                            ->visibleOn('create')
+                            ->columnSpanFull(),
+                        Repeater::make('questions')
+                            ->relationship()
+                            ->orderColumn('order')
+                            ->defaultItems(0)
+                            ->minItems(fn (Get $get): int => filled($get('questions_file')) ? 0 : 1)
+                            ->addActionLabel('Add question')
+                            ->itemLabel(fn (array $state): ?string => filled($state['question_text'] ?? null) ? str($state['question_text'])->limit(60)->toString() : null)
+                            ->collapsible()
+                            ->schema([
+                                Textarea::make('question_text')
+                                    ->label('Question')
+                                    ->required()
+                                    ->rows(2),
+                                Select::make('type')
+                                    ->label('Question type')
+                                    ->options(['mcq' => 'Multiple choice', 'true_false' => 'True / False'])
+                                    ->default('mcq')
+                                    ->required()
+                                    ->live()
+                                    ->afterStateUpdated(function (?string $state, Set $set): void {
+                                        if ($state === 'true_false') {
+                                            $set('options', [
+                                                ['option_text' => 'True', 'is_correct' => true],
+                                                ['option_text' => 'False', 'is_correct' => false],
+                                            ]);
+                                        }
+                                    }),
+                                TextInput::make('marks')
+                                    ->numeric()->integer()->minValue(1)->maxValue(100)->default(1)
+                                    ->required(),
+                                Repeater::make('options')
+                                    ->relationship()
+                                    ->orderColumn('order')
+                                    ->minItems(2)
+                                    ->maxItems(fn (Get $get): int => $get('type') === 'true_false' ? 2 : 6)
+                                    ->addable(fn (Get $get): bool => $get('type') !== 'true_false')
+                                    ->deletable(fn (Get $get): bool => $get('type') !== 'true_false')
+                                    ->addActionLabel('Add option')
+                                    ->columns(2)
+                                    ->columnSpanFull()
+                                    ->rules([
+                                        fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                                            if (collect($value)->where('is_correct', true)->count() !== 1) {
+                                                $fail('Mark exactly one option as correct.');
+                                            }
+                                        },
+                                    ])
+                                    ->schema([
+                                        TextInput::make('option_text')
+                                            ->label('Option')
+                                            ->required()
+                                            ->maxLength(255)
+                                            ->readOnly(fn (Get $get): bool => $get('../../type') === 'true_false'),
+                                        Toggle::make('is_correct')
+                                            ->label('Correct answer')
+                                            ->inline(false),
+                                    ]),
+                            ]),
+                    ]),
+            ]);
+    }
+}

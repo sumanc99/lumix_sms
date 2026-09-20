@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Courses\Tables;
 
+use App\Filament\Staff\Resources\Courses\CourseSheetActions;
 use App\Models\Course;
 use App\Models\User;
 use DomainException;
@@ -66,6 +67,7 @@ class CoursesTable
 
                         Notification::make()->success()->title('Lecturers updated for the current session')->send();
                     }),
+                CourseSheetActions::group(),
                 ViewAction::make(),
             ]);
     }

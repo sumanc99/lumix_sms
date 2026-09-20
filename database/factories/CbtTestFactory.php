@@ -1,8 +1,10 @@
 <?php
+
 // database/factories/CbtTestFactory.php
 
 namespace Database\Factories;
 
+use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -13,8 +15,12 @@ class CbtTestFactory extends Factory
     {
         return [
             'course_id' => Course::factory(),
+            'academic_session_id' => fn (array $attributes) => AcademicSession::factory()->create([
+                'school_id' => Course::query()->whereKey($attributes['course_id'])->value('school_id'),
+            ])->id,
             'created_by' => User::factory(),
             'title' => fake()->sentence(4),
+            'type' => 'test',
             'duration_minutes' => fake()->randomElement([30, 45, 60, 90]),
             'starts_at' => null,
             'ends_at' => null,
@@ -46,7 +52,3 @@ class CbtTestFactory extends Factory
         ]);
     }
 }
-
-
-
-

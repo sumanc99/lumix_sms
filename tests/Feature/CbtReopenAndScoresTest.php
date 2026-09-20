@@ -1,0 +1,257 @@
+<?php
+
+use App\Actions\BuildCbtScoreSheet;
+use App\Actions\GenerateCbtScoreSheetPdf;
+use App\Actions\GenerateCbtScoreSheetXlsx;
+use App\Models\AcademicSession;
+use App\Models\AssessmentResult;
+use App\Models\CbtAnswer;
+use App\Models\CbtAttempt;
+use App\Models\CbtOption;
+use App\Models\CbtQuestion;
+use App\Models\CbtTest;
+use App\Models\Course;
+use App\Models\CourseRegistration;
+use App\Models\Role;
+use App\Models\School;
+use App\Models\Student;
+use App\Models\User;
+use Database\Seeders\LevelSeeder;
+use Illuminate\Auth\Access\AuthorizationException;
+
+/**
+ * A CBT (2 x 2-mark MCQ + 1 true/false = 5 marks, counting out of 20) that has been approved, taken by
+ * two of three registered students, and closed. Ada scored 4/5 (16/20) and Bola 2/5 (8/20); Chi did not take it.
+ */
+function closedCbtScenario(string $type = 'test'): array
+{
+    $school = School::factory()->create(['name' => 'Crestwood University']);
+    LevelSeeder::seedSchool($school);
+    $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'semester' => 'first']);
+    $course = Course::factory()->create(['school_id' => $school->id, 'level_code' => '200L', 'code' => 'CSC201']);
+
+    $user = fn (string $role, ?School $in = null, ?string $name = null) => tap(User::factory()->create(['school_id' => ($in ?? $school)->id, 'name' => $name ?? fake()->name()]), fn (User $u) => $u->roles()->attach(Role::firstOrCreate(['name' => $role])));
+    $lecturer = $user('Lecturer', null, 'Dr. Ada Eze');
+    $coLecturer = $user('Lecturer');
+    $otherLecturer = $user('Lecturer');
+    $officer = $user('Exam Officer');
+    $course->assignLecturers([$lecturer->id, $coLecturer->id]);
+
+    $cbt = CbtTest::factory()->create([
+        'course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $lecturer->id,
+        'title' => 'Mid-semester CBT', 'type' => $type, 'max_score' => 20, 'status' => 'draft',
+    ]);
+
+    $questions = [];
+    foreach ([['mcq', 2, ['A', 'B', 'C']], ['mcq', 2, ['X', 'Y']], ['true_false', 1, ['True', 'False']]] as $i => [$kind, $marks, $options]) {
+        $question = CbtQuestion::factory()->create(['cbt_test_id' => $cbt->id, 'type' => $kind, 'marks' => $marks, 'order' => $i]);
+        foreach ($options as $n => $text) {
+            CbtOption::factory()->create(['cbt_question_id' => $question->id, 'option_text' => $text, 'is_correct' => $n === 0, 'order' => $n]);
+        }
+        $questions[] = $question->load('options');
+    }
+
+    $register = fn (string $name, string $matric) => CourseRegistration::factory()->approved()->create([
+        'student_id' => Student::factory()->create(['school_id' => $school->id, 'department_id' => $course->department_id, 'level' => '200L', 'name' => $name, 'matric_number' => $matric])->id,
+        'course_id' => $course->id, 'academic_session_id' => $session->id,
+    ]);
+
+    // a student's attempt: the first $correct questions answered correctly, the rest wrongly
+    $attempt = function (Student $student, int $correct) use ($cbt, $questions): CbtAttempt {
+        $attempt = CbtAttempt::factory()->create(['cbt_test_id' => $cbt->id, 'student_id' => $student->id, 'status' => 'in_progress']);
+
+        foreach ($questions as $i => $question) {
+            CbtAnswer::create(['cbt_attempt_id' => $attempt->id, 'cbt_question_id' => $question->id, 'cbt_option_id' => $question->options[$i < $correct ? 0 : 1]->id]);
+        }
+
+        return $attempt;
+    };
+
+    $ada = $register('Ada Obi', 'CSC/1/001');
+    $bola = $register('Bola Ige', 'CSC/1/002');
+    $chi = $register('Chi Nwosu', 'CSC/1/003');
+
+    $cbt->submitForReview();
+    $cbt->fresh()->approve($officer);
+    $attempt($ada->student, 2)->finalize();     // 4 of 5 -> 16 of 20
+    $attempt($bola->student, 1)->finalize();    // 2 of 5 -> 8 of 20
+    $cbt->fresh()->close($officer);
+
+    return compact('school', 'session', 'course', 'lecturer', 'coLecturer', 'otherLecturer', 'officer', 'ada', 'bola', 'chi', 'attempt', 'user') + ['cbt' => $cbt->fresh()];
+}
+
+it('records the CBT lifecycle: who did what, when, and the status before and after', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer] = closedCbtScenario();
+
+    $events = $cbt->events()->get();
+
+    expect($events->pluck('event')->all())->toBe(['created', 'submitted', 'approved', 'live', 'closed', 'finalized'])
+        ->and($events->pluck('user_id')->all())->toBe([$lecturer->id, null, $officer->id, $officer->id, $officer->id, $officer->id])
+        ->and($events[2]->from_status)->toBe('pending_review')->and($events[2]->to_status)->toBe('live')
+        ->and($events[4]->from_status)->toBe('live')->and($events[4]->to_status)->toBe('closed')
+        ->and($events[5]->meta['results'])->toBe(2)
+        ->and($events->every(fn ($e) => $e->created_at !== null))->toBeTrue()
+        ->and($events[2]->label())->toBe('CBT approved');
+});
+
+it('reopens a closed CBT, keeping every attempt and result exactly as they were, and records it', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'session' => $session] = closedCbtScenario();
+    $assessment = $cbt->assessment;
+    $before = AssessmentResult::orderBy('id')->get(['id', 'student_id', 'score', 'cbt_attempt_id', 'recorded_at'])->toArray();
+    $attemptsBefore = CbtAttempt::orderBy('id')->get(['id', 'status', 'score', 'submitted_at'])->toArray();
+    $changesBefore = DB::table('assessment_result_changes')->count();
+    $previousEnd = $cbt->ends_at;
+
+    expect($assessment->fresh()->isFinalized())->toBeTrue();
+
+    $cbt->reopen($officer, 'A hall lost power during the exam.');
+
+    $fresh = $cbt->fresh();
+
+    expect($fresh->status)->toBe('live')->and($fresh->ends_at)->toBeNull()
+        ->and($fresh->reopen_count)->toBe(1)->and($fresh->reopened_by)->toBe($officer->id)->and($fresh->reopened_at)->not->toBeNull()
+        ->and($assessment->fresh()->status)->toBe('open')->and($assessment->fresh()->finalized_at)->toBeNull()
+        // nothing was deleted or overwritten
+        ->and(AssessmentResult::orderBy('id')->get(['id', 'student_id', 'score', 'cbt_attempt_id', 'recorded_at'])->toArray())->toBe($before)
+        ->and(CbtAttempt::orderBy('id')->get(['id', 'status', 'score', 'submitted_at'])->toArray())->toBe($attemptsBefore)
+        ->and(DB::table('assessment_result_changes')->count())->toBe($changesBefore);
+
+    $event = $fresh->events()->reorder()->latest('id')->first();
+
+    expect($event->event)->toBe('reopened')->and($event->user_id)->toBe($officer->id)
+        ->and($event->from_status)->toBe('closed')->and($event->to_status)->toBe('live')
+        ->and($event->note)->toBe('A hall lost power during the exam.')
+        ->and($event->meta)->toMatchArray(['round' => 1, 'attempts_kept' => 2, 'results_kept' => 2, 'new_ends_at' => null, 'previous_ends_at' => $previousEnd?->toIso8601String()]);
+});
+
+it('only lets students without an attempt take a reopened CBT, and never duplicates or changes existing results', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'ada' => $ada, 'bola' => $bola, 'chi' => $chi, 'attempt' => $attempt] = closedCbtScenario();
+
+    expect($cbt->canBeTakenBy($chi->student))->toBeFalse();     // closed
+
+    $cbt->reopen($officer, 'Chi was ill.');
+    $cbt = $cbt->fresh();
+
+    expect($cbt->canBeTakenBy($ada->student))->toBeFalse()      // already submitted: one attempt each
+        ->and($cbt->canBeTakenBy($bola->student))->toBeFalse()
+        ->and($cbt->canBeTakenBy($chi->student))->toBeTrue()
+        ->and($cbt->canBeTakenBy(Student::factory()->create()))->toBeFalse();   // not registered
+
+    $attempt($chi->student, 3)->finalize();     // 5 of 5 -> 20 of 20
+
+    $scores = AssessmentResult::orderBy('student_id')->get()->pluck('score', 'student_id')->map(fn ($s) => (float) $s)->all();
+
+    expect($scores)->toBe([$ada->student_id => 16.0, $bola->student_id => 8.0, $chi->student_id => 20.0])
+        ->and(AssessmentResult::count())->toBe(3);
+
+    // saving an old attempt again changes nothing
+    CbtAttempt::where('student_id', $ada->student_id)->first()->update(['score' => 4]);
+    expect(AssessmentResult::count())->toBe(3)->and((float) AssessmentResult::where('student_id', $ada->student_id)->value('score'))->toBe(16.0);
+
+    // closing again finalizes once more, and it can be reopened again
+    $cbt->close($officer);
+    expect($cbt->fresh()->assessment->isFinalized())->toBeTrue()->and($cbt->fresh()->status)->toBe('closed');
+
+    $cbt->fresh()->reopen($officer, 'Second reopen.');
+    expect($cbt->fresh()->reopen_count)->toBe(2)
+        ->and($cbt->fresh()->events()->pluck('event')->all())->toBe(['created', 'submitted', 'approved', 'live', 'closed', 'finalized', 'reopened', 'closed', 'finalized', 'reopened']);
+});
+
+it('refuses to reopen unless the CBT is closed, current and given a reason', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'session' => $session] = closedCbtScenario();
+
+    expect(fn () => $cbt->reopen($officer, '   '))->toThrow(DomainException::class, 'reason');
+
+    $session->update(['is_current' => false]);
+    AcademicSession::factory()->current()->create(['school_id' => $session->school_id]);   // a new semester started
+    expect(fn () => $cbt->fresh()->reopen($officer, 'Reason'))->toThrow(DomainException::class, 'past semester');
+
+    $live = CbtTest::factory()->create(['status' => 'live']);
+    expect(fn () => $live->reopen($officer, 'Reason'))->toThrow(DomainException::class, 'closed');
+
+    expect($cbt->fresh()->status)->toBe('closed')->and($cbt->fresh()->reopen_count)->toBe(0);
+});
+
+it('lets only the Exam Officer of the CBT\'s school reopen a closed CBT', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer, 'coLecturer' => $coLecturer, 'user' => $user] = closedCbtScenario();
+    $foreignOfficer = $user('Exam Officer', School::factory()->create());
+
+    expect($officer->can('reopen', $cbt))->toBeTrue()
+        ->and($lecturer->can('reopen', $cbt))->toBeFalse()            // even the author
+        ->and($coLecturer->can('reopen', $cbt))->toBeFalse()
+        ->and($foreignOfficer->can('reopen', $cbt))->toBeFalse();
+
+    $cbt->reopen($officer, 'Reason');
+
+    expect($officer->can('reopen', $cbt->fresh()))->toBeFalse();      // it is live now, nothing to reopen
+});
+
+it('lets a lecturer download scores only for courses they teach, and the Exam Officer for their whole school', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer, 'coLecturer' => $coLecturer, 'otherLecturer' => $otherLecturer, 'user' => $user] = closedCbtScenario();
+    $foreignOfficer = $user('Exam Officer', School::factory()->create());
+    $foreignLecturer = $user('Lecturer', School::factory()->create());
+
+    $can = fn (User $u) => $u->can('downloadScores', $cbt);
+
+    expect($can($lecturer))->toBeTrue()->and($can($coLecturer))->toBeTrue()       // each assigned lecturer
+        ->and($can($otherLecturer))->toBeFalse()                                   // another lecturer's course
+        ->and($can($officer))->toBeTrue()                                          // whoever wrote the CBT
+        ->and($can($foreignOfficer))->toBeFalse()->and($can($foreignLecturer))->toBeFalse()
+        ->and(fn () => app(BuildCbtScoreSheet::class)->handle($cbt, $otherLecturer))->toThrow(AuthorizationException::class);
+
+    // only once the CBT is closed
+    $cbt->reopen($officer, 'Reason');
+    expect($officer->can('downloadScores', $cbt->fresh()))->toBeFalse();
+});
+
+it('builds the score sheet from the stored, finalized results of the students who took the CBT', function () {
+    ['cbt' => $cbt, 'lecturer' => $lecturer] = closedCbtScenario();
+
+    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt, $lecturer);
+
+    expect($sheet['rows']->map(fn ($r) => Arr::only($r, ['sn', 'matric', 'name', 'course', 'level', 'cbt', 'type', 'score', 'max']))->all())->toBe([
+        ['sn' => 1, 'matric' => 'CSC/1/001', 'name' => 'Ada Obi', 'course' => 'CSC201', 'level' => '200 Level', 'cbt' => 'Mid-semester CBT', 'type' => 'Test', 'score' => 16.0, 'max' => 20.0],
+        ['sn' => 2, 'matric' => 'CSC/1/002', 'name' => 'Bola Ige', 'course' => 'CSC201', 'level' => '200 Level', 'cbt' => 'Mid-semester CBT', 'type' => 'Test', 'score' => 8.0, 'max' => 20.0],
+    ])
+        ->and($sheet)->toMatchArray(['schoolName' => 'Crestwood University', 'registered' => 3, 'withoutResult' => 0, 'reopened' => 0, 'semester' => 'First Semester'])
+        ->and($sheet['rows'][0]['percent'])->toBe(80.0);
+});
+
+it('labels an exam CBT as an exam and lists only finalized attempts with official results', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'user' => $user, 'chi' => $chi, 'attempt' => $attempt, 'course' => $course, 'session' => $session, 'school' => $school] = closedCbtScenario('exam');
+
+    // an unregistered student's finalized attempt has no official result, so it is counted but not listed
+    $cbt->reopen($officer, 'Late entry');
+    $stranger = Student::factory()->create(['school_id' => $school->id, 'department_id' => $course->department_id]);
+    $attempt($stranger, 3)->finalize();
+    $inProgress = $attempt($chi->student, 1);   // still writing: not finalized, so not a result
+    $cbt->fresh()->close($officer);
+
+    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt->fresh(), $officer);
+
+    expect($sheet['type'])->toBe('Exam')->and($sheet['rows']->pluck('type')->unique()->all())->toBe(['Exam'])
+        ->and($sheet['rows']->pluck('matric')->all())->toContain('CSC/1/003')     // Chi's attempt was auto-submitted on close
+        ->and($sheet['withoutResult'])->toBe(1)->and($sheet['reopened'])->toBe(1)
+        ->and($inProgress->fresh()->status)->toBe('auto_submitted');
+});
+
+it('exports the score sheet as an A4 PDF and as an Excel file with numeric scores', function () {
+    ['cbt' => $cbt, 'officer' => $officer] = closedCbtScenario();
+    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt, $officer);
+
+    $html = view('pdf.cbt-score-sheet', $sheet)->render();
+    $path = app(GenerateCbtScoreSheetXlsx::class)->handle($sheet);
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+    $zip->close();
+    unlink($path);
+
+    expect(app(GenerateCbtScoreSheetPdf::class)->handle($sheet)->output())->toStartWith('%PDF')
+        ->and($html)->toContain('CBT Score Sheet')->toContain('Crestwood University')->toContain('Matric Number')->toContain('Score Obtained')->toContain('Maximum Score')
+        ->toContain('CSC/1/001')->toContain('Mid-semester CBT')->toContain('2 of 3 registered students took this CBT')
+        ->and($xml)->toContain('Ada Obi')->toContain('CSC/1/002')->toContain('Score Obtained')->toContain('Maximum Score')
+        ->toContain('<v>16</v>')->toContain('<v>8</v>')->toContain('<v>20</v>')
+        ->and($xml)->toContain('orientation="landscape" paperSize="9"')
+        ->and(BuildCbtScoreSheet::fileName($sheet, 'pdf'))->toBe('cbt-scores-csc201-mid-semester-cbt.pdf');
+});

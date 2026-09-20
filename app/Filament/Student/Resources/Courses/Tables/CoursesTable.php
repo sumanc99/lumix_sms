@@ -25,9 +25,9 @@ class CoursesTable
                 TextColumn::make('credit_units')
                     ->label('Units')
                     ->sortable(),
-                IconColumn::make('is_cbt')
-                    ->label('CBT')
-                    ->boolean(),
+                // IconColumn::make('is_cbt')
+                //     ->label('CBT')
+                //     ->boolean(),
             ])
             ->filters([
                 //

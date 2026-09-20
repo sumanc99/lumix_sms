@@ -19,6 +19,18 @@ trait ImportsSpreadsheetRows
      */
     protected function parseSpreadsheetRows(string $storagePath): array
     {
+        return array_values($this->parseSpreadsheetRowsWithNumbers($storagePath));
+    }
+
+    /**
+     * The same rows, keyed by their row number in the file (the header is row
+     * 1, so the first data row is 2), so errors can point at the right row.
+     * Blank rows are skipped but do not shift the numbers.
+     *
+     * @return array<int, array<string, string>>
+     */
+    protected function parseSpreadsheetRowsWithNumbers(string $storagePath): array
+    {
         $fullPath = Storage::disk('local')->path($storagePath);
         $extension = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
 
@@ -39,7 +51,7 @@ trait ImportsSpreadsheetRows
         $reader->open($fullPath);
 
         foreach ($reader->getSheetIterator() as $sheet) {
-            foreach ($sheet->getRowIterator() as $row) {
+            foreach ($sheet->getRowIterator() as $rowNumber => $row) {
                 $cells = array_map(
                     fn ($value): string => trim((string) $value),
                     $row->toArray(),
@@ -58,7 +70,7 @@ trait ImportsSpreadsheetRows
 
                 $length = min(count($headers), count($cells));
 
-                $rows[] = array_combine(
+                $rows[(int) $rowNumber] = array_combine(
                     array_slice($headers, 0, $length),
                     array_slice($cells, 0, $length),
                 );

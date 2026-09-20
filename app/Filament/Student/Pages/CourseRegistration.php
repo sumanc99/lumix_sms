@@ -2,6 +2,7 @@
 
 namespace App\Filament\Student\Pages;
 
+use App\Actions\GenerateApprovedCoursesPdf;
 use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\CourseRegistrationSubmission;
@@ -25,7 +26,7 @@ class CourseRegistration extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentList;
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $title = 'Course Registration';
 
@@ -59,6 +60,10 @@ class CourseRegistration extends Page
     protected function getHeaderActions(): array
     {
         $submission = $this->getSubmission();
+
+        if ($submission?->status === CourseRegistrationSubmission::APPROVED) {
+            return [$this->printAction()];
+        }
 
         if (! $submission || ! $submission->isEditable()) {
             return [];
@@ -107,6 +112,35 @@ class CourseRegistration extends Page
                     Notification::make()->success()->title('Course list submitted')->send();
                 })),
         ];
+    }
+
+    /**
+     * Download of the student's approved courses. Built only from the
+     * signed-in student's own list for the current session, and only once
+     * that list is approved - nothing from the request picks whose it is.
+     */
+    protected function printAction(): Action
+    {
+        return Action::make('printApprovedCourses')
+            ->label('Print approved courses')
+            ->icon(Heroicon::OutlinedPrinter)
+            ->action(function () {
+                $submission = $this->getSubmission();
+
+                if ($submission?->status !== CourseRegistrationSubmission::APPROVED) {
+                    Notification::make()->warning()->title('Your course registration has not been approved yet.')->send();
+
+                    return null;
+                }
+
+                $pdf = app(GenerateApprovedCoursesPdf::class)->handle($submission);
+
+                return response()->streamDownload(
+                    fn () => print $pdf->output(),
+                    GenerateApprovedCoursesPdf::fileName($submission),
+                    ['Content-Type' => 'application/pdf'],
+                );
+            });
     }
 
     public function removeRegistration(int $registrationId): void

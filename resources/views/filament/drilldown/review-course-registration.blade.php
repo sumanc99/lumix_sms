@@ -35,6 +35,7 @@
                         <div style="font-size: 0.875rem; opacity: 0.8;">
                             {{ $registration->is_carryover ? 'Carryover ('.($levelNames[$registration->course_level_code] ?? $registration->course_level_code).')' : ($registration->course->is_elective ? 'Elective' : 'Core') }}
                             @if ($registration->source === 'self') · added by student @endif
+                            @if ($registration->status === 'approved' && $submission->status !== 'approved') · <strong>Approved</strong> @endif
                         </div>
                     </div>
                 </div>

@@ -110,6 +110,87 @@ class CourseRegistrationSubmission extends Model
         return ['students' => $touched, 'courses' => $courses];
     }
 
+    /**
+     * The pending registrations HOD bulk approval may touch: rows still
+     * pending, on lists that have actually been submitted for the session,
+     * for students of this department and level in the department's own
+     * school. Drafts, rejected lists and approved rows are never included.
+     *
+     * @param  array<int, int|string>|null  $courseIds  limit to these courses; null = every course
+     * @return Builder<CourseRegistration>
+     */
+    public static function pendingRegistrationsFor(Department $department, string $levelCode, AcademicSession $session, ?array $courseIds = null): Builder
+    {
+        if ($session->school_id !== $department->school_id) {
+            throw new DomainException('That session does not belong to this department\'s school.');
+        }
+
+        $submittedStudents = Student::query()
+            ->select('students.id')
+            ->where('students.school_id', $department->school_id)
+            ->where('students.department_id', $department->id)
+            ->where('students.level', $levelCode)
+            ->whereIn('students.id', static::query()
+                ->select('student_id')
+                ->where('academic_session_id', $session->id)
+                ->where('status', self::SUBMITTED));
+
+        return CourseRegistration::query()
+            ->where('academic_session_id', $session->id)
+            ->where('status', 'pending')
+            ->whereIn('student_id', $submittedStudents)
+            ->when($courseIds !== null, fn (Builder $query) => $query->whereIn('course_id', $courseIds));
+    }
+
+    /**
+     * Approves those pending registrations in one set-based update (a fixed
+     * handful of queries, however many students there are) and marks every
+     * list that has nothing left pending as approved. Lists that still have
+     * pending courses stay submitted.
+     *
+     * @param  array<int, int|string>|null  $courseIds
+     * @return array{registrations: int, students: int, completed: int}
+     */
+    public static function bulkApprove(User $reviewer, Department $department, string $levelCode, AcademicSession $session, ?array $courseIds = null): array
+    {
+        return DB::transaction(function () use ($reviewer, $department, $levelCode, $session, $courseIds): array {
+            $pending = static::pendingRegistrationsFor($department, $levelCode, $session, $courseIds);
+
+            $students = (clone $pending)->distinct()->pluck('student_id');
+
+            if ($students->isEmpty()) {
+                return ['registrations' => 0, 'students' => 0, 'completed' => 0];
+            }
+
+            $now = now();
+
+            $approved = $pending->update([
+                'status' => 'approved',
+                'approved_by' => $reviewer->id,
+                'approved_at' => $now,
+            ]);
+
+            $completed = static::query()
+                ->where('academic_session_id', $session->id)
+                ->where('status', self::SUBMITTED)
+                ->whereIn('student_id', $students)
+                ->whereNotExists(fn ($query) => $query
+                    ->selectRaw('1')
+                    ->from('course_registrations')
+                    ->whereColumn('course_registrations.student_id', 'course_registration_submissions.student_id')
+                    ->whereColumn('course_registrations.academic_session_id', 'course_registration_submissions.academic_session_id')
+                    ->where('course_registrations.status', 'pending'))
+                ->update([
+                    'status' => self::APPROVED,
+                    'reviewed_by' => $reviewer->id,
+                    'reviewed_at' => $now,
+                    'rejection_reason' => null,
+                ]);
+
+            return ['registrations' => $approved, 'students' => $students->count(), 'completed' => $completed];
+        });
+    }
+
     public function isEditable(): bool
     {
         return in_array($this->status, [self::DRAFT, self::REJECTED], true);
@@ -199,6 +280,10 @@ class CourseRegistrationSubmission extends Model
 
         if ($registration->source !== 'self') {
             throw new DomainException('Core courses allocated by your department cannot be removed.');
+        }
+
+        if ($registration->status === 'approved') {
+            throw new DomainException('This course has already been approved and cannot be removed.');
         }
 
         $registration->delete();

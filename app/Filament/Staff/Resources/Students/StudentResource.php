@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Students;
 
+use App\Actions\GenerateStudentListPdf;
 use App\Filament\Staff\Resources\Students\Pages\CreateStudent;
 use App\Filament\Staff\Resources\Students\Pages\EditStudent;
 use App\Filament\Staff\Resources\Students\Pages\ListStudents;
@@ -28,7 +29,7 @@ class StudentResource extends Resource
 {
     protected static ?string $model = Student::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUser;
 
     protected static ?int $navigationSort = 1;
 
@@ -190,6 +191,44 @@ class StudentResource extends Resource
                 Notification::make()->success()
                     ->title("{$result['courses']} course(s) allocated to {$result['students']} student(s)")
                     ->send();
+            });
+    }
+
+    /**
+     * HOD action: download a PDF of the students in their own department at
+     * one level. Authorised again on the server, and the list is built from
+     * this resource's scoped query, so it can only ever contain the HOD's own
+     * department (and school) at the chosen level.
+     */
+    public static function makePrintListAction(int $departmentId, string $levelCode): Action
+    {
+        return Action::make('printStudentList')
+            ->label('Print student list')
+            ->icon(Heroicon::OutlinedPrinter)
+            ->visible(fn (): bool => static::getFixedDepartmentId() === $departmentId)
+            ->action(function () use ($departmentId, $levelCode) {
+                abort_unless(static::getFixedDepartmentId() === $departmentId, 403);
+
+                $department = static::resolveDepartment($departmentId);
+                $levelName = Level::optionsForSchool($department->school_id)[$levelCode] ?? $levelCode;
+
+                $students = static::getEloquentQuery()
+                    ->where('department_id', $department->getKey())
+                    ->where('level', $levelCode);
+
+                if (! (clone $students)->exists()) {
+                    Notification::make()->warning()->title('There are no students in this level to print.')->send();
+
+                    return null;
+                }
+
+                $pdf = app(GenerateStudentListPdf::class)->handle($students, $department, $levelName);
+
+                return response()->streamDownload(
+                    fn () => print $pdf->output(),
+                    GenerateStudentListPdf::fileName($department, $levelName),
+                    ['Content-Type' => 'application/pdf'],
+                );
             });
     }
 

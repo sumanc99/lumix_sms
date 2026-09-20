@@ -12,6 +12,7 @@ use App\Filament\Staff\Resources\Courses\Pages\SelectDepartment;
 use App\Filament\Staff\Resources\Courses\Pages\SelectFaculty;
 use App\Filament\Staff\Resources\Courses\Pages\SelectLevel;
 use App\Filament\Staff\Resources\Courses\Pages\ViewCourse;
+use App\Filament\Staff\Resources\Courses\RelationManagers\AssessmentsRelationManager;
 use App\Filament\Staff\Resources\Courses\Schemas\CourseInfolist;
 use App\Filament\Staff\Resources\Courses\Tables\CoursesTable;
 use App\Models\Course;
@@ -28,7 +29,9 @@ class CourseResource extends Resource
 
     protected static ?string $model = Course::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'title';
 
@@ -100,7 +103,7 @@ class CourseResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            AssessmentsRelationManager::class,
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Models\CourseRegistrationSubmission;
+use App\Models\Department;
 use App\Models\User;
 
 class CourseRegistrationSubmissionPolicy
@@ -25,6 +26,18 @@ class CourseRegistrationSubmissionPolicy
     public function reject(User $user, CourseRegistrationSubmission $submission): bool
     {
         return $this->canReview($user, $submission);
+    }
+
+    /**
+     * Bulk approval of a department's course registrations: only the HOD of
+     * that department, within their own school.
+     */
+    public function bulkApprove(User $user, Department $department): bool
+    {
+        return $user->isHod()
+            && $user->department_id !== null
+            && $department->school_id === $user->school_id
+            && $department->id === $user->department_id;
     }
 
     /**
