@@ -100,14 +100,18 @@ class DatabaseSeeder extends Seeder
 
         /*
         |--------------------------------------------------------------------------
-        | Realistic test data (schools, faculties, departments, students, staff)
+        | What each role may do (permissions)
         |--------------------------------------------------------------------------
         */
 
-        $this->call(TestDataSeeder::class);
-        $this->call(LevelSeeder::class);
-        $this->call(AcademicSessionSeeder::class);
-        $this->call(CourseSeeder::class);
-        $this->call(LecturerSeeder::class);
+        $this->call(RolePermissionSeeder::class);
+
+        /*
+        |--------------------------------------------------------------------------
+        | The single test school (replaces any existing schools and their data)
+        |--------------------------------------------------------------------------
+        */
+
+        $this->call(LumixCollegeSeeder::class);
     }
 }
