@@ -7,6 +7,7 @@ use App\Models\Faculty;
 use App\Models\Level;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Feeds the Faculty -> Department -> Level drill-down for a resource. It is
@@ -170,9 +171,15 @@ abstract class DrillDownSource
 
         $attention = $this->attentionExpression();
 
-        return $query
-            ->selectRaw("{$key} as group_key, count(*) as total".($attention ? ", sum({$attention}) as attention" : ''))
-            ->groupByRaw($key)
+        // The key is often a correlated subquery. MySQL's strict GROUP BY cannot match such an
+        // expression to the grouped one, so it is computed in an inner query and grouped as a
+        // plain column of that derived table (this form works on SQLite, PostgreSQL and MySQL).
+        $rows = $query->selectRaw("{$key} as group_key".($attention ? ", ({$attention}) as attention_flag" : ''));
+
+        return DB::query()
+            ->fromSub($rows, 'drill_rows')
+            ->selectRaw('group_key, count(*) as total'.($attention ? ', sum(attention_flag) as attention' : ''))
+            ->groupBy('group_key')
             ->get()
             ->mapWithKeys(fn ($row): array => [
                 (string) $row->group_key === '' ? '' : $row->group_key => [

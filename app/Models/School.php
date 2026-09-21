@@ -6,12 +6,29 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class School extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        // A student's level is a restricted reference into the same school's levels, and MySQL
+        // checks foreign keys row by row, so the school's students must be removed before its
+        // levels are (everything else cascades from the school as usual).
+        static::deleting(fn (School $school) => $school->students()->delete());
+    }
+
+    /**
+     * Deleting a school removes its students and then the school as one unit.
+     */
+    public function delete(): ?bool
+    {
+        return DB::transaction(fn (): ?bool => parent::delete());
+    }
 
     protected $fillable = [
         'name', 'short_name', 'slug', 'address', 'email',

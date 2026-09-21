@@ -37,9 +37,10 @@ return new class extends Migration
 
             $table->unique(['assessment_id', 'student_id']);
 
-            $table->foreign(['assessment_id', 'course_id', 'academic_session_id'])->references(['id', 'course_id', 'academic_session_id'])->on('assessments')->cascadeOnDelete();
+            // explicit names: the generated ones are over MySQL's 64-character limit
+            $table->foreign(['assessment_id', 'course_id', 'academic_session_id'], 'assessment_results_assessment_fk')->references(['id', 'course_id', 'academic_session_id'])->on('assessments')->cascadeOnDelete();
             $table->foreign(['course_registration_id', 'student_id'])->references(['id', 'student_id'])->on('course_registrations')->cascadeOnDelete();
-            $table->foreign(['course_registration_id', 'course_id', 'academic_session_id'])->references(['id', 'course_id', 'academic_session_id'])->on('course_registrations')->cascadeOnDelete();
+            $table->foreign(['course_registration_id', 'course_id', 'academic_session_id'], 'assessment_results_registration_fk')->references(['id', 'course_id', 'academic_session_id'])->on('course_registrations')->cascadeOnDelete();
         });
     }
 

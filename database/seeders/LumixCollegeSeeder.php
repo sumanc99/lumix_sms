@@ -151,6 +151,8 @@ class LumixCollegeSeeder extends Seeder
         $logos = School::query()->whereNotNull('logo_path')->pluck('logo_path');
 
         DB::transaction(function (): void {
+            // students first: their level reference is restricted, and MySQL checks it row by row
+            DB::table('students')->delete();
             DB::table('schools')->delete();
         });
 

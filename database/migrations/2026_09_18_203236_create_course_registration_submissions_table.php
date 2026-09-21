@@ -23,7 +23,8 @@ return new class extends Migration
             $table->text('rejection_reason')->nullable();
             $table->timestamps();
 
-            $table->unique(['student_id', 'academic_session_id']);
+            // explicit name: the generated one is over MySQL's 64-character limit
+            $table->unique(['student_id', 'academic_session_id'], 'course_registration_submissions_student_session_unique');
         });
     }
 

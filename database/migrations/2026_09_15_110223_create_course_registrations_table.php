@@ -23,7 +23,8 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->unique(['student_id', 'course_id', 'academic_session_id']);
+            // explicit name: the generated one is over MySQL's 64-character limit
+            $table->unique(['student_id', 'course_id', 'academic_session_id'], 'course_registrations_student_course_session_unique');
         });
     }
 

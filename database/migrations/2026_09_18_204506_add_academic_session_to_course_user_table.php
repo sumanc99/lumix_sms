@@ -29,17 +29,18 @@ return new class extends Migration
 
         Schema::table('course_user', function (Blueprint $table) {
             $table->foreignId('academic_session_id')->nullable(false)->change();
-            $table->dropUnique(['course_id', 'user_id']);
+            // add the new unique first: MySQL will not drop an index a foreign key still relies on
             $table->unique(['course_id', 'user_id', 'academic_session_id']);
+            $table->dropUnique(['course_id', 'user_id']);
         });
     }
 
     public function down(): void
     {
         Schema::table('course_user', function (Blueprint $table) {
+            $table->unique(['course_id', 'user_id']);
             $table->dropUnique(['course_id', 'user_id', 'academic_session_id']);
             $table->dropConstrainedForeignId('academic_session_id');
-            $table->unique(['course_id', 'user_id']);
         });
     }
 };

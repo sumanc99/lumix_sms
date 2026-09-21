@@ -25,8 +25,6 @@ class CbtDrillDown
 
     private const COURSE_DEPARTMENT = '(select department_id from courses where courses.id = cbt_tests.course_id)';
 
-    private const COURSE_LEVEL = '(select level_code from courses where courses.id = cbt_tests.course_id)';
-
     /**
      * @param  Builder<Course>  $courses  the courses the user may reach
      * @param  Builder<CbtTest>  $cbts  the CBTs the user may see
@@ -39,7 +37,7 @@ class CbtDrillDown
     public function departments(): Collection
     {
         $counts = (clone $this->courses)->reorder()->selectRaw('department_id as k, count(*) as total')->groupBy('department_id')->pluck('total', 'k');
-        $pending = $this->pending(self::COURSE_DEPARTMENT);
+        $pending = $this->pending('department_id');
 
         $rows = Department::query()
             ->where('school_id', auth()->user()->school_id)
@@ -68,7 +66,11 @@ class CbtDrillDown
         $counts = $this->inDepartment(clone $this->courses, $department)->reorder()->selectRaw('level_code as k, count(*) as total')->groupBy('level_code')->pluck('total', 'k');
 
         $pendingQuery = $this->inDepartmentCbts(clone $this->cbts, $department)->reorder()->where('cbt_tests.status', CbtTest::PENDING_REVIEW);
-        $pending = $pendingQuery->selectRaw(self::COURSE_LEVEL.' as k, count(*) as total')->groupByRaw(self::COURSE_LEVEL)->pluck('total', 'k');
+        $pending = $pendingQuery
+            ->join('courses as course_lookup', 'course_lookup.id', '=', 'cbt_tests.course_id')
+            ->selectRaw('course_lookup.level_code as k, count(*) as total')
+            ->groupBy('course_lookup.level_code')
+            ->pluck('total', 'k');
 
         $names = Level::optionsForSchool(auth()->user()->school_id);
         $rows = collect($names)
@@ -168,14 +170,20 @@ class CbtDrillDown
     }
 
     /**
+     * Pending CBTs counted per a column of their course. The course is joined (not
+     * read through a subquery) so the grouped column is a real one, which is what
+     * MySQL's strict GROUP BY requires.
+     *
+     * @param  'department_id'|'level_code'  $column
      * @return Collection<int|string, int>
      */
-    protected function pending(string $expression): Collection
+    protected function pending(string $column): Collection
     {
         return (clone $this->cbts)->reorder()
             ->where('cbt_tests.status', CbtTest::PENDING_REVIEW)
-            ->selectRaw("{$expression} as k, count(*) as total")
-            ->groupByRaw($expression)
+            ->join('courses as course_lookup', 'course_lookup.id', '=', 'cbt_tests.course_id')
+            ->selectRaw("course_lookup.{$column} as k, count(*) as total")
+            ->groupBy("course_lookup.{$column}")
             ->pluck('total', 'k');
     }
 }
