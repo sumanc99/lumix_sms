@@ -392,7 +392,7 @@ Key models and what they mean:
 | Laravel Fortify | `^1.37` | Login pipeline (customized for the shared login) |
 | `barryvdh/laravel-dompdf` | `^3.1` | PDF generation |
 | OpenSpout | transitive (via Filament) | Reading/writing `.xlsx` and CSV |
-| SQLite | default (`DB_CONNECTION=sqlite`) | Database (other Laravel drivers can be configured) |
+| SQLite / MySQL 8.4 | SQLite by default (`DB_CONNECTION=sqlite`); MySQL 8.4 for production | Database. PostgreSQL also works. |
 | Pest 4, Vitest | dev | PHP and TypeScript tests |
 | Pint, Larastan, Vite+ check | dev | Formatting, static analysis, lint/format for JS |
 | Laravel Boost | dev | AI-assistant tooling (see `CLAUDE.md`) |
@@ -489,6 +489,7 @@ Defaults from `.env.example` that matter:
 | `APP_URL` | `http://localhost:8000` | |
 | `DB_CONNECTION` | `sqlite` | For MySQL/PostgreSQL set `DB_*` as usual |
 | `SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` | `database` | Run migrations before serving |
+| `APP_TIMEZONE` | `UTC` | Set `Africa/Lagos` for Nigerian schools (see [deployment](#deploying-to-production-laravel-cloud-or-any-host)) |
 | `MAIL_MAILER` | `log` | No feature sends email today |
 
 ### Initial data
@@ -521,6 +522,59 @@ Open `http://localhost:8000`. Build for production with `npm run build`.
 ### Scheduler
 
 Expired CBT attempts are also closed by a scheduled command (`cbt:finalize-expired`, every minute). Locally run `php artisan schedule:work`; in production add the usual cron entry `* * * * * php /path/to/artisan schedule:run`. Without it, attempts are still finalized lazily whenever someone opens them, but not on their own.
+
+---
+
+### Deploying to production (Laravel Cloud or any host)
+
+The project is ready to deploy. These steps were checked against a clean copy with no dev packages and a fresh database (`composer install --no-dev`, `php artisan optimize`, migrations, `lumix:install`, a from-scratch `npm run build`, and a live smoke test behind forwarded-HTTPS headers).
+
+**Environment values**
+
+| Key | Production value | Why |
+|---|---|---|
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` | Turns on the production guards (destructive seeders refuse to run, HTTPS is forced) |
+| `APP_KEY` | `php artisan key:generate --show` | Required |
+| `APP_URL` | `https://your-domain` | |
+| `APP_TIMEZONE` | `Africa/Lagos` (for Nigerian schools) | Lecturers enter CBT times in this timezone and students see them converted. **Set it before any data exists and never change it later**, or stored times shift. |
+| `DB_CONNECTION` and `DB_*` | `mysql` (MySQL 8.4, tested) | Use a real database, not SQLite |
+| `SESSION_DRIVER`, `CACHE_STORE` | `database` | The tables exist after migrating; the per-minute scheduler needs cache locks |
+| `QUEUE_CONNECTION` | `sync` | The app defines no queued jobs |
+| `SESSION_SECURE_COOKIE` | `true` | |
+| `LOG_CHANNEL` | `stderr` | A host with a temporary filesystem loses `storage/logs`; the platform collects stderr |
+| `PUBLIC_DISK_DRIVER` + `AWS_*` | `s3` and the bucket's values | Only on a host with a temporary filesystem; see *School logos* below |
+
+**Build and deploy commands**
+
+```bash
+# build
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+
+# every deploy
+php artisan migrate --force
+php artisan optimize
+```
+
+**First deploy only** — run once, from the host's command runner:
+
+```bash
+php artisan lumix:install     # roles, permissions and the Super Admin (production requires a password of 12+ characters with mixed case, a number and a symbol)
+```
+
+Never run `php artisan db:seed` in production (it refuses to). Then sign in at `/login` as the Super Admin, create the school in the Lumix panel, and create its Admin.
+
+**Other things to set up on the host**
+
+- **Scheduler:** run `php artisan schedule:run` every minute. It closes expired CBT attempts (`cbt:finalize-expired`).
+- **Instances:** run **one** instance. Uploaded spreadsheets (question, marks and bulk-create imports) are written briefly to the local disk and deleted after processing, so a second instance could receive the second request of an upload.
+- **Health check:** `GET /up`.
+- **HTTPS and proxies:** the app trusts the load balancer's `X-Forwarded-*` headers and forces `https` URLs in production.
+- **Database:** the app is tested on **MySQL 8.4** (8.4.9: all migrations, the full test suite, the demo-school seeder, and a crawl of every panel page as each kind of user), on SQLite (local development and the default test run), and on PostgreSQL (migrations and suite). Keep two MySQL rules in mind when writing new queries and migrations: group by real columns, not correlated subqueries (`ONLY_FULL_GROUP_BY`), and give long unique/foreign-key names an explicit name of at most 64 characters. MariaDB has not been tested.
+- **Don't let the app or database sleep** (hibernate) during exams.
+- **Backups:** enable the database provider's automatic backups and keep an off-site copy.
+
+**School logos (temporary filesystems only).** School logos are stored on the `public` disk, which must survive deploys. On a host whose disk is wiped on every deploy (such as Laravel Cloud) point that disk at an object-storage bucket: install the driver (`composer require league/flysystem-aws-s3-v3`, **not yet in `composer.json`**), then set `PUBLIC_DISK_DRIVER=s3` and the bucket's `AWS_*` values. On a normal server (VPS) keep the default local disk and run `php artisan storage:link`.
 
 ---
 

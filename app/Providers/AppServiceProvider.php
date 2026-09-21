@@ -15,9 +15,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -74,6 +76,10 @@ class AppServiceProvider extends ServiceProvider
     {
         Date::use(CarbonImmutable::class);
 
+        if (app()->isProduction()) {
+            URL::forceHttps();
+        }
+
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );
@@ -100,11 +106,19 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureAuthorization(): void
     {
-        if (! Schema::hasTable('permissions')) {
+        try {
+            if (! Schema::hasTable('permissions')) {
+                return;
+            }
+
+            $permissionNames = Permission::query()->pluck('name');
+        } catch (Throwable) {
+            // No database yet (a build server running `composer install`, or a fresh
+            // machine before its first migration): there is nothing to register.
             return;
         }
 
-        foreach (Permission::query()->pluck('name') as $permissionName) {
+        foreach ($permissionNames as $permissionName) {
             Gate::define($permissionName, fn ($user): bool => method_exists($user, 'hasPermissionTo')
                 && $user->hasPermissionTo($permissionName));
         }

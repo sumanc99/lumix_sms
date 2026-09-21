@@ -17,6 +17,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // behind a load balancer (Laravel Cloud, nginx, Cloudflare) the request arrives over
+        // plain HTTP; trust its X-Forwarded-* headers so URLs, cookies and redirects use https
+        $middleware->trustProxies(at: '*');
+
         // everyone signs in on the one shared login page
         $middleware->redirectGuestsTo(fn () => route('login'));
 
