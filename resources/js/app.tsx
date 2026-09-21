@@ -7,7 +7,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 import StudentCbtLayout from '@/layouts/student-cbt-layout';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Lumix SMS';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

@@ -26,6 +26,7 @@ class LumixPanelProvider extends PanelProvider
             ->id('lumix')
             ->path('lumix')
             ->defaultThemeMode(ThemeMode::Light)
+            ->favicon(asset('favicon.svg'))
             ->login(RedirectToSharedLogin::class)
             ->colors([
                 'primary' => Color::Gray,

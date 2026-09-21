@@ -30,6 +30,7 @@ class StudentPanelProvider extends PanelProvider
             ->id('student')
             ->path('student')
             ->defaultThemeMode(ThemeMode::Light)
+            ->favicon(asset('favicon.svg'))
             ->login(RedirectToSharedLogin::class)
             ->authGuard('student')
             ->navigationItems([
