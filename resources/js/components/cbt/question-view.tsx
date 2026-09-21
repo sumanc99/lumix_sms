@@ -1,4 +1,4 @@
-import { FlagIcon } from 'lucide-react';
+import { CheckIcon, FlagIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Question } from '@/lib/cbt/types';
 import { cn } from '@/lib/utils';
@@ -78,9 +78,9 @@ export function QuestionView({
                             // choosing the chosen option again clears the answer
                             onClick={() => onSelect(chosen ? null : option.id)}
                             className={cn(
-                                'focus-visible:ring-ring flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
+                                'focus-visible:ring-ring flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-all focus-visible:ring-2 focus-visible:outline-none disabled:opacity-60',
                                 chosen
-                                    ? 'border-primary bg-primary/5 ring-primary ring-1'
+                                    ? 'border-sky-500 bg-sky-500/15 shadow-sm ring-2 ring-sky-500'
                                     : 'hover:bg-accent',
                             )}
                         >
@@ -88,18 +88,33 @@ export function QuestionView({
                                 className={cn(
                                     'flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-semibold',
                                     chosen &&
-                                        'border-primary bg-primary text-primary-foreground',
+                                        'border-sky-600 bg-sky-600 text-white',
                                 )}
                             >
-                                {question.type === 'true_false'
-                                    ? chosen
-                                        ? '✓'
-                                        : ''
-                                    : labelFor(index)}
+                                {chosen ? (
+                                    <CheckIcon
+                                        className="size-4"
+                                        aria-hidden="true"
+                                    />
+                                ) : question.type === 'true_false' ? (
+                                    ''
+                                ) : (
+                                    labelFor(index)
+                                )}
                             </span>
-                            <span className="pt-0.5 select-none">
+                            <span
+                                className={cn(
+                                    'flex-1 pt-0.5 select-none',
+                                    chosen && 'font-medium',
+                                )}
+                            >
                                 {option.text}
                             </span>
+                            {chosen ? (
+                                <span className="rounded-full bg-sky-600 px-2 py-0.5 text-xs font-medium text-white">
+                                    Your answer
+                                </span>
+                            ) : null}
                         </button>
                     );
                 })}

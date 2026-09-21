@@ -96,6 +96,29 @@ function setup(api: Partial<AttemptApi> = {}, initial: AttemptState = state()) {
 }
 
 describe('AttemptController', () => {
+    it('shows a changed answer straight away: every change gives the screen a new answers object', async () => {
+        const { controller } = setup();
+        await controller.start();
+        const seen: Array<number | null | undefined> = [];
+        controller.subscribe(() =>
+            seen.push(controller.getSnapshot().answers[1]?.optionId),
+        );
+
+        const before = controller.getSnapshot().answers;
+        controller.select(1, 10);
+        controller.select(1, 11); // changing the answer must show at once
+        controller.select(1, null); // and so must clearing it
+        controller.toggleFlag(1);
+
+        expect(seen).toEqual([10, 11, null, null]);
+        expect(controller.getSnapshot().answers).not.toBe(before);
+        expect(controller.getSnapshot().answers[1]).toEqual({
+            optionId: null,
+            flagged: true,
+        });
+        controller.destroy();
+    });
+
     it('saves everything, then submits with the manifest of what the server holds, then finishes and clears the local copy', async () => {
         const submit = vi.fn(
             async () =>

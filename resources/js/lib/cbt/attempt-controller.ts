@@ -14,8 +14,13 @@ export type Notice =
 export type SubmitPhase = 'idle' | 'syncing' | 'sending' | 'offline';
 
 /** Everything the screen needs to draw, as one immutable value. */
+/** What the screen needs to know about one question's answer (a copy, so React sees changes). */
+export type AnswerView = { optionId: number | null; flagged: boolean };
+
 export type AttemptView = {
     ready: boolean;
+    /** the student's answers by question id, as a new object on every change */
+    answers: Record<number, AnswerView>;
     version: number;
     syncStatus: SyncStatus;
     pendingCount: number;
@@ -505,6 +510,12 @@ export class AttemptController {
     private build(): AttemptView {
         return {
             ready: this.ready,
+            answers: Object.fromEntries(
+                Object.entries(this.store.snapshot()).map(([id, entry]) => [
+                    id,
+                    { optionId: entry.optionId, flagged: entry.flagged },
+                ]),
+            ),
             version: this.version,
             syncStatus: this.syncStatus,
             pendingCount: this.store.pendingCount() + this.events.count(),

@@ -1,30 +1,27 @@
 import { FlagIcon } from 'lucide-react';
-import type { AnswerStore } from '@/lib/cbt/answer-store';
+import type { AnswerView } from '@/lib/cbt/attempt-controller';
 import type { Question } from '@/lib/cbt/types';
 import { cn } from '@/lib/utils';
 
 type Props = {
     questions: Question[];
-    store: AnswerStore;
+    answers: Record<number, AnswerView>;
     current: number;
-    /** changes whenever an answer does, so the grid redraws */
-    version: number;
     onSelect: (index: number) => void;
 };
 
 export function QuestionNavigator({
     questions,
-    store,
+    answers,
     current,
-    version,
     onSelect,
 }: Props) {
     return (
-        <div data-version={version}>
+        <div>
             <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
                 {questions.map((question, index) => {
-                    const answered = store.isAnswered(question.id);
-                    const flagged = store.isFlagged(question.id);
+                    const answered = answers[question.id]?.optionId != null;
+                    const flagged = answers[question.id]?.flagged === true;
                     const isCurrent = index === current;
 
                     return (

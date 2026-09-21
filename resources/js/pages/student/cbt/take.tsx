@@ -143,9 +143,13 @@ function Taking({ cbt, attemptId, state, token, paper }: TakingProps) {
         );
     }
 
-    const store = controller.store;
-    const answered = store.answeredCount();
-    const flagged = questions.filter((item) => store.isFlagged(item.id)).length;
+    const answers = view.answers;
+    const answered = questions.filter(
+        (item) => answers[item.id]?.optionId != null,
+    ).length;
+    const flagged = questions.filter(
+        (item) => answers[item.id]?.flagged === true,
+    ).length;
     const disabled = view.locked;
 
     const go = (index: number) => {
@@ -157,9 +161,8 @@ function Taking({ cbt, attemptId, state, token, paper }: TakingProps) {
     const navigator = (
         <QuestionNavigator
             questions={questions}
-            store={store}
+            answers={answers}
             current={current}
-            version={view.version}
             onSelect={go}
         />
     );
@@ -229,8 +232,10 @@ function Taking({ cbt, attemptId, state, token, paper }: TakingProps) {
                                 key={question.id}
                                 question={question}
                                 total={questions.length}
-                                selectedOptionId={store.selected(question.id)}
-                                flagged={store.isFlagged(question.id)}
+                                selectedOptionId={
+                                    answers[question.id]?.optionId ?? null
+                                }
+                                flagged={answers[question.id]?.flagged === true}
                                 disabled={disabled}
                                 onSelect={(optionId) =>
                                     controller.select(question.id, optionId)

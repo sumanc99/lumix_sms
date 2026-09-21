@@ -17,6 +17,7 @@ import {
 
 const idle: AttemptView = {
     ready: false,
+    answers: {},
     version: 0,
     syncStatus: 'synced',
     pendingCount: 0,
