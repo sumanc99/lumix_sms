@@ -6,6 +6,8 @@ use App\Http\Responses\SharedLoginLogoutResponse;
 use App\Models\Permission;
 use Carbon\CarbonImmutable;
 use Filament\Auth\Http\Responses\Contracts\LogoutResponse as FilamentLogoutResponse;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -35,6 +38,23 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthorization();
         $this->configureRateLimits();
+        $this->configurePanelTheme();
+    }
+
+    /**
+     * Panels are light unless the user chose dark: a "system" choice left from
+     * before is treated as light, and the "follow the system" button is hidden,
+     * so an operating system set to dark does not change the panels.
+     */
+    protected function configurePanelTheme(): void
+    {
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::HEAD_START,
+            fn (): HtmlString => new HtmlString(
+                "<script>try{if(localStorage.getItem('theme')==='system'){localStorage.setItem('theme','light')}}catch(e){}</script>"
+                .'<style>.fi-theme-switcher-btn[aria-label="'.e(__('filament-panels::layout.actions.theme_switcher.system.label')).'"]{display:none}</style>',
+            ),
+        );
     }
 
     /**

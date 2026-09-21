@@ -16,7 +16,8 @@ class HandleAppearance
      */
     public function handle(Request $request, Closure $next): Response
     {
-        View::share('appearance', $request->cookie('appearance') ?? 'light');
+        // light unless the user chose dark (an old "system" value counts as light)
+        View::share('appearance', $request->cookie('appearance') === 'dark' ? 'dark' : 'light');
 
         return $next($request);
     }

@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-export type ResolvedAppearance = 'light' | 'dark';
-export type Appearance = ResolvedAppearance | 'system';
+/**
+ * The site is light unless the user chooses dark. There is no "follow the
+ * system" mode, so an operating system set to dark does not change the site.
+ */
+export type Appearance = 'light' | 'dark';
+export type ResolvedAppearance = Appearance;
 
 export type UseAppearanceReturn = {
     readonly appearance: Appearance;
@@ -12,14 +16,6 @@ export type UseAppearanceReturn = {
 const listeners = new Set<() => void>();
 let currentAppearance: Appearance = 'light';
 
-const prefersDark = (): boolean => {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-};
-
 const setCookie = (name: string, value: string, days = 365): void => {
     if (typeof document === 'undefined') {
         return;
@@ -29,16 +25,13 @@ const setCookie = (name: string, value: string, days = 365): void => {
     document.cookie = `${name}=${value};path=/;max-age=${maxAge};SameSite=Lax`;
 };
 
+/** Only an explicit "dark" counts; anything else stored (including the old "system") is light. */
 const getStoredAppearance = (): Appearance => {
     if (typeof window === 'undefined') {
         return 'light';
     }
 
-    return (localStorage.getItem('appearance') as Appearance) || 'light';
-};
-
-const isDarkMode = (appearance: Appearance): boolean => {
-    return appearance === 'dark' || (appearance === 'system' && prefersDark());
+    return localStorage.getItem('appearance') === 'dark' ? 'dark' : 'light';
 };
 
 const applyTheme = (appearance: Appearance): void => {
@@ -46,7 +39,7 @@ const applyTheme = (appearance: Appearance): void => {
         return;
     }
 
-    const isDark = isDarkMode(appearance);
+    const isDark = appearance === 'dark';
 
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
@@ -60,31 +53,19 @@ const subscribe = (callback: () => void) => {
 
 const notify = (): void => listeners.forEach((listener) => listener());
 
-const mediaQuery = (): MediaQueryList | null => {
-    if (typeof window === 'undefined') {
-        return null;
-    }
-
-    return window.matchMedia('(prefers-color-scheme: dark)');
-};
-
-const handleSystemThemeChange = (): void => applyTheme(currentAppearance);
-
 export function initializeTheme(): void {
     if (typeof window === 'undefined') {
         return;
     }
 
-    if (!localStorage.getItem('appearance')) {
-        localStorage.setItem('appearance', 'light');
-        setCookie('appearance', 'light');
-    }
-
     currentAppearance = getStoredAppearance();
-    applyTheme(currentAppearance);
 
-    // Set up system theme change listener
-    mediaQuery()?.addEventListener('change', handleSystemThemeChange);
+    // keep the stored value and the cookie the server reads in step (this also
+    // replaces a stored "system" from before dark mode became opt-in)
+    localStorage.setItem('appearance', currentAppearance);
+    setCookie('appearance', currentAppearance);
+
+    applyTheme(currentAppearance);
 }
 
 export function useAppearance(): UseAppearanceReturn {
@@ -94,22 +75,19 @@ export function useAppearance(): UseAppearanceReturn {
         () => 'light',
     );
 
-    const resolvedAppearance: ResolvedAppearance = isDarkMode(appearance)
-        ? 'dark'
-        : 'light';
-
     const updateAppearance = (mode: Appearance): void => {
         currentAppearance = mode;
 
-        // Store in localStorage for client-side persistence...
         localStorage.setItem('appearance', mode);
-
-        // Store in cookie for SSR...
         setCookie('appearance', mode);
 
         applyTheme(mode);
         notify();
     };
 
-    return { appearance, resolvedAppearance, updateAppearance } as const;
+    return {
+        appearance,
+        resolvedAppearance: appearance,
+        updateAppearance,
+    } as const;
 }
