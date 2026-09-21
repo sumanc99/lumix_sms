@@ -39,6 +39,11 @@ class RolePermissionSeeder extends Seeder
 
     public function run(): void
     {
+        // roles that hold no permission still have to exist so they can be assigned
+        foreach (['Lecturer', 'Student'] as $roleName) {
+            Role::firstOrCreate(['name' => $roleName]);
+        }
+
         foreach (self::GRANTS as $roleName => $permissions) {
             $role = Role::firstOrCreate(['name' => $roleName]);
 

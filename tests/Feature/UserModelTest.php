@@ -4,6 +4,8 @@ use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
 use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Hash;
 
 it('belongs to a school', function () {
     $school = School::factory()->create();
@@ -68,7 +70,7 @@ it('casts is_active to boolean', function () {
 it('casts email_verified_at to a datetime', function () {
     $user = User::factory()->create(['email_verified_at' => now()]);
 
-    expect($user->email_verified_at)->toBeInstanceOf(\Illuminate\Support\Carbon::class);
+    expect($user->email_verified_at)->toBeInstanceOf(CarbonInterface::class);
 });
 
 it('hides password and remember_token when serialized', function () {
@@ -84,5 +86,5 @@ it('automatically hashes the password via cast', function () {
     $user = User::factory()->create(['password' => 'plain-text-password']);
 
     expect($user->password)->not->toBe('plain-text-password');
-    expect(\Illuminate\Support\Facades\Hash::check('plain-text-password', $user->password))->toBeTrue();
+    expect(Hash::check('plain-text-password', $user->password))->toBeTrue();
 });

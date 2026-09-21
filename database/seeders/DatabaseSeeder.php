@@ -7,11 +7,17 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // this seeder creates a well-known Super Admin and then wipes every school
+        if (app()->isProduction()) {
+            throw new RuntimeException('DatabaseSeeder creates test data and deletes schools, so it will not run in production. Use "php artisan lumix:install" to set up roles and the Super Admin.');
+        }
+
         /*
         |--------------------------------------------------------------------------
         | Permissions

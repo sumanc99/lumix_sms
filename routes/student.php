@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Student\CbtAttemptController;
 use App\Http\Controllers\Student\CbtController;
+use App\Http\Middleware\EnsureStudentAccountIsActive;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -9,7 +10,7 @@ use Illuminate\Support\Facades\Route;
 | the Student panel's /student paths, and use the student guard, so a student
 | signs in through the Student panel as usual.
 */
-Route::middleware('auth:student')->prefix('cbt')->name('student.cbt.')->group(function () {
+Route::middleware(['auth:student', EnsureStudentAccountIsActive::class])->prefix('cbt')->name('student.cbt.')->group(function () {
     Route::get('/', [CbtController::class, 'index'])->name('index');
 
     Route::prefix('attempts/{attempt}')->whereNumber('attempt')->name('attempts.')->group(function () {

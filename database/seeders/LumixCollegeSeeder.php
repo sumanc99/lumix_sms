@@ -19,6 +19,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * Replaces every school in the database with ONE complete test school,
@@ -103,6 +104,11 @@ class LumixCollegeSeeder extends Seeder
 
     public function run(): void
     {
+        // it deletes every school, so it must never run against real data
+        if (app()->isProduction()) {
+            throw new RuntimeException('LumixCollegeSeeder deletes every school and rebuilds a test school, so it will not run in production.');
+        }
+
         $this->removeExistingSchools();
         $this->call(RolePermissionSeeder::class);
 

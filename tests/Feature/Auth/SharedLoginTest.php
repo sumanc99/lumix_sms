@@ -208,3 +208,33 @@ it('has no password reset by email: an administrator changes passwords', functio
     $this->get('/forgot-password')->assertNotFound();
     $this->get(route('login'))->assertInertia(fn ($page) => $page->component('auth/login')->missing('canResetPassword'));
 });
+
+it('keeps the staff of a deactivated school out of every panel, even with valid credentials', function () {
+    $user = staffAccount(['Lecturer']);
+    $user->school->update(['is_active' => false]);
+
+    signIn($this, $user->email)->assertRedirect(route('login'))->assertSessionHasErrors('email');
+    $this->assertGuest('web');
+
+    $this->actingAs($user)->get('/staff')->assertForbidden(); // and a session that already exists
+});
+
+it('keeps the students of a deactivated school out of the panel and the CBT screens', function () {
+    $student = studentAccount();
+    $student->school->update(['is_active' => false]);
+
+    signIn($this, $student->email)->assertRedirect(route('login'))->assertSessionHasErrors('email');
+    $this->assertGuest('student');
+
+    // already signed in when the school is deactivated: signed out on the next request
+    $this->actingAs($student, 'student')->get('/cbt')->assertRedirect(route('login'));
+    $this->assertGuest('student');
+});
+
+it('does not let a deactivated school affect the Super Admin, who belongs to no school', function () {
+    School::factory()->create(['is_active' => false]);
+    $superAdmin = User::factory()->staff()->create(['school_id' => null]);
+    $superAdmin->roles()->attach(Role::firstOrCreate(['name' => 'Super Admin']));
+
+    signIn($this, $superAdmin->email)->assertRedirect(url('lumix'));
+});

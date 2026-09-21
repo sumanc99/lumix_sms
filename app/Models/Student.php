@@ -81,8 +81,16 @@ class Student extends Authenticatable implements FilamentUser
         return $this->hasMany(CbtAttempt::class);
     }
 
+    /**
+     * A student may be used only while their school is active.
+     */
+    public function hasActiveAccount(): bool
+    {
+        return $this->school?->is_active !== false;
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'student';
+        return $panel->getId() === 'student' && $this->hasActiveAccount();
     }
 }

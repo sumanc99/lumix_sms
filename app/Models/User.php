@@ -64,10 +64,20 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(CourseRegistration::class, 'approved_by');
     }
 
+    /**
+     * Whether this account may be used at all: the user is active and, unless
+     * they belong to no school (the Super Admin), so is their school.
+     */
+    public function hasActiveAccount(): bool
+    {
+        return $this->is_active !== false
+            && ($this->school_id === null || $this->school?->is_active !== false);
+    }
+
     public function canAccessPanel(Panel $panel): bool
     {
-        // a deactivated account cannot enter any panel, whatever its roles
-        if ($this->is_active === false) {
+        // a deactivated account, or one of a deactivated school, cannot enter any panel
+        if (! $this->hasActiveAccount()) {
             return false;
         }
 
