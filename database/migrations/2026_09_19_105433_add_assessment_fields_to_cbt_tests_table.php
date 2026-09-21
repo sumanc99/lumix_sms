@@ -27,7 +27,7 @@ return new class extends Migration
         DB::statement('UPDATE cbt_tests SET academic_session_id = (
             SELECT academic_sessions.id FROM academic_sessions
             JOIN courses ON courses.school_id = academic_sessions.school_id
-            WHERE courses.id = cbt_tests.course_id AND academic_sessions.is_current = 1
+            WHERE courses.id = cbt_tests.course_id AND academic_sessions.is_current = true
             LIMIT 1
         )');
         DB::table('cbt_tests')->whereNull('academic_session_id')->delete();

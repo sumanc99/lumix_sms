@@ -21,7 +21,7 @@ return new class extends Migration
         DB::statement('UPDATE course_user SET academic_session_id = (
             SELECT academic_sessions.id FROM academic_sessions
             JOIN courses ON courses.school_id = academic_sessions.school_id
-            WHERE courses.id = course_user.course_id AND academic_sessions.is_current = 1
+            WHERE courses.id = course_user.course_id AND academic_sessions.is_current = true
             LIMIT 1
         )');
 

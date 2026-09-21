@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -12,6 +13,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            return; // only SQLite drops the restriction when it rebuilds the table
+        }
+
         Schema::table('cbt_tests', function (Blueprint $table) {
             $table->enum('status', ['draft', 'pending_review', 'live', 'closed'])->default('draft')->change();
         });
