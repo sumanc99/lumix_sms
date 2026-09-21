@@ -1,7 +1,8 @@
-import { Link, usePage } from '@inertiajs/react';
-import { GraduationCapIcon, HomeIcon } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { GraduationCapIcon, HomeIcon, LogOutIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useFlashToast } from '@/hooks/use-flash-toast';
+import { logout } from '@/routes/panel';
 import { index } from '@/routes/student/cbt';
 
 /** The plain frame around the student's CBT list, instructions and completion screens. */
@@ -27,6 +28,9 @@ export default function StudentCbtLayout({ children }: { children: React.ReactNo
                                 <a href={auth.student.home_url}>
                                     <HomeIcon /> My account
                                 </a>
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => router.post(logout.url())}>
+                                <LogOutIcon /> <span className="hidden sm:inline">Sign out</span>
                             </Button>
                         </div>
                     ) : null}

@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Http\Responses\SharedLoginLogoutResponse;
 use App\Models\Permission;
 use Carbon\CarbonImmutable;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse as FilamentLogoutResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -21,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // signing out of any panel lands on the shared login page
+        $this->app->bind(FilamentLogoutResponse::class, SharedLoginLogoutResponse::class);
     }
 
     /**

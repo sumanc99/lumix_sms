@@ -448,12 +448,12 @@ it('has a scheduled command that runs the sweep', function () {
 
 // ---------------------------------------------------------------- HTTP: the student's screens
 
-it('sends guests to the student sign-in and refuses their JSON calls', function () {
+it('sends guests to the shared login and refuses their JSON calls', function () {
     $s = takingScenario();
     [$attempt] = beginAttempt($s);
 
-    $this->get(route('student.cbt.index'))->assertRedirectContains('/student/login');
-    $this->get(route('student.cbt.attempts.take', $attempt))->assertRedirectContains('/student/login');
+    $this->get(route('student.cbt.index'))->assertRedirect(route('login'));
+    $this->get(route('student.cbt.attempts.take', $attempt))->assertRedirect(route('login'));
     $this->postJson(route('student.cbt.attempts.answers', $attempt), ['answers' => []])->assertUnauthorized();
 });
 

@@ -17,8 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
-        // students sign in through the Student panel, not the staff login
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('cbt', 'cbt/*') ? '/student/login' : route('login'));
+        // everyone signs in on the one shared login page
+        $middleware->redirectGuestsTo(fn () => route('login'));
+
+        // someone already signed in who opens /login goes on to their panel
+        $middleware->redirectUsersTo(fn () => route('panel.choose'));
 
         $middleware->web(append: [
             HandleAppearance::class,

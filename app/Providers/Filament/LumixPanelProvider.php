@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Controllers\Auth\RedirectToSharedLogin;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -25,7 +26,7 @@ class LumixPanelProvider extends PanelProvider
             ->id('lumix')
             ->path('lumix')
             ->defaultThemeMode(ThemeMode::Light)
-            ->login()
+            ->login(RedirectToSharedLogin::class)
             ->colors([
                 'primary' => Color::Gray,
             ])

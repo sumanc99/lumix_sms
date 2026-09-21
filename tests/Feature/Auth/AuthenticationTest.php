@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
@@ -12,6 +13,7 @@ test('login screen can be rendered', function () {
 
 test('users can authenticate using the login screen', function () {
     $user = User::factory()->create();
+    $user->roles()->attach(Role::firstOrCreate(['name' => 'Lecturer']));
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
@@ -19,7 +21,7 @@ test('users can authenticate using the login screen', function () {
     ]);
 
     $this->assertAuthenticated();
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(url('staff'));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {

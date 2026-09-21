@@ -143,7 +143,8 @@ return [
     */
 
     'features' => [
-        Features::resetPasswords(),
+        // Password reset by email is off: an administrator changes passwords
+        // (Admin panel for staff and students, Lumix panel for everyone).
     ],
 
 ];

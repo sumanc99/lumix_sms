@@ -66,6 +66,11 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
+        // a deactivated account cannot enter any panel, whatever its roles
+        if ($this->is_active === false) {
+            return false;
+        }
+
         if ($panel->getId() === 'lumix') {
             return $this->isSuperAdmin();
         }

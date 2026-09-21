@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Controllers\Auth\RedirectToSharedLogin;
 use App\Models\CbtTest;
 use Filament\Enums\ThemeMode;
 use Filament\Facades\Filament;
@@ -29,7 +30,7 @@ class StudentPanelProvider extends PanelProvider
             ->id('student')
             ->path('student')
             ->defaultThemeMode(ThemeMode::Light)
-            ->login()
+            ->login(RedirectToSharedLogin::class)
             ->authGuard('student')
             ->navigationItems([
                 NavigationItem::make('CBT Tests')
