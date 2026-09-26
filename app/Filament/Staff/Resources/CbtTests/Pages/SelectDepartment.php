@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Resources\CbtTests\Pages;
 
 use App\Filament\Staff\Resources\CbtTests\CbtTestResource;
+use App\Models\Department;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 
@@ -27,7 +28,9 @@ class SelectDepartment extends CbtStepPage
     {
         return $this->drillDown()->departments()->map(fn (array $row): array => [
             'title' => $row['department']?->name ?? 'Shared electives',
-            'subtitle' => $row['department'] ? null : 'Not owned by one department',
+            'subtitle' => $row['department']
+                ? Department::PROGRAMME_TYPES[$row['department']->programme_type] ?? null
+                : 'Not owned by one department',
             'count' => $row['courses'],
             'unit' => 'Course',
             'url' => CbtTestResource::getUrl('levels', ['department' => $row['key']]),
