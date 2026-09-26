@@ -19,6 +19,7 @@ class ViewCbtTest extends ViewRecord
                 ->color('primary')
                 ->after(fn () => $this->redirect(CbtTestResource::getUrl('view', ['record' => $this->getRecord()]))),
             CbtTestActions::submitForReview(),
+            CbtTestActions::submitAndApprove(),
             ...CbtTestActions::review(),
             CbtTestActions::scoreDownloads(),
             CbtTestActions::reopen(),

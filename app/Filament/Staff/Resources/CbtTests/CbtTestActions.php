@@ -53,6 +53,22 @@ class CbtTestActions
     }
 
     /**
+     * The Admin's one-click shortcut: skips the separate submit-then-review
+     * dance and takes a draft straight to live in a single click.
+     */
+    public static function submitAndApprove(): Action
+    {
+        return Action::make('submitAndApprove')
+            ->label('Submit & approve')
+            ->icon(Heroicon::OutlinedCheckBadge)
+            ->color('success')
+            ->authorize('submitAndApprove')
+            ->requiresConfirmation()
+            ->modalDescription('Skips the separate review step: the CBT goes straight from draft to live, and its results will be recorded automatically for every registered student who completes it.')
+            ->action(fn (CbtTest $record) => self::run(fn () => $record->submitAndApprove(auth()->user()), 'CBT submitted and approved - now live'));
+    }
+
+    /**
      * The lecturer sends a finished draft to the Exam Officer for review. Used
      * on the CBT list and view page (the edit page saves the form first, then
      * does the same). It refuses, and says why, if the questions are not ready.

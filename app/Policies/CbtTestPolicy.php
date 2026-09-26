@@ -43,6 +43,16 @@ class CbtTestPolicy
         return $this->update($user, $cbt);
     }
 
+    /**
+     * The Admin's one-click shortcut: skips the separate review step, so it's
+     * Admin-only even though a Lecturer may submit and an Exam Officer may
+     * review each step separately.
+     */
+    public function submitAndApprove(User $user, CbtTest $cbt): bool
+    {
+        return $this->manages($user, $cbt) && $cbt->status === CbtTest::DRAFT;
+    }
+
     public function review(User $user, CbtTest $cbt): bool
     {
         return ($user->isAdmin() || $user->isExamOfficer())

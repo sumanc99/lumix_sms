@@ -293,6 +293,18 @@ class CbtTest extends Model
     }
 
     /**
+     * The Admin's one-click path: skips the separate review step and takes a
+     * draft straight to live, same as submitForReview() immediately followed
+     * by approve() - both steps are still recorded in the CBT's history.
+     */
+    public function submitAndApprove(User $reviewer): Assessment
+    {
+        $this->submitForReview();
+
+        return $this->approve($reviewer);
+    }
+
+    /**
      * Runs a change that makes this CBT live while holding a lock on this one
      * CBT, so two people acting on the very same record at once (two Exam
      * Officers approving it, or an approval racing a reopen) cannot both

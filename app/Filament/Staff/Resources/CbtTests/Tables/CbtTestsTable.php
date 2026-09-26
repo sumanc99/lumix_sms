@@ -52,6 +52,7 @@ class CbtTestsTable
                 EditAction::make(),
                 CbtTestActions::importQuestions()->color('primary'),
                 CbtTestActions::submitForReview(),
+                CbtTestActions::submitAndApprove(),
                 ActionGroup::make([...CbtTestActions::review(), CbtTestActions::close(), CbtTestActions::reopen(), CbtTestActions::downloadScores('pdf'), CbtTestActions::downloadScores('xlsx'), DeleteAction::make()]),
             ]);
     }
