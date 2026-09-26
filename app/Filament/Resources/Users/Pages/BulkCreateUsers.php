@@ -63,7 +63,8 @@ class BulkCreateUsers extends Page
                     ->schema([
                         Select::make('department_id')
                             ->label('Department')
-                            ->options(fn () => Department::query()->where('school_id', $schoolId)->pluck('name', 'id'))
+                            ->options(fn () => Department::query()->where('school_id', $schoolId)->get()
+                                ->mapWithKeys(fn (Department $department): array => [$department->id => $department->labelWithProgramme()]))
                             ->required(),
                         TextInput::make('name')
                             ->required()
@@ -237,9 +238,11 @@ class BulkCreateUsers extends Page
                 continue;
             }
 
+            $staffIdKey = $staffId !== null ? Str::lower($staffId) : null;
+
             if (
                 in_array($email, $seenEmails, true)
-                || ($staffId !== null && in_array($staffId, $seenStaffIds, true))
+                || ($staffIdKey !== null && in_array($staffIdKey, $seenStaffIds, true))
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): duplicate in this list.";
 
@@ -247,8 +250,8 @@ class BulkCreateUsers extends Page
             }
 
             if (
-                User::query()->where('email', $email)->exists()
-                || ($staffId !== null && User::query()->where('staff_id', $staffId)->exists())
+                User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()
+                || ($staffId !== null && User::query()->whereRaw('LOWER(staff_id) = ?', [$staffIdKey])->exists())
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): already exists.";
 
@@ -276,8 +279,8 @@ class BulkCreateUsers extends Page
 
             $seenEmails[] = $email;
 
-            if ($staffId !== null) {
-                $seenStaffIds[] = $staffId;
+            if ($staffIdKey !== null) {
+                $seenStaffIds[] = $staffIdKey;
             }
 
             $created[] = $email;

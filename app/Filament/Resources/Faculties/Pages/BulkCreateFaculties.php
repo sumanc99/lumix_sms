@@ -15,6 +15,7 @@ use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 class BulkCreateFaculties extends Page
@@ -151,13 +152,13 @@ class BulkCreateFaculties extends Page
                 continue;
             }
 
-            if (in_array($name, $seenNames, true)) {
+            if (in_array(Str::lower($name), $seenNames, true)) {
                 $failed[] = "Row {$rowNumber} ({$name}): duplicate in this list.";
 
                 continue;
             }
 
-            if (Faculty::query()->where('school_id', $schoolId)->where('name', $name)->exists()) {
+            if (Faculty::query()->where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [Str::lower($name)])->exists()) {
                 $failed[] = "Row {$rowNumber} ({$name}): already exists.";
 
                 continue;
@@ -174,7 +175,7 @@ class BulkCreateFaculties extends Page
                 continue;
             }
 
-            $seenNames[] = $name;
+            $seenNames[] = Str::lower($name);
             $created[] = $name;
         }
 

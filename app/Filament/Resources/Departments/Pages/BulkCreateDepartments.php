@@ -223,7 +223,7 @@ class BulkCreateDepartments extends Page
                 continue;
             }
 
-            if (Department::query()->where('school_id', $schoolId)->where('name', $name)->where('programme_type', $programmeType)->exists()) {
+            if (Department::query()->where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [Str::lower($name)])->where('programme_type', $programmeType)->exists()) {
                 $failed[] = "Row {$rowNumber} ({$name}): already exists for this programme.";
 
                 continue;

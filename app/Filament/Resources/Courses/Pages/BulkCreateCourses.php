@@ -266,7 +266,7 @@ class BulkCreateCourses extends Page
                 continue;
             }
 
-            if (Course::query()->where('school_id', $schoolId)->where('code', $code)->exists()) {
+            if (Course::query()->where('school_id', $schoolId)->whereRaw('LOWER(code) = ?', [Str::lower($code)])->exists()) {
                 $failed[] = "Row {$rowNumber} ({$code}): already exists.";
 
                 continue;

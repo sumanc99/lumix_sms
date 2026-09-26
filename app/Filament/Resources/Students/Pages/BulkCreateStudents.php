@@ -220,7 +220,7 @@ class BulkCreateStudents extends Page
                 continue;
             }
 
-            $matricKey = $departmentId.'|'.$matricNumber;
+            $matricKey = $departmentId.'|'.Str::lower($matricNumber);
 
             if (in_array($email, $seenEmails, true) || in_array($matricKey, $seenMatricNumbers, true)) {
                 $failed[] = "Row {$rowNumber} ({$email}): duplicate in this list.";
@@ -229,11 +229,11 @@ class BulkCreateStudents extends Page
             }
 
             if (
-                Student::query()->where('email', $email)->exists()
+                Student::query()->whereRaw('LOWER(email) = ?', [$email])->exists()
                 || Student::query()
                     ->where('school_id', $schoolId)
                     ->where('department_id', $departmentId)
-                    ->where('matric_number', $matricNumber)
+                    ->whereRaw('LOWER(matric_number) = ?', [Str::lower($matricNumber)])
                     ->exists()
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): already exists.";

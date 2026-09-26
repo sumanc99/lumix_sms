@@ -186,8 +186,8 @@ class BulkCreateLevels extends Page
             }
 
             if (
-                Level::query()->where('school_id', $schoolId)->where('name', $name)->exists()
-                || Level::query()->where('school_id', $schoolId)->where('code', $code)->exists()
+                Level::query()->where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [Str::lower($name)])->exists()
+                || Level::query()->where('school_id', $schoolId)->whereRaw('LOWER(code) = ?', [Str::lower($code)])->exists()
             ) {
                 $failed[] = "Row {$rowNumber} ({$code}): already exists.";
 
