@@ -15,7 +15,7 @@ use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 trait ImportsSpreadsheetRows
 {
     /**
-     * @return array<int, array<string, string>> rows keyed by the lower-cased, trimmed column headers from the first row
+     * @return array<int, array<string, string>> rows keyed by the lower-cased, trimmed, space-to-underscore column headers from the first row
      */
     protected function parseSpreadsheetRows(string $storagePath): array
     {
@@ -58,7 +58,9 @@ trait ImportsSpreadsheetRows
                 );
 
                 if ($isFirstRow) {
-                    $headers = array_map(fn (string $value): string => Str::lower($value), $cells);
+                    // "Matric Number", "matric_number" and "matric number" must all reach the
+                    // importer as the same key, whichever the template or a hand-made file uses.
+                    $headers = array_map(fn (string $value): string => preg_replace('/\s+/', '_', Str::lower($value)) ?? '', $cells);
                     $isFirstRow = false;
 
                     continue;

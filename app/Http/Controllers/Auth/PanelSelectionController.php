@@ -27,8 +27,8 @@ class PanelSelectionController extends Controller
             return $this->noAccess();
         }
 
-        if ($panels->count() === 1) {
-            return Inertia::location($panels->first()['url']);
+        if ($preferred = $this->access->preferredPanel($panels)) {
+            return Inertia::location($preferred['url']);
         }
 
         return Inertia::render('auth/choose-panel', [

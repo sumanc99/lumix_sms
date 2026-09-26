@@ -54,37 +54,48 @@ it('sends each kind of account to its own panel', function (array $roles, string
     $this->assertAuthenticatedAs($user, 'web');
 })->with([
     'Super Admin' => [['Super Admin'], 'lumix'],
-    'School Admin' => [['Admin'], 'admin'],
     'HOD' => [['HOD'], 'staff'],
     'Lecturer' => [['Lecturer'], 'staff'],
     'Exam Officer' => [['Exam Officer'], 'staff'],
     'Lecturer who is also HOD' => [['Lecturer', 'HOD'], 'staff'],
 ]);
 
-it('signs a student in on the student guard and sends them to the student panel', function () {
+it('signs a student in on the student guard and sends them straight to the CBT screens', function () {
     $student = studentAccount();
 
-    signIn($this, $student->email)->assertRedirect(url('student'));
+    signIn($this, $student->email)->assertRedirect(route('student.cbt.index'));
 
     $this->assertAuthenticatedAs($student, 'student');
     $this->assertGuest('web');
 });
 
-it('lets someone who may enter several panels choose, and re-checks the choice on the server', function () {
-    $user = staffAccount(['Admin', 'Lecturer']);
+it('lets someone who may enter several panels with no preferred one choose, and re-checks the choice on the server', function () {
+    // Super Admin + Lecturer: lumix and staff, neither of which is preferred over the other
+    $user = staffAccount(['Super Admin', 'Lecturer']);
 
     signIn($this, $user->email)->assertRedirect(route('panel.choose'));
 
     $this->get(route('panel.choose'))->assertInertia(fn ($page) => $page
         ->component('auth/choose-panel')
         ->has('panels', 2)
-        ->where('panels.0.id', 'admin')
+        ->where('panels.0.id', 'lumix')
         ->where('panels.1.id', 'staff'));
 
     $this->post(route('panel.select'), ['panel' => 'staff'])->assertRedirect(url('staff'));
-    $this->post(route('panel.select'), ['panel' => 'admin'])->assertRedirect(url('admin'));
-    $this->post(route('panel.select'), ['panel' => 'lumix'])->assertForbidden(); // not theirs
+    $this->post(route('panel.select'), ['panel' => 'lumix'])->assertRedirect(url('lumix'));
+    $this->post(route('panel.select'), ['panel' => 'admin'])->assertForbidden(); // not theirs
     $this->post(route('panel.select'), ['panel' => 'nonsense'])->assertForbidden();
+});
+
+it('sends an Admin who also holds a staff role straight to the Admin panel, never asking them to choose', function () {
+    $user = staffAccount(['Admin', 'Lecturer']);
+
+    signIn($this, $user->email)->assertRedirect(url('admin'));
+
+    // revisiting the login page later still goes through panel.choose (one hop), which
+    // itself now sends an Admin straight on rather than rendering the chooser
+    $this->actingAs($user)->get(route('login'))->assertRedirect(route('panel.choose'));
+    $this->actingAs($user)->get(route('panel.choose'))->assertRedirect(url('admin'));
 });
 
 it('signs out an account that may not enter any panel, with a clear message', function () {
@@ -127,11 +138,11 @@ it('refuses a Lecturer the School Admin and Lumix panels', function () {
     $this->get('/lumix')->assertForbidden();
 });
 
-it('refuses a School Admin the Lumix and Staff panels', function () {
+it('refuses a School Admin the Lumix panel, but allows the Staff panel (CBTs and course registrations)', function () {
     $this->actingAs(staffAccount(['Admin']));
 
     $this->get('/lumix')->assertForbidden();
-    $this->get('/staff')->assertForbidden();
+    expect($this->get('/staff')->status())->not->toBe(403);
 });
 
 it('does not treat a signed-in student as signed in to any staff panel', function () {

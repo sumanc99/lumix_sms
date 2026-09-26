@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Student\Pages\ChangePassword;
 use App\Http\Controllers\Auth\RedirectToSharedLogin;
 use App\Models\CbtTest;
 use Filament\Enums\ThemeMode;
@@ -33,6 +34,7 @@ class StudentPanelProvider extends PanelProvider
             ->favicon(asset('favicon.svg'))
             ->login(RedirectToSharedLogin::class)
             ->authGuard('student')
+            ->profile(ChangePassword::class)
             ->navigationItems([
                 NavigationItem::make('CBT Tests')
                     ->url(fn (): string => route('student.cbt.index'))

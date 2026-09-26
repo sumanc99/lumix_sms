@@ -32,6 +32,10 @@ class CourseRegistration extends Page
 
     protected string $view = 'filament.student.pages.course-registration';
 
+    // hidden from the sidebar for now: the student panel shows only CBT Tests.
+    // Still reachable directly and fully functional - nothing here is removed.
+    protected static bool $shouldRegisterNavigation = false;
+
     public function getStudent(): Student
     {
         return Filament::auth()->user();

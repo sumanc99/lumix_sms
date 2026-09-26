@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Courses;
 use App\Filament\Resources\Concerns\DrillDown\CourseDrillDownSource;
 use App\Filament\Resources\Concerns\DrillDown\DrillDownSource;
 use App\Filament\Resources\Concerns\DrillDown\HasSharedElectives;
+use App\Filament\Resources\Courses\Pages\BulkCreateCourses;
 use App\Filament\Resources\Courses\Pages\CreateCourse;
 use App\Filament\Resources\Courses\Pages\EditCourse;
 use App\Filament\Resources\Courses\Pages\ListCourses;
@@ -73,6 +74,9 @@ class CourseResource extends Resource
             Action::make('create')
                 ->label('New course')
                 ->url(fn (): string => static::getUrl('create')),
+            Action::make('bulkCreate')
+                ->label('Add in bulk')
+                ->url(fn (): string => static::getUrl('bulk-create')),
         ];
     }
 
@@ -93,6 +97,7 @@ class CourseResource extends Resource
             'faculty-electives' => ListFacultyElectives::route('/electives/faculty/{faculty}'),
             'school-electives' => ListSchoolElectives::route('/electives/school'),
             'create' => CreateCourse::route('/create'),
+            'bulk-create' => BulkCreateCourses::route('/bulk-create'),
             'edit' => EditCourse::route('/{record}/edit'),
         ];
     }

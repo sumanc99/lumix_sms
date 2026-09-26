@@ -12,6 +12,7 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class DepartmentsTable
@@ -24,6 +25,15 @@ class DepartmentsTable
                     ->searchable(),
                 TextColumn::make('code')
                     ->searchable(),
+                TextColumn::make('programme_type')
+                    ->label('Programme')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => Department::PROGRAMME_TYPES[$state] ?? 'Not set')
+                    ->color(fn (?string $state): string => match ($state) {
+                        'degree' => 'info',
+                        'diploma' => 'warning',
+                        default => 'gray',
+                    }),
                 TextColumn::make('hod.name')
                     ->searchable(),
                 TextColumn::make('created_at')
@@ -36,7 +46,9 @@ class DepartmentsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                SelectFilter::make('programme_type')
+                    ->label('Programme')
+                    ->options(Department::PROGRAMME_TYPES),
             ])
             ->recordActions([
                 Action::make('studentsByLevel')
@@ -51,12 +63,12 @@ class DepartmentsTable
                         'filament.resources.departments.student-level-counts',
                         ['levels' => $record->studentCountsByLevel((int) auth()->user()->school_id)],
                     )),
-                Action::make('allocateCourses')
-                    ->label('Allocate core courses')
+                Action::make('allocateAndApproveCourses')
+                    ->label('Allocate & approve courses')
                     ->icon(Heroicon::OutlinedClipboardDocumentList)
                     ->authorize('view')
                     ->requiresConfirmation()
-                    ->modalDescription('Adds each student\'s core courses (their level, this department) to their draft course list for the current session. Lists already submitted or approved are not changed.')
+                    ->modalDescription('Registers every student of this department for their department\'s core courses at their level this semester - already approved, no separate review step. Electives are not included; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. Students with a list submitted and awaiting review are not changed.')
                     ->action(function (Department $record): void {
                         $session = AcademicSession::currentFor(auth()->user()->school_id);
 
@@ -66,10 +78,10 @@ class DepartmentsTable
                             return;
                         }
 
-                        $result = CourseRegistrationSubmission::allocateForDepartment($record, $session);
+                        $result = CourseRegistrationSubmission::allocateAndApproveForDepartment($record, $session, auth()->user());
 
                         Notification::make()->success()
-                            ->title("{$result['courses']} course(s) allocated to {$result['students']} student(s)")
+                            ->title("{$result['courses']} course(s) allocated and approved for {$result['students']} student(s)")
                             ->send();
                     }),
                 EditAction::make(),

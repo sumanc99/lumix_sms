@@ -59,9 +59,10 @@ class CbtTestResource extends Resource
     }
 
     /**
-     * A Lecturer sees the CBTs of the courses they teach (their own drafts
-     * included). The Exam Officer sees every CBT of their school that has been
-     * submitted; a lecturer's unsubmitted drafts are not theirs to see.
+     * An Admin sees every CBT of their own school, drafts included. A Lecturer
+     * sees the CBTs of the courses they teach (their own drafts included). The
+     * Exam Officer sees every CBT of their school that has been submitted; a
+     * lecturer's unsubmitted drafts are not theirs to see.
      */
     public static function getEloquentQuery(): Builder
     {
@@ -72,6 +73,10 @@ class CbtTestResource extends Resource
             ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $user->school_id))
             ->where(function (Builder $scope) use ($user): void {
                 $scope->whereRaw('1 = 0');
+
+                if ($user->isAdmin()) {
+                    $scope->orWhereRaw('1 = 1');
+                }
 
                 if ($user->isLecturer()) {
                     $scope->orWhereHas('course.lecturers', fn (Builder $lecturers) => $lecturers->where('users.id', $user->id));
@@ -84,9 +89,10 @@ class CbtTestResource extends Resource
     }
 
     /**
-     * The courses this user can reach CBTs through. A Lecturer: the courses they
-     * teach this semester (even with no CBT yet, so they can write the first).
-     * An Exam Officer: the school's courses that have a submitted CBT.
+     * The courses this user can reach CBTs through. An Admin: every course of
+     * their school. A Lecturer: the courses they teach this semester (even
+     * with no CBT yet, so they can write the first). An Exam Officer: the
+     * school's courses that have a submitted CBT.
      *
      * @return Builder<Course>
      */
@@ -98,6 +104,10 @@ class CbtTestResource extends Resource
             ->where('school_id', $user->school_id)
             ->where(function (Builder $scope) use ($user): void {
                 $scope->whereRaw('1 = 0');
+
+                if ($user->isAdmin()) {
+                    $scope->orWhereRaw('1 = 1');
+                }
 
                 if ($user->isLecturer()) {
                     $scope->orWhereHas('lecturers', fn (Builder $lecturers) => $lecturers->where('users.id', $user->id));

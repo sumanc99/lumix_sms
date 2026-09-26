@@ -29,14 +29,21 @@ class CourseRegistrationSubmissionPolicy
     }
 
     /**
-     * Bulk approval of a department's course registrations: only the HOD of
-     * that department, within their own school.
+     * Bulk approval of a department's course registrations: the HOD of that
+     * department, or the Admin of its school (so this works with no HOD).
      */
     public function bulkApprove(User $user, Department $department): bool
     {
+        if ($department->school_id !== $user->school_id) {
+            return false;
+        }
+
+        if ($user->isAdmin()) {
+            return true;
+        }
+
         return $user->isHod()
             && $user->department_id !== null
-            && $department->school_id === $user->school_id
             && $department->id === $user->department_id;
     }
 

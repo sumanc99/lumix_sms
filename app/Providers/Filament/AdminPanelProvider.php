@@ -8,10 +8,12 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -32,6 +34,15 @@ class AdminPanelProvider extends PanelProvider
             ->login(RedirectToSharedLogin::class)
             ->colors([
                 'primary' => Color::Gray,
+            ])
+            ->navigationItems([
+                // CBTs live in the Staff panel's resource (shared with HOD/Lecturer/Exam
+                // Officer); an Admin reaches it from here instead of being asked to choose
+                // between panels at login (see ResolvePanelAccess::preferredPanel()).
+                NavigationItem::make('CBT Tests')
+                    ->url(fn (): string => route('filament.staff.resources.cbt-tests.index'))
+                    ->icon(Heroicon::OutlinedComputerDesktop)
+                    ->sort(5),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

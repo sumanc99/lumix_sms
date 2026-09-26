@@ -142,10 +142,12 @@ it('refuses a session from another school', function () {
     expect(fn () => CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $foreign))->toThrow(DomainException::class);
 });
 
-it('only lets the HOD of the department bulk approve it', function () {
+it('lets the HOD of the department, or the Admin of its school, bulk approve it', function () {
     ['school' => $school, 'department' => $d, 'otherDepartment' => $od, 'hod' => $hod] = bulkApproveScenario();
     $admin = User::factory()->create(['school_id' => $school->id]);
     $admin->roles()->attach(Role::firstOrCreate(['name' => 'Admin']));
+    $foreignAdmin = User::factory()->create(['school_id' => School::factory()->create()->id]);
+    $foreignAdmin->roles()->attach(Role::firstWhere('name', 'Admin'));
     $foreignHod = User::factory()->create(['school_id' => School::factory()->create()->id, 'department_id' => $d->id]);
     $foreignHod->roles()->attach(Role::firstWhere('name', 'HOD'));
 
@@ -153,7 +155,9 @@ it('only lets the HOD of the department bulk approve it', function () {
 
     expect($can($hod, $d))->toBeTrue()
         ->and($can($hod, $od))->toBeFalse()
-        ->and($can($admin, $d))->toBeFalse()
+        ->and($can($admin, $d))->toBeTrue()
+        ->and($can($admin, $od))->toBeTrue()
+        ->and($can($foreignAdmin, $d))->toBeFalse()
         ->and($can($foreignHod, $d))->toBeFalse();
 });
 

@@ -90,7 +90,9 @@ class User extends Authenticatable implements FilamentUser
         }
 
         if ($panel->getId() === 'staff') {
-            return $this->isHod() || $this->isLecturer() || $this->isExamOfficer();
+            // Admin can also work the staff panel's CBTs and course registrations
+            // (see CbtTestPolicy and CourseRegistrationSubmissionPolicy).
+            return $this->isAdmin() || $this->isHod() || $this->isLecturer() || $this->isExamOfficer();
         }
 
         return false;

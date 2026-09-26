@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Department;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -98,6 +100,34 @@ class BulkCreateUsers extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('downloadTemplate')
+                ->label('Download template')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->action(function () {
+                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle(
+                        'Users',
+                        ['Name', 'Email', 'Password', 'Department', 'Staff ID', 'Gender', 'Roles'],
+                        [
+                            'How to fill in the Users sheet',
+                            'One staff member per row, starting on row 2. Do not change the column headings.',
+                            'Name, Email, Password, Department and Roles are required.',
+                            'Department: must match an existing department\'s name exactly (not case-sensitive).',
+                            'Staff ID: optional.',
+                            'Gender: optional, male or female.',
+                            'Roles: one or more of HOD, Lecturer, Exam Officer, separated by "|" (for example: Lecturer|HOD).',
+                        ],
+                    );
+
+                    return response()->streamDownload(
+                        function () use ($path): void {
+                            readfile($path);
+                            @unlink($path);
+                        },
+                        'users-template.xlsx',
+                        ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+                    );
+                }),
             Action::make('import')
                 ->label('Import from file')
                 ->schema([

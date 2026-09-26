@@ -97,7 +97,7 @@ class AttemptsRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->modalDescription('Use this when the student is locked out of their own attempt (for example after a browser crash). The next window they open will continue it, and their takeover count starts again. Their answers and time are not affected.')
                     ->visible(fn (CbtAttempt $record): bool => $record->isInProgress()
-                        && auth()->user()->isExamOfficer()
+                        && (auth()->user()->isAdmin() || auth()->user()->isExamOfficer())
                         && $record->cbtTest->course->school_id === auth()->user()->school_id)
                     ->action(function (CbtAttempt $record): void {
                         app(ManageAttemptSession::class)->reset($record);

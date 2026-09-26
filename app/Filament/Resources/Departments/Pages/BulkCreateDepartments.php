@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Departments\Pages;
 
+use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Departments\DepartmentResource;
 use App\Models\Department;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -61,6 +63,10 @@ class BulkCreateDepartments extends Page
                             ->label('Faculty')
                             ->options(fn () => Faculty::query()->where('school_id', $schoolId)->pluck('name', 'id'))
                             ->required(),
+                        Select::make('programme_type')
+                            ->label('Programme')
+                            ->options(Department::PROGRAMME_TYPES)
+                            ->required(),
                         TextInput::make('name')
                             ->required()
                             ->maxLength(255),
@@ -80,12 +86,36 @@ class BulkCreateDepartments extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('downloadTemplate')
+                ->label('Download template')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->action(function () {
+                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle('Departments', ['Name', 'Code', 'Faculty', 'Programme', 'HOD Email'], [
+                        'How to fill in the Departments sheet',
+                        'One department per row, starting on row 2. Do not change the column headings.',
+                        'Name: required.',
+                        'Code: optional.',
+                        'Faculty: required. Must match an existing faculty\'s name exactly (not case-sensitive).',
+                        'Programme: required. Either "Degree" or "Diploma" (not case-sensitive).',
+                        'HOD Email: optional. If given, must match an existing staff account\'s email.',
+                    ]);
+
+                    return response()->streamDownload(
+                        function () use ($path): void {
+                            readfile($path);
+                            @unlink($path);
+                        },
+                        'departments-template.xlsx',
+                        ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+                    );
+                }),
             Action::make('import')
                 ->label('Import from file')
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: name, code (optional), faculty, hod_email (optional)')
+                        ->helperText('Columns: name, code (optional), faculty, programme (degree/diploma), hod_email (optional)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -119,6 +149,7 @@ class BulkCreateDepartments extends Page
 
                         return [
                             'faculty_id' => $facultiesByName[Str::lower(trim((string) ($row['faculty'] ?? '')))] ?? null,
+                            'programme_type' => Str::lower(trim((string) ($row['programme'] ?? ''))),
                             'name' => $row['name'] ?? '',
                             'code' => $row['code'] ?? null,
                             'hod_id' => $hodEmail !== '' ? ($usersByEmail[$hodEmail] ?? null) : null,
@@ -141,7 +172,7 @@ class BulkCreateDepartments extends Page
     }
 
     /**
-     * @param  array<int, array{faculty_id?: int|string|null, name?: string, code?: string|null, hod_id?: int|string|null}>  $rows
+     * @param  array<int, array{faculty_id?: int|string|null, programme_type?: string|null, name?: string, code?: string|null, hod_id?: int|string|null}>  $rows
      */
     protected function createDepartments(array $rows): void
     {
@@ -151,16 +182,17 @@ class BulkCreateDepartments extends Page
 
         $created = [];
         $failed = [];
-        $seenNames = [];
+        $seenKeys = [];
 
         foreach ($rows as $index => $row) {
             $rowNumber = $index + 1;
             $name = trim((string) ($row['name'] ?? ''));
             $facultyId = $row['faculty_id'] ?? null;
+            $programmeType = Str::lower(trim((string) ($row['programme_type'] ?? '')));
             $hodId = $row['hod_id'] ?? null;
 
-            if ($name === '' || $facultyId === null) {
-                $failed[] = "Row {$rowNumber}: faculty and name are required.";
+            if ($name === '' || $facultyId === null || $programmeType === '') {
+                $failed[] = "Row {$rowNumber}: faculty, programme and name are required.";
 
                 continue;
             }
@@ -171,20 +203,28 @@ class BulkCreateDepartments extends Page
                 continue;
             }
 
+            if (! array_key_exists($programmeType, Department::PROGRAMME_TYPES)) {
+                $failed[] = "Row {$rowNumber} ({$name}): programme must be Degree or Diploma.";
+
+                continue;
+            }
+
             if ($hodId !== null && ! in_array((int) $hodId, $userIds, true)) {
                 $failed[] = "Row {$rowNumber} ({$name}): invalid head of department.";
 
                 continue;
             }
 
-            if (in_array($name, $seenNames, true)) {
+            $key = Str::lower($name).'|'.$programmeType;
+
+            if (in_array($key, $seenKeys, true)) {
                 $failed[] = "Row {$rowNumber} ({$name}): duplicate in this list.";
 
                 continue;
             }
 
-            if (Department::query()->where('school_id', $schoolId)->where('name', $name)->exists()) {
-                $failed[] = "Row {$rowNumber} ({$name}): already exists.";
+            if (Department::query()->where('school_id', $schoolId)->where('name', $name)->where('programme_type', $programmeType)->exists()) {
+                $failed[] = "Row {$rowNumber} ({$name}): already exists for this programme.";
 
                 continue;
             }
@@ -193,6 +233,7 @@ class BulkCreateDepartments extends Page
                 Department::create([
                     'school_id' => $schoolId,
                     'faculty_id' => $facultyId,
+                    'programme_type' => $programmeType,
                     'name' => $name,
                     'code' => $row['code'] ?? null,
                     'hod_id' => $hodId,
@@ -203,7 +244,7 @@ class BulkCreateDepartments extends Page
                 continue;
             }
 
-            $seenNames[] = $name;
+            $seenKeys[] = $key;
             $created[] = $name;
         }
 

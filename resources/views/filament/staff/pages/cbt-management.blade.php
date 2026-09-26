@@ -2,17 +2,6 @@
     @php($live = $this->getLiveCbts())
     @php($pending = $this->getPendingCbts())
 
-    @if ($live->isNotEmpty() && $pending->isNotEmpty())
-        <x-filament::section>
-            <strong>Only one CBT can be live at a time.</strong>
-            {{ $live->count() === 1 ? 'A CBT is live now' : $live->count().' CBTs are live now' }}:
-            @foreach ($live as $liveCbt)
-                <a href="{{ $this->urlFor($liveCbt) }}" style="font-weight: 600; text-decoration: underline;">{{ $liveCbt->title }} ({{ $liveCbt->course->code }})</a>@if (! $loop->last), @endif
-            @endforeach.
-            Close it before approving any of the pending CBTs below.
-        </x-filament::section>
-    @endif
-
     @foreach ([
         ['heading' => 'Pending CBTs', 'note' => 'Submitted by lecturers and waiting for your approval.', 'cbts' => $pending, 'pending' => true, 'empty' => 'Nothing is waiting for review.'],
         ['heading' => 'Live CBTs', 'note' => 'Open now. Open one to close it.', 'cbts' => $live, 'pending' => false, 'empty' => 'No CBT is live right now.'],

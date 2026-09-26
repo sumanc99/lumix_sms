@@ -67,6 +67,21 @@ class ResolvePanelAccess
     }
 
     /**
+     * The one panel to land on without being asked, if there is one: the only
+     * panel available, or "School Admin" when it's among several (an Admin
+     * who also holds a staff role is never asked to choose - the Staff-panel
+     * screens they need, like CBTs, are reached from a link inside the Admin
+     * panel instead). Null means there is a genuine choice to make.
+     *
+     * @param  Collection<string, array{id: string, label: string, description: string, url: string, path: string}>  $panels
+     * @return array{id: string, label: string, description: string, url: string, path: string}|null
+     */
+    public function preferredPanel(Collection $panels): ?array
+    {
+        return $panels->get('admin') ?? ($panels->count() === 1 ? $panels->first() : null);
+    }
+
+    /**
      * Whether the signed-in person may open this URL after logging in: only
      * addresses inside a panel they can enter, or the student CBT screens
      * when signed in as a student. Anything else is ignored.
@@ -115,8 +130,10 @@ class ResolvePanelAccess
             'id' => $panel->getId(),
             'label' => $known['label'] ?? str($panel->getId())->headline()->toString(),
             'description' => $known['description'] ?? '',
-            // the panel's root: Filament sends the visitor on to that panel's own first page
-            'url' => url($panel->getPath()),
+            // a student's destination is the CBT screens directly, not the (mostly empty) panel
+            // shell around them; "path" stays the panel's own, so /student/profile etc. still
+            // count as visitable in mayVisit() below.
+            'url' => $panel->getId() === 'student' ? route('student.cbt.index') : url($panel->getPath()),
             'path' => trim($panel->getPath(), '/'),
         ];
     }

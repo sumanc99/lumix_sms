@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Students\Schemas;
 
+use App\Models\Department;
 use App\Models\Level;
 use App\Models\Student;
 use Filament\Forms\Components\Select;
@@ -23,6 +24,7 @@ class StudentForm
                         'name',
                         modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
                     )
+                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->labelWithProgramme())
                     ->required(),
                 TextInput::make('matric_number')
                     ->required()

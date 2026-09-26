@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Concerns\DrillDown;
 
+use App\Models\Department;
 use App\Models\Faculty;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
@@ -47,7 +48,10 @@ abstract class DepartmentStepPage extends DrillDownStepPage
 
         return static::drillDownSource()->departments($this->facultyId)->map(fn (array $row): array => [
             'title' => $row['department']->name,
-            'subtitle' => $row['department']->code,
+            'subtitle' => collect([
+                $row['department']->code,
+                Department::PROGRAMME_TYPES[$row['department']->programme_type] ?? null,
+            ])->filter()->implode(' · '),
             'count' => $row['count'],
             'unit' => $resource::getDrillDownUnit(),
             'url' => $resource::getUrl('levels', ['department' => $row['department']->getKey()]),

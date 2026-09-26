@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Faculties\Pages;
 
+use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Faculties\FacultyResource;
 use App\Models\Faculty;
@@ -12,6 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -66,6 +68,26 @@ class BulkCreateFaculties extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('downloadTemplate')
+                ->label('Download template')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->action(function () {
+                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle('Faculties', ['Name'], [
+                        'How to fill in the Faculties sheet',
+                        'One faculty per row, starting on row 2. Do not change the column heading.',
+                        'Name: required. Must not already exist for this school.',
+                    ]);
+
+                    return response()->streamDownload(
+                        function () use ($path): void {
+                            readfile($path);
+                            @unlink($path);
+                        },
+                        'faculties-template.xlsx',
+                        ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+                    );
+                }),
             Action::make('import')
                 ->label('Import from file')
                 ->schema([

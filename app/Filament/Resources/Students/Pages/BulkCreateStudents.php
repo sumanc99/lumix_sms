@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Students\Pages;
 
+use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Students\StudentResource;
 use App\Models\Department;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -59,7 +61,8 @@ class BulkCreateStudents extends Page
                     ->schema([
                         Select::make('department_id')
                             ->label('Department')
-                            ->options(fn () => Department::query()->where('school_id', $schoolId)->pluck('name', 'id'))
+                            ->options(fn () => Department::query()->where('school_id', $schoolId)->get()
+                                ->mapWithKeys(fn (Department $department): array => [$department->id => $department->labelWithProgramme()]))
                             ->required(),
                         TextInput::make('matric_number')
                             ->required()
@@ -89,12 +92,40 @@ class BulkCreateStudents extends Page
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('downloadTemplate')
+                ->label('Download template')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->action(function () {
+                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle(
+                        'Students',
+                        ['Name', 'Email', 'Password', 'Matric Number', 'Department', 'Programme', 'Level'],
+                        [
+                            'How to fill in the Students sheet',
+                            'One student per row, starting on row 2. Do not change the column headings.',
+                            'Name, Email, Password, Matric Number, Department and Programme are required.',
+                            'Department: must match an existing department\'s name exactly (not case-sensitive).',
+                            'Programme: either "Degree" or "Diploma" (not case-sensitive). Must match the named department\'s own programme — some schools have a Degree and a Diploma department with the same name.',
+                            'Level: optional. Match an existing level\'s code or name (e.g. 100L). Leave blank for no level.',
+                            'Matric numbers only need to be unique within their own department, not across the whole school.',
+                        ],
+                    );
+
+                    return response()->streamDownload(
+                        function () use ($path): void {
+                            readfile($path);
+                            @unlink($path);
+                        },
+                        'students-template.xlsx',
+                        ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+                    );
+                }),
             Action::make('import')
                 ->label('Import from file')
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: name, email, password, matric_number, department, level (optional)')
+                        ->helperText('Columns: name, email, password, matric_number, department, programme (degree/diploma), level (optional)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -113,19 +144,25 @@ class BulkCreateStudents extends Page
 
                     $schoolId = auth()->user()->school_id;
 
-                    $departmentsByName = Department::query()
+                    $departmentsByNameAndProgramme = Department::query()
                         ->where('school_id', $schoolId)
-                        ->pluck('id', 'name')
-                        ->mapWithKeys(fn ($id, $name) => [Str::lower($name) => $id]);
+                        ->get(['id', 'name', 'programme_type'])
+                        ->mapWithKeys(fn (Department $department): array => [
+                            Str::lower($department->name).'|'.Str::lower((string) $department->programme_type) => $department->id,
+                        ]);
 
-                    $this->createStudents(array_map(fn (array $row): array => [
-                        'department_id' => $departmentsByName[Str::lower(trim((string) ($row['department'] ?? '')))] ?? null,
-                        'matric_number' => $row['matric_number'] ?? '',
-                        'name' => $row['name'] ?? '',
-                        'email' => $row['email'] ?? '',
-                        'password' => $row['password'] ?? '',
-                        'level' => $row['level'] ?? null,
-                    ], $rows));
+                    $this->createStudents(array_map(function (array $row) use ($departmentsByNameAndProgramme): array {
+                        $departmentKey = Str::lower(trim((string) ($row['department'] ?? ''))).'|'.Str::lower(trim((string) ($row['programme'] ?? '')));
+
+                        return [
+                            'department_id' => $departmentsByNameAndProgramme[$departmentKey] ?? null,
+                            'matric_number' => $row['matric_number'] ?? '',
+                            'name' => $row['name'] ?? '',
+                            'email' => $row['email'] ?? '',
+                            'password' => $row['password'] ?? '',
+                            'level' => $row['level'] ?? null,
+                        ];
+                    }, $rows));
                 }),
             Action::make('process')
                 ->label('Create students')

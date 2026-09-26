@@ -6,30 +6,31 @@ use App\Models\CbtTest;
 use App\Models\User;
 
 /**
- * Lecturers write the CBTs of courses they teach and submit them; the Exam
- * Officer sees what has been submitted (never a lecturer's drafts) and
- * approves it or sends it back.
+ * An Admin has full run of their own school's CBTs - write, submit, review,
+ * approve, close, reopen, download every result sheet - with no separate
+ * Lecturer/Exam Officer step required. Lecturers and the Exam Officer keep
+ * their own access on top of that, for schools that still use the role split.
  */
 class CbtTestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isLecturer() || $user->isExamOfficer();
+        return $user->isAdmin() || $user->isLecturer() || $user->isExamOfficer();
     }
 
     public function view(User $user, CbtTest $cbt): bool
     {
-        return $this->teaches($user, $cbt) || $this->officerSees($user, $cbt);
+        return $this->manages($user, $cbt) || $this->teaches($user, $cbt) || $this->officerSees($user, $cbt);
     }
 
     public function create(User $user): bool
     {
-        return $user->isLecturer();
+        return $user->isAdmin() || $user->isLecturer();
     }
 
     public function update(User $user, CbtTest $cbt): bool
     {
-        return $this->teaches($user, $cbt) && $cbt->status === CbtTest::DRAFT;
+        return ($this->manages($user, $cbt) || $this->teaches($user, $cbt)) && $cbt->status === CbtTest::DRAFT;
     }
 
     public function delete(User $user, CbtTest $cbt): bool
@@ -44,20 +45,20 @@ class CbtTestPolicy
 
     public function review(User $user, CbtTest $cbt): bool
     {
-        return $user->isExamOfficer()
+        return ($user->isAdmin() || $user->isExamOfficer())
             && $cbt->course->school_id === $user->school_id
             && $cbt->status === CbtTest::PENDING_REVIEW;
     }
 
     public function close(User $user, CbtTest $cbt): bool
     {
-        return $cbt->status === CbtTest::LIVE && ($this->teaches($user, $cbt) || $this->officerSees($user, $cbt));
+        return $cbt->status === CbtTest::LIVE && ($this->manages($user, $cbt) || $this->teaches($user, $cbt) || $this->officerSees($user, $cbt));
     }
 
     /**
-     * The score sheet of a closed CBT: a lecturer assigned to that course (in
-     * the CBT's own semester), or the Exam Officer of the CBT's school - whoever
-     * wrote it.
+     * The score sheet of a closed CBT: the Admin of the CBT's school (every
+     * CBT, not only ones they wrote), the Exam Officer, or a lecturer
+     * assigned to that course (in the CBT's own semester).
      */
     public function downloadScores(User $user, CbtTest $cbt): bool
     {
@@ -65,19 +66,25 @@ class CbtTestPolicy
             return false;
         }
 
-        return $user->isExamOfficer()
+        return $user->isAdmin()
+            || $user->isExamOfficer()
             || ($user->isLecturer() && $cbt->course->lecturersForSession($cbt->academicSession)->where('users.id', $user->id)->exists());
     }
 
     /**
-     * Only the Exam Officer of the CBT's own school, and only a closed CBT. A
-     * lecturer - even the CBT's author - cannot reopen it.
+     * The Admin or Exam Officer of the CBT's own school, and only a closed
+     * CBT. A lecturer - even the CBT's author - cannot reopen it.
      */
     public function reopen(User $user, CbtTest $cbt): bool
     {
-        return $user->isExamOfficer()
+        return ($user->isAdmin() || $user->isExamOfficer())
             && $cbt->course->school_id === $user->school_id
             && $cbt->status === CbtTest::CLOSED;
+    }
+
+    protected function manages(User $user, CbtTest $cbt): bool
+    {
+        return $user->isAdmin() && $cbt->course->school_id === $user->school_id;
     }
 
     protected function teaches(User $user, CbtTest $cbt): bool

@@ -4,6 +4,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
 use App\Models\User;
@@ -18,6 +19,7 @@ class DepartmentFactory extends Factory
             'faculty_id' => fn (array $attributes) => Faculty::factory()->create(['school_id' => $attributes['school_id']])->id,
             'name' => fake()->unique()->word().' Department',
             'code' => strtoupper(fake()->unique()->lexify('???')),
+            'programme_type' => fake()->randomElement(array_keys(Department::PROGRAMME_TYPES)),
             'hod_id' => null, // assign explicitly via ->withHod() when needed
         ];
     }

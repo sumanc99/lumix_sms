@@ -28,6 +28,10 @@ class CourseResource extends Resource
 
     protected static ?string $modelLabel = 'course';
 
+    // hidden from the sidebar for now: the student panel shows only CBT Tests.
+    // Still reachable directly and fully functional - nothing here is removed.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function infolist(Schema $schema): Schema
     {
         return CourseInfolist::configure($schema);

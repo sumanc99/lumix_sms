@@ -39,6 +39,7 @@ class CourseForm
                         'name',
                         modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
                     )
+                    ->getOptionLabelFromRecordUsing(fn (Department $record): string => $record->labelWithProgramme())
                     ->visible(fn (Get $get): bool => $get('scope') === Course::SCOPE_DEPARTMENT)
                     ->required(fn (Get $get): bool => $get('scope') === Course::SCOPE_DEPARTMENT),
                 Select::make('faculty_id')
@@ -61,7 +62,8 @@ class CourseForm
                         ->where('school_id', auth()->user()->school_id)
                         ->when($get('scope') === Course::SCOPE_FACULTY, fn (Builder $query) => $query->where('faculty_id', $get('faculty_id')))
                         ->orderBy('name')
-                        ->pluck('name', 'id')
+                        ->get()
+                        ->mapWithKeys(fn (Department $department): array => [$department->id => $department->labelWithProgramme()])
                         ->all())
                     ->visible(fn (Get $get): bool => in_array($get('scope'), [Course::SCOPE_FACULTY, Course::SCOPE_SCHOOL], true))
                     ->required(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY)

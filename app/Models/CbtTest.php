@@ -6,7 +6,6 @@ use Database\Factories\CbtTestFactory;
 use DomainException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -294,46 +293,16 @@ class CbtTest extends Model
     }
 
     /**
-     * The other CBTs of this CBT's school that are live right now. Only one CBT
-     * may be live in a school at a time.
-     *
-     * @return Collection<int, CbtTest>
-     */
-    public function otherLiveCbts(): Collection
-    {
-        return static::query()
-            ->where('status', self::LIVE)
-            ->whereKeyNot($this->id)
-            ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $this->course->school_id))
-            ->with('course')
-            ->get();
-    }
-
-    /**
-     * Refuses to go live (or come back live) while another CBT of the school is
-     * live, naming it so the Exam Officer knows what to close first.
-     */
-    protected function ensureNoOtherLiveCbt(string $action): void
-    {
-        $others = $this->otherLiveCbts();
-
-        if ($others->isEmpty()) {
-            return;
-        }
-
-        $names = $others->take(3)->map(fn (CbtTest $cbt): string => "\"{$cbt->title}\" ({$cbt->course->code})")->implode(', ');
-
-        throw new DomainException("Another CBT is still live: {$names}. Only one CBT can be live at a time - close it first, then {$action} this one.");
-    }
-
-    /**
-     * Runs a change that makes this CBT live while holding a lock on the school,
-     * so two Exam Officers acting at once cannot both put a CBT live.
+     * Runs a change that makes this CBT live while holding a lock on this one
+     * CBT, so two people acting on the very same record at once (two Exam
+     * Officers approving it, or an approval racing a reopen) cannot both
+     * succeed. Any number of different CBTs may be live in a school at once -
+     * departments run their exams independently.
      */
     protected function whileGoingLive(callable $change): mixed
     {
         try {
-            return Cache::lock('cbt-go-live:school:'.$this->course->school_id, 10)->block(5, $change);
+            return Cache::lock('cbt-go-live:'.$this->id, 10)->block(5, $change);
         } catch (LockTimeoutException) {
             throw new DomainException('Another approval is being processed right now. Please try again in a moment.');
         }
@@ -354,8 +323,6 @@ class CbtTest extends Model
         }
 
         return $this->whileGoingLive(fn (): Assessment => DB::transaction(function () use ($reviewer): Assessment {
-            $this->ensureNoOtherLiveCbt('approve');
-
             $this->update([
                 'status' => self::LIVE,
                 'validated_by' => $reviewer->id,
@@ -441,8 +408,6 @@ class CbtTest extends Model
         }
 
         $this->whileGoingLive(fn () => DB::transaction(function () use ($officer, $reason): void {
-            $this->ensureNoOtherLiveCbt('reopen');
-
             $previousEnd = $this->ends_at;
             $attempts = $this->attempts()->count();
             $results = $this->assessment?->results()->count() ?? 0;

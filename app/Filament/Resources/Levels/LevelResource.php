@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Levels;
 
+use App\Filament\Resources\Levels\Pages\BulkCreateLevels;
 use App\Filament\Resources\Levels\Pages\CreateLevel;
 use App\Filament\Resources\Levels\Pages\EditLevel;
 use App\Filament\Resources\Levels\Pages\ListLevels;
@@ -53,6 +54,7 @@ class LevelResource extends Resource
         return [
             'index' => ListLevels::route('/'),
             'create' => CreateLevel::route('/create'),
+            'bulk-create' => BulkCreateLevels::route('/bulk-create'),
             'edit' => EditLevel::route('/{record}/edit'),
         ];
     }

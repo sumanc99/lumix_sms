@@ -38,17 +38,7 @@ class CbtTestActions
                 ->color('success')
                 ->authorize('review')
                 ->requiresConfirmation()
-                ->modalDescription(function (CbtTest $record): string {
-                    $live = $record->otherLiveCbts();
-
-                    if ($live->isEmpty()) {
-                        return 'The CBT goes live and its results will be recorded automatically for every registered student who completes it. Only one CBT can be live at a time.';
-                    }
-
-                    $names = $live->take(3)->map(fn (CbtTest $cbt): string => "\"{$cbt->title}\" ({$cbt->course->code})")->implode(', ');
-
-                    return "Another CBT is live right now: {$names}. Only one CBT can be live at a time, so this approval will be refused. Close that CBT first (open it under Live CBTs and use Close CBT), then approve this one.";
-                })
+                ->modalDescription('The CBT goes live and its results will be recorded automatically for every registered student who completes it.')
                 ->action(fn (CbtTest $record) => self::run(fn () => $record->approve(auth()->user()), 'CBT approved and live')),
             Action::make('returnToLecturer')
                 ->label('Return to lecturer')
@@ -154,7 +144,7 @@ class CbtTestActions
             ->label('Download question template')
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->color('gray')
-            ->visible(fn (): bool => auth()->user()->isLecturer())
+            ->visible(fn (): bool => auth()->user()->isAdmin() || auth()->user()->isLecturer())
             ->action(function () {
                 $path = app(GenerateCbtQuestionTemplateXlsx::class)->handle();
 

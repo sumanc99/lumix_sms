@@ -77,7 +77,8 @@ class ListCbtTests extends ListRecords
                 ->label('New CBT')
                 ->icon('heroicon-o-plus')
                 ->url(fn (): string => CbtTestResource::getUrl('create', ['course' => $this->courseId]))
-                ->visible(fn (): bool => auth()->user()->can('create', CbtTest::class) && auth()->user()->can('generateSheets', $this->getCourse())),
+                ->visible(fn (): bool => auth()->user()->can('create', CbtTest::class)
+                    && (auth()->user()->isAdmin() || auth()->user()->can('generateSheets', $this->getCourse()))),
             CbtTestActions::downloadTemplate(),
         ];
     }

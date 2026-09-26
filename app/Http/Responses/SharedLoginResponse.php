@@ -12,8 +12,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Where a person goes right after signing in:
  *  - no panel they may enter: signed out again, with a clear message;
  *  - the address they were trying to reach, if they may open it;
- *  - the one panel they may enter;
- *  - several panels: the "choose where to go" screen.
+ *  - the one panel they may enter, or their preferred one (see
+ *    ResolvePanelAccess::preferredPanel());
+ *  - a genuine choice between several: the "choose where to go" screen.
  */
 class SharedLoginResponse implements LoginResponse
 {
@@ -37,7 +38,7 @@ class SharedLoginResponse implements LoginResponse
 
         $destination = match (true) {
             is_string($intended) && $this->access->mayVisit($intended) => $intended,
-            $panels->count() === 1 => $panels->first()['url'],
+            ($preferred = $this->access->preferredPanel($panels)) !== null => $preferred['url'],
             default => route('panel.choose'),
         };
 

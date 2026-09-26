@@ -26,9 +26,12 @@ class SelectDepartment extends Page
     }
 
     /**
-     * @return Collection<int, Department>
+     * Departments grouped by programme_type ('degree', 'diploma', or '' for
+     * departments not yet tagged), so Diploma and Degree stay visually apart.
+     *
+     * @return Collection<string, Collection<int, Department>>
      */
-    public function getDepartments(): Collection
+    public function getDepartmentsByProgramme(): Collection
     {
         $schoolId = auth()->user()->school_id;
 
@@ -37,7 +40,8 @@ class SelectDepartment extends Page
             ->with('faculty')
             ->withCount(['students' => fn ($query) => $query->where('school_id', $schoolId)])
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->groupBy(fn (Department $department): string => $department->programme_type ?? '');
     }
 
     public function getBreadcrumbs(): array

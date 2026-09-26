@@ -542,7 +542,6 @@ The project is ready to deploy. These steps were checked against a clean copy wi
 | `QUEUE_CONNECTION` | `sync` | The app defines no queued jobs |
 | `SESSION_SECURE_COOKIE` | `true` | |
 | `LOG_CHANNEL` | `stderr` | A host with a temporary filesystem loses `storage/logs`; the platform collects stderr |
-| `PUBLIC_DISK_DRIVER` + `AWS_*` | `s3` and the bucket's values | Only on a host with a temporary filesystem; see *School logos* below |
 
 **Build and deploy commands**
 
@@ -574,7 +573,11 @@ Never run `php artisan db:seed` in production (it refuses to). Then sign in at `
 - **Don't let the app or database sleep** (hibernate) during exams.
 - **Backups:** enable the database provider's automatic backups and keep an off-site copy.
 
-**School logos (temporary filesystems only).** School logos are stored on the `public` disk, which must survive deploys. On a host whose disk is wiped on every deploy (such as Laravel Cloud) point that disk at an object-storage bucket: install the driver (`composer require league/flysystem-aws-s3-v3`, **not yet in `composer.json`**), then set `PUBLIC_DISK_DRIVER=s3` and the bucket's `AWS_*` values. On a normal server (VPS) keep the default local disk and run `php artisan storage:link`.
+**School logos (persistent storage).** School logos are stored on the `public` disk, which must survive deploys. **On Laravel Cloud, the compute instance's local disk does not** — Cloud's own docs: *"Environment filesystems are ephemeral... new deployments or re-deployments will reset the filesystem"*, and each replica has its own, so a logo saved to one replica may not show up on another even before the next deploy. Uploading one without extra setup will appear to work and then quietly disappear.
+
+The fix takes no code and no environment variables: install `composer require league/flysystem-aws-s3-v3`, then in the Laravel Cloud dashboard attach an **Object Storage** bucket to the environment, name its disk `public` (matching `config/filesystems.php`), and mark it **Public** visibility. Laravel Cloud injects that disk's real configuration automatically at boot and overrides the local one — nothing to set by hand. Redeploy afterwards.
+
+On a normal server (VPS) with a persistent disk, the default local disk is fine — just run `php artisan storage:link` once (not as a Cloud deploy command; Cloud discards filesystem changes made by deploy commands).
 
 ---
 

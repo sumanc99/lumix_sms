@@ -30,7 +30,9 @@ class CbtManagement extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->isExamOfficer() ?? false;
+        $user = auth()->user();
+
+        return $user?->isExamOfficer() || $user?->isAdmin();
     }
 
     /**
