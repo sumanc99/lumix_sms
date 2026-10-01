@@ -41,14 +41,14 @@ What it is used for today (everything below exists in the code):
 
 ## 1. Actors
 
-| Actor | Who they are | Uses | Can generally do | Data they can reach |
-|---|---|---|---|---|
-| **Super Admin** | Platform operator. Belongs to no school. | Lumix panel (`/lumix`) | Create/edit schools; manage all users; manage roles and permissions | Everything, but only through the four Lumix-panel screens (Schools, Users, Roles, Permissions) |
-| **School Admin** (`Admin` role) | Administrator of one school | Admin panel (`/admin`) | Build the academic structure (faculties, departments, levels, sessions); create staff and students (one by one or in bulk); create courses and assign lecturers; step in as a fallback reviewer of course registrations; see school statistics | Their own school only |
-| **HOD** | Head of one department | Staff panel (`/staff`) | Review and approve/reject their department's students' course lists (or bulk-approve); see their department's courses and students; assign lecturers to their department's courses; record exams for their department's courses | Their own department, within their own school |
-| **Lecturer** | Teaches courses | Staff panel (`/staff`) | Generate attendance and CA sheets; create assessments and record/upload marks for tests; write CBTs and submit them for review; close their own live CBT; download score sheets | Only the courses they are assigned to teach in the current session, and students approved on those courses |
-| **Exam Officer** | Runs exams for a school. Belongs to no department. | Staff panel (`/staff`) | Review, approve or return CBTs; close and reopen CBTs; reset a student's session lock; download score sheets; record exam marks | Their own school (never a lecturer's *draft* CBT) |
-| **Student** | A learner. Separate table and login guard from staff. | Student panel (`/student`) and the CBT screens (`/cbt`) | Register courses and submit the list; view approved courses and print them; take CBTs | Their own records and CBTs of their school that they are registered for |
+| Actor                           | Who they are                                          | Uses                                                    | Can generally do                                                                                                                                                                                                                               | Data they can reach                                                                                        |
+| ------------------------------- | ----------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Super Admin**                 | Platform operator. Belongs to no school.              | Lumix panel (`/lumix`)                                  | Create/edit schools; manage all users; manage roles and permissions                                                                                                                                                                            | Everything, but only through the four Lumix-panel screens (Schools, Users, Roles, Permissions)             |
+| **School Admin** (`Admin` role) | Administrator of one school                           | Admin panel (`/admin`)                                  | Build the academic structure (faculties, departments, levels, sessions); create staff and students (one by one or in bulk); create courses and assign lecturers; step in as a fallback reviewer of course registrations; see school statistics | Their own school only                                                                                      |
+| **HOD**                         | Head of one department                                | Staff panel (`/staff`)                                  | Review and approve/reject their department's students' course lists (or bulk-approve); see their department's courses and students; assign lecturers to their department's courses; record exams for their department's courses                | Their own department, within their own school                                                              |
+| **Lecturer**                    | Teaches courses                                       | Staff panel (`/staff`)                                  | Generate attendance and CA sheets; create assessments and record/upload marks for tests; write CBTs and submit them for review; close their own live CBT; download score sheets                                                                | Only the courses they are assigned to teach in the current session, and students approved on those courses |
+| **Exam Officer**                | Runs exams for a school. Belongs to no department.    | Staff panel (`/staff`)                                  | Review, approve or return CBTs; close and reopen CBTs; reset a student's session lock; download score sheets; record exam marks                                                                                                                | Their own school (never a lecturer's _draft_ CBT)                                                          |
+| **Student**                     | A learner. Separate table and login guard from staff. | Student panel (`/student`) and the CBT screens (`/cbt`) | Register courses and submit the list; view approved courses and print them; take CBTs                                                                                                                                                          | Their own records and CBTs of their school that they are registered for                                    |
 
 Access is **not the same for every actor** — see the [authorization model](#3-roles-and-permissions).
 
@@ -79,13 +79,13 @@ Points worth knowing:
 - **A department belongs to one faculty; a student belongs to one department** and therefore one faculty. Matric numbers are unique per `(school, faculty, department)`.
 - **Courses have three scopes** (`Course::scope`, derived from which columns are set):
 
-  | Scope | Columns | Meaning |
-  |---|---|---|
-  | `department` | `department_id` set | Owned by one department (core or elective) |
-  | `faculty` | `faculty_id` set, no department | An elective shared by chosen departments of that faculty (`course_department` pivot) |
-  | `school` | neither | An elective open to every department of the school |
+    | Scope        | Columns                         | Meaning                                                                              |
+    | ------------ | ------------------------------- | ------------------------------------------------------------------------------------ |
+    | `department` | `department_id` set             | Owned by one department (core or elective)                                           |
+    | `faculty`    | `faculty_id` set, no department | An elective shared by chosen departments of that faculty (`course_department` pivot) |
+    | `school`     | neither                         | An elective open to every department of the school                                   |
 
-- **Semesters are sessions.** An `academic_sessions` row *is* a semester (`semester` = `first`/`second`); exactly one per school is `is_current` (saving one as current retires the previous one). Lecturer assignments, course registrations, CBTs and assessments are all tied to a session.
+- **Semesters are sessions.** An `academic_sessions` row _is_ a semester (`semester` = `first`/`second`); exactly one per school is `is_current` (saving one as current retires the previous one). Lecturer assignments, course registrations, CBTs and assessments are all tied to a session.
 - **Staff** are `users` with a `school_id`; HODs and Lecturers also have a `department_id`; a department's `hod_id` points at its HOD. The Super Admin is the only user with no school.
 
 ### How school isolation is enforced
@@ -105,10 +105,10 @@ There is **no global Eloquent scope**; isolation is applied in layers, all of wh
 
 Two different questions are answered by two mechanisms:
 
-| Question | Mechanism | Where |
-|---|---|---|
-| **"What role is this user?"** | `hasRole()` and the helpers `isSuperAdmin()`, `isAdmin()`, `isHod()`, `isLecturer()`, `isExamOfficer()` | `App\Models\User`, trait `HasRolesAndPermissions` |
-| **"What is this user allowed to do?"** | `hasPermissionTo()`, Gate abilities, and **policies** | `HasRolesAndPermissions`, `app/Policies`, `AppServiceProvider::configureAuthorization()` |
+| Question                               | Mechanism                                                                                               | Where                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **"What role is this user?"**          | `hasRole()` and the helpers `isSuperAdmin()`, `isAdmin()`, `isHod()`, `isLecturer()`, `isExamOfficer()` | `App\Models\User`, trait `HasRolesAndPermissions`                                        |
+| **"What is this user allowed to do?"** | `hasPermissionTo()`, Gate abilities, and **policies**                                                   | `HasRolesAndPermissions`, `app/Policies`, `AppServiceProvider::configureAuthorization()` |
 
 ### Data model
 
@@ -119,13 +119,13 @@ Two different questions are answered by two mechanisms:
 
 ### Roles and the permissions they hold (`RolePermissionSeeder`)
 
-| Role | Permissions |
-|---|---|
-| Super Admin | `manage_schools`, `manage_students`, `view_courses`, `assign_courses` |
-| Admin | `view_courses`, `assign_courses` |
-| HOD | `view_courses`, `assign_courses`, `manage_students` |
-| Exam Officer | `view_courses`, `manage_students` |
-| Lecturer, Student | none |
+| Role              | Permissions                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| Super Admin       | `manage_schools`, `manage_students`, `view_courses`, `assign_courses` |
+| Admin             | `view_courses`, `assign_courses`                                      |
+| HOD               | `view_courses`, `assign_courses`, `manage_students`                   |
+| Exam Officer      | `view_courses`, `manage_students`                                     |
+| Lecturer, Student | none                                                                  |
 
 The seeder only **adds** grants, so grants made by hand in the Lumix panel survive a re-seed.
 
@@ -133,15 +133,15 @@ The seeder only **adds** grants, so grants made by hand in the Lumix panel survi
 
 Only three permission names are consulted by the code:
 
-| Permission | Effect |
-|---|---|
-| `view_courses` | HODs (own department + shared electives) and Exam Officers (whole school) can see courses in the Staff panel. Without it they see none. |
-| `assign_courses` | An HOD may assign lecturers to their own department's courses. |
-| `manage_students` | An HOD (own department) or Exam Officer (own school) may create/edit/delete students, on top of read-only visibility. |
+| Permission        | Effect                                                                                                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `view_courses`    | HODs (own department + shared electives) and Exam Officers (whole school) can see courses in the Staff panel. Without it they see none. |
+| `assign_courses`  | An HOD may assign lecturers to their own department's courses.                                                                          |
+| `manage_students` | An HOD (own department) or Exam Officer (own school) may create/edit/delete students, on top of read-only visibility.                   |
 
 `manage_schools` exists but is never checked — school management is protected by the Lumix panel's access rule instead.
 
-**Everything else is decided by role plus data scope** inside policies (for example, only a Lecturer assigned to a course may generate its sheets; only the Exam Officer of a school may review its CBTs). This is the honest picture of the current code: authorization is *mostly role-based with a small permission layer*. See [inconsistencies](#16-known-inconsistencies-in-the-current-code).
+**Everything else is decided by role plus data scope** inside policies (for example, only a Lecturer assigned to a course may generate its sheets; only the Exam Officer of a school may review its CBTs). This is the honest picture of the current code: authorization is _mostly role-based with a small permission layer_. See [inconsistencies](#16-known-inconsistencies-in-the-current-code).
 
 ### How authorization is enforced (server-side, in layers)
 
@@ -159,12 +159,12 @@ Only three permission names are consulted by the code:
 
 Lumix uses four [Filament](https://filamentphp.com) panels (server-rendered, Livewire). The student-facing CBT screens are React/Inertia pages, not a panel.
 
-| Panel | Path | Guard | Who may enter (`canAccessPanel`) | Contains |
-|---|---|---|---|---|
-| **Lumix** | `/lumix` | `web` | Super Admin | Schools, Users, Roles, Permissions |
-| **Admin** (School Admin) | `/admin` | `web` | Admin | School dashboard stats; Faculties, Departments, Levels, Academic Sessions, Users (staff), Students, Courses, Course-registration review; bulk create for faculties/departments/users/students |
-| **Staff** | `/staff` | `web` | HOD, Lecturer or Exam Officer | Courses (read-only with assessments and sheets), Students, Course-registration review (HOD), CBT Tests, CBT Management (Exam Officer) |
-| **Student** | `/student` | `student` | Any student | Course Registration page, Courses (approved ones), link to CBT Tests |
+| Panel                    | Path       | Guard     | Who may enter (`canAccessPanel`) | Contains                                                                                                                                                                                      |
+| ------------------------ | ---------- | --------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Lumix**                | `/lumix`   | `web`     | Super Admin                      | Schools, Users, Roles, Permissions                                                                                                                                                            |
+| **Admin** (School Admin) | `/admin`   | `web`     | Admin                            | School dashboard stats; Faculties, Departments, Levels, Academic Sessions, Users (staff), Students, Courses, Course-registration review; bulk create for faculties/departments/users/students |
+| **Staff**                | `/staff`   | `web`     | HOD, Lecturer or Exam Officer    | Courses (read-only with assessments and sheets), Students, Course-registration review (HOD), CBT Tests, CBT Management (Exam Officer)                                                         |
+| **Student**              | `/student` | `student` | Any student                      | Course Registration page, Courses (approved ones), link to CBT Tests                                                                                                                          |
 
 Two guards, one session cookie: staff authenticate on `web` (`users` table), students on `student` (`students` table). Each guard keeps its own login key, and panels use `AuthenticateSession` with their own guard.
 
@@ -186,71 +186,79 @@ SharedLoginResponse  — asks each panel "may this person enter?" via canAccessP
 ```
 
 - The decision is made by `App\Actions\Auth\ResolvePanelAccess`, which holds **no role names** — it only calls `canAccessPanel()`.
-- **Multiple roles:** HOD, Lecturer and Exam Officer all map to the *same* Staff panel, so combining them needs no choice. A person who may enter *several* panels (e.g. Admin + Lecturer) gets the choice screen.
+- **Multiple roles:** HOD, Lecturer and Exam Officer all map to the _same_ Staff panel, so combining them needs no choice. A person who may enter _several_ panels (e.g. Admin + Lecturer) gets the choice screen.
 - **Logout:** signing out of any panel lands on `/login`; `/sign-out` signs out every guard.
 - **Passwords:** email password-reset is **switched off**, and there is **no self-service password change or account deletion** for anyone. Administrators set passwords (Admin panel for staff and students, Lumix panel for everyone).
 - Login is throttled (5 attempts/minute per email+IP).
 
 ### Other web routes
 
-| Route | Purpose |
-|---|---|
-| `/` | Public Lumix landing page (`resources/js/pages/welcome.tsx`) |
-| `/cbt`, `/cbt/{id}`, `/cbt/attempts/{id}…` | Student CBT list, instructions, taking screen and its JSON endpoints (guard `student`) |
-| `/choose-panel`, `/sign-out` | Panel selection and full sign-out |
-| `/settings/profile`, `/settings/appearance` | Inertia account settings for `web` users (profile details and theme only) |
-| `/dashboard` | Leftover starter-kit page (see [inconsistencies](#16-known-inconsistencies-in-the-current-code)) |
+| Route                                       | Purpose                                                                                          |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/`                                         | Public Lumix landing page (`resources/js/pages/welcome.tsx`)                                     |
+| `/cbt`, `/cbt/{id}`, `/cbt/attempts/{id}…`  | Student CBT list, instructions, taking screen and its JSON endpoints (guard `student`)           |
+| `/choose-panel`, `/sign-out`                | Panel selection and full sign-out                                                                |
+| `/settings/profile`, `/settings/appearance` | Inertia account settings for `web` users (profile details and theme only)                        |
+| `/dashboard`                                | Leftover starter-kit page (see [inconsistencies](#16-known-inconsistencies-in-the-current-code)) |
 
 ---
 
 ## 5. Modules
 
 ### 5.1 School management
+
 `School` (name, short name, slug, address, email, phone, logo, `is_active`) is created and edited by the Super Admin in the Lumix panel. The logo is stored on the `public` disk and embedded in generated PDFs.
 
 ### 5.2 Academic structure
+
 Faculties, departments (optionally with a HOD), levels and academic sessions are managed by the school's Admin, singly or in bulk from a spreadsheet/CSV. Admin/Staff lists use a **drill-down** navigation (Faculty → Department → Level → list) implemented by shared concerns in `app/Filament/Resources/Concerns/DrillDown`.
 
 ### 5.3 Staff management
+
 Admins create staff with the roles HOD, Lecturer or Exam Officer (`users`, with `school_id`, optional `department_id`, `staff_id`, `is_active`). A department's HOD is `departments.hod_id`.
 
 ### 5.4 Students
+
 Students live in their own table with their own guard: name, email, password, matric number, `school_id`, `faculty_id` (derived from the department), `department_id` and `level` (a level code). Admin manages them (single, bulk); HODs and Exam Officers can manage them if granted `manage_students`; the Staff panel offers a printable **student list PDF** per department and level.
 
 ### 5.5 Course management
+
 - Courses have a code (unique per school), title, credit units, `level_code`, `semester`, `is_elective`, and one of the three [scopes](#hierarchy).
 - **Lecturer assignment** is per session (`course_user` has `academic_session_id`); a course can have several lecturers and a lecturer several courses. Admin (and an HOD with `assign_courses`, for own department) assign them. `AcademicSession::copyLecturersFrom()` carries assignments to a new session.
 
 ### 5.6 Course registration
+
 A student's list for a session is a `CourseRegistrationSubmission` (`draft → submitted → approved | rejected`) made of `CourseRegistration` rows. Core courses of the student's department and level are **allocated** automatically (electives are not); the student may **add** other eligible courses. Courses below the student's level are **carry-overs** (flagged `is_carryover`; the student's own level never changes). The HOD reviews; approval locks the list. Details in [workflows](#61-course-registration).
 
 ### 5.7 CBT (computer-based tests)
+
 - **Authoring** (Lecturer, Staff panel): a CBT belongs to a course and a session, is a **Test** or an **Exam** (`type`), has a duration, optional open/close window, an optional `max_score` to scale the total to, and taking rules (violation limit — default 3 for tests, 2 for exams —, sync grace seconds, shuffle questions/options).
 - **Questions:** multiple choice (`mcq`) and true/false, each with marks and options, exactly one correct option. Entered in the form or **imported from an Excel/CSV template**. (The database has an `essay` value, but a CBT containing one cannot go live.)
 - **Lifecycle:** `draft → pending_review → live → closed` (see [workflow](#62-cbt-lifecycle)). Only **one CBT may be live per school** at a time. The Exam Officer approves/returns, and can **reopen** a closed CBT for students who have not attempted it. Every step is recorded in `cbt_test_events`.
 - **Taking** (Student, React screens under `/cbt`): server-authoritative timer, autosaving answers with per-question revisions, offline queue, one active browser window per attempt (deliberate takeover, up to 3 times, logged), tab-switch detection with warnings then automatic submission, submit with confirmation. Correct answers never reach the browser; students are not shown their score. See [6.3](#63-taking-a-cbt-student-side).
 - **Scoring:** on submission the server grades mcq/true-false; a `CbtAttemptObserver` records the mark as an `AssessmentResult` against the student's approved registration.
-- **Review of attempts:** the CBT page has an *Attempts* tab (status, how it ended, violations, activity log) and an Exam Officer action to reset a student's session lock.
+- **Review of attempts:** the CBT page has an _Attempts_ tab (status, how it ended, violations, activity log) and an Exam Officer action to reset a student's session lock.
 - **Score sheets:** PDF or Excel for a closed CBT (course lecturer or the school's Exam Officer).
 
 ### 5.8 Assessments and results
+
 - An `Assessment` is one graded item for a course in a session: `type` = `test` or `exam`, `source` = `lecturer` or `cbt`, `max_score`, `status` = `open`/`finalized`. Title is unique per course and session.
 - A **CBT assessment** is created automatically when a CBT goes live, is read-only, and is finalized when the CBT closes.
-- A **lecturer assessment** is created by a Lecturer (tests) — or the Exam Officer / course HOD (exams) — from the course's *Assessments* tab.
+- A **lecturer assessment** is created by a Lecturer (tests) — or the Exam Officer / course HOD (exams) — from the course's _Assessments_ tab.
 - An `AssessmentResult` is one mark for one approved registration (`recorded` or `absent`); changes are audited in `assessment_result_changes`.
 - **Marks sheet workflow:** download an Excel marks sheet (signed, hidden metadata), fill it, upload it. `ImportAssessmentMarks` validates the whole file (right course, session and type; same students; all still registered) and imports **all or nothing**, recording an `AssessmentImport`.
 
 ### 5.9 Exports and imports
 
-| What | Format | Who | Class |
-|---|---|---|---|
-| Student list (department + level) | PDF | Staff panel users who can see the students | `GenerateStudentListPdf` |
-| Approved courses | PDF | Student (own) | `GenerateApprovedCoursesPdf` |
-| Attendance sheet, CA sheet | PDF / Excel | Lecturer of the course | `GenerateCourseSheetPdf` / `Xlsx`, `BuildCourseSheet` |
-| Marks sheet template / marks upload | Excel | Users allowed to record that assessment | `GenerateMarksSheetXlsx`, `ImportAssessmentMarks` |
-| CBT question template / question import | Excel / CSV | Lecturer authoring a CBT | `GenerateCbtQuestionTemplateXlsx`, `ImportCbtQuestions` |
-| CBT score sheet | PDF / Excel | Course lecturer or Exam Officer, closed CBT | `GenerateCbtScoreSheet*`, `BuildCbtScoreSheet` |
-| Bulk create faculties/departments/users/students | spreadsheet/CSV | School Admin | `Filament/Resources/Concerns/ImportsSpreadsheetRows` |
+| What                                             | Format          | Who                                         | Class                                                   |
+| ------------------------------------------------ | --------------- | ------------------------------------------- | ------------------------------------------------------- |
+| Student list (department + level)                | PDF             | Staff panel users who can see the students  | `GenerateStudentListPdf`                                |
+| Approved courses                                 | PDF             | Student (own)                               | `GenerateApprovedCoursesPdf`                            |
+| Attendance sheet, CA sheet                       | PDF / Excel     | Lecturer of the course                      | `GenerateCourseSheetPdf` / `Xlsx`, `BuildCourseSheet`   |
+| Marks sheet template / marks upload              | Excel           | Users allowed to record that assessment     | `GenerateMarksSheetXlsx`, `ImportAssessmentMarks`       |
+| CBT question template / question import          | Excel / CSV     | Lecturer authoring a CBT                    | `GenerateCbtQuestionTemplateXlsx`, `ImportCbtQuestions` |
+| CBT score sheet                                  | PDF / Excel     | Course lecturer or Exam Officer, closed CBT | `GenerateCbtScoreSheet*`, `BuildCbtScoreSheet`          |
+| Bulk create faculties/departments/users/students | spreadsheet/CSV | School Admin                                | `Filament/Resources/Concerns/ImportsSpreadsheetRows`    |
 
 PDFs use `barryvdh/laravel-dompdf` with Blade views in `resources/views/pdf`. Excel reading/writing uses **OpenSpout** (see [inconsistencies](#16-known-inconsistencies-in-the-current-code)).
 
@@ -360,42 +368,42 @@ roles >─< permissions   (permission_role)      users >─< roles (role_user)  
 
 Key models and what they mean:
 
-| Model | Meaning |
-|---|---|
-| `School` | An organization using Lumix; parent of everything school-scoped |
-| `Faculty`, `Department` | Academic units; a department may have a HOD |
-| `Level` | A school's level (`code` such as `200L`, `name`, `sort_order`) |
-| `User` | Staff account (Super Admin, Admin, HOD, Lecturer, Exam Officer); `FilamentUser` |
-| `Student` | Learner account on the `student` guard; `FilamentUser` |
-| `AcademicSession` | A semester of a school; `is_current` marks the active one |
-| `Course` | A course with a scope (department / faculty / school); lecturers via `course_user` |
-| `CourseRegistrationSubmission`, `CourseRegistration` | A student's list per session and its rows; holds the registration workflow |
-| `CbtTest`, `CbtQuestion`, `CbtOption` | A test/exam, its questions and options; `CbtTest` holds the lifecycle methods |
-| `CbtAttempt`, `CbtAnswer`, `CbtAttemptEvent` | A student's attempt, their answers, and an event log for review |
-| `Assessment`, `AssessmentResult` | A graded item for a course/session and one student's mark on it |
-| `Role`, `Permission` | Authorization data (see [section 3](#3-roles-and-permissions)) |
+| Model                                                | Meaning                                                                            |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `School`                                             | An organization using Lumix; parent of everything school-scoped                    |
+| `Faculty`, `Department`                              | Academic units; a department may have a HOD                                        |
+| `Level`                                              | A school's level (`code` such as `200L`, `name`, `sort_order`)                     |
+| `User`                                               | Staff account (Super Admin, Admin, HOD, Lecturer, Exam Officer); `FilamentUser`    |
+| `Student`                                            | Learner account on the `student` guard; `FilamentUser`                             |
+| `AcademicSession`                                    | A semester of a school; `is_current` marks the active one                          |
+| `Course`                                             | A course with a scope (department / faculty / school); lecturers via `course_user` |
+| `CourseRegistrationSubmission`, `CourseRegistration` | A student's list per session and its rows; holds the registration workflow         |
+| `CbtTest`, `CbtQuestion`, `CbtOption`                | A test/exam, its questions and options; `CbtTest` holds the lifecycle methods      |
+| `CbtAttempt`, `CbtAnswer`, `CbtAttemptEvent`         | A student's attempt, their answers, and an event log for review                    |
+| `Assessment`, `AssessmentResult`                     | A graded item for a course/session and one student's mark on it                    |
+| `Role`, `Permission`                                 | Authorization data (see [section 3](#3-roles-and-permissions))                     |
 
 ---
 
 ## 8. Technology stack
 
-| Technology | Version (from `composer.json` / `package.json`) | Purpose |
-|---|---|---|
-| PHP | `^8.3` (developed on 8.5) | Runtime |
-| Laravel | `^13.17` | Application framework |
-| Filament | `^5.0` | The four admin/staff/student panels (Livewire) |
-| Inertia.js (`inertia-laravel` / `@inertiajs/react`) | `^3.0` | Server-driven React pages (landing, login, settings, CBT screens) |
-| React + TypeScript | React `^19.2`, TS `^5.7` | Frontend for the Inertia pages |
-| Tailwind CSS | `^4` | Styling; shadcn/Radix-style components in `resources/js/components/ui` |
-| Vite (via Vite+ `vp`) and `laravel-vite-plugin` | Vite `^8` | Build and dev server; React Compiler enabled through Babel |
-| Laravel Wayfinder | `^0.1.14` | Typed TypeScript route helpers (`resources/js/routes`, `resources/js/actions`, generated and git-ignored) |
-| Laravel Fortify | `^1.37` | Login pipeline (customized for the shared login) |
-| `barryvdh/laravel-dompdf` | `^3.1` | PDF generation |
-| OpenSpout | transitive (via Filament) | Reading/writing `.xlsx` and CSV |
-| SQLite / MySQL 8.4 | SQLite by default (`DB_CONNECTION=sqlite`); MySQL 8.4 for production | Database. PostgreSQL also works. |
-| Pest 4, Vitest | dev | PHP and TypeScript tests |
-| Pint, Larastan, Vite+ check | dev | Formatting, static analysis, lint/format for JS |
-| Laravel Boost | dev | AI-assistant tooling (see `CLAUDE.md`) |
+| Technology                                          | Version (from `composer.json` / `package.json`)                      | Purpose                                                                                                   |
+| --------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| PHP                                                 | `^8.3` (developed on 8.5)                                            | Runtime                                                                                                   |
+| Laravel                                             | `^13.17`                                                             | Application framework                                                                                     |
+| Filament                                            | `^5.0`                                                               | The four admin/staff/student panels (Livewire)                                                            |
+| Inertia.js (`inertia-laravel` / `@inertiajs/react`) | `^3.0`                                                               | Server-driven React pages (landing, login, settings, CBT screens)                                         |
+| React + TypeScript                                  | React `^19.2`, TS `^5.7`                                             | Frontend for the Inertia pages                                                                            |
+| Tailwind CSS                                        | `^4`                                                                 | Styling; shadcn/Radix-style components in `resources/js/components/ui`                                    |
+| Vite (via Vite+ `vp`) and `laravel-vite-plugin`     | Vite `^8`                                                            | Build and dev server; React Compiler enabled through Babel                                                |
+| Laravel Wayfinder                                   | `^0.1.14`                                                            | Typed TypeScript route helpers (`resources/js/routes`, `resources/js/actions`, generated and git-ignored) |
+| Laravel Fortify                                     | `^1.37`                                                              | Login pipeline (customized for the shared login)                                                          |
+| `barryvdh/laravel-dompdf`                           | `^3.1`                                                               | PDF generation                                                                                            |
+| OpenSpout                                           | transitive (via Filament)                                            | Reading/writing `.xlsx` and CSV                                                                           |
+| SQLite / MySQL 8.4                                  | SQLite by default (`DB_CONNECTION=sqlite`); MySQL 8.4 for production | Database. PostgreSQL also works.                                                                          |
+| Pest 4, Vitest                                      | dev                                                                  | PHP and TypeScript tests                                                                                  |
+| Pint, Larastan, Vite+ check                         | dev                                                                  | Formatting, static analysis, lint/format for JS                                                           |
+| Laravel Boost                                       | dev                                                                  | AI-assistant tooling (see `CLAUDE.md`)                                                                    |
 
 Sessions, cache and the queue default to the **database** driver; mail is set to `log` and no feature currently sends email.
 
@@ -483,14 +491,14 @@ npm install
 
 Defaults from `.env.example` that matter:
 
-| Key | Default | Note |
-|---|---|---|
-| `APP_NAME` | `"Lumix SMS"` | Shown in titles and the panels; the landing wordmark is "Lumix" |
-| `APP_URL` | `http://localhost:8000` | |
-| `DB_CONNECTION` | `sqlite` | For MySQL/PostgreSQL set `DB_*` as usual |
-| `SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` | `database` | Run migrations before serving |
-| `APP_TIMEZONE` | `UTC` | Set `Africa/Lagos` for Nigerian schools (see [deployment](#deploying-to-production-laravel-cloud-or-any-host)) |
-| `MAIL_MAILER` | `log` | No feature sends email today |
+| Key                                                   | Default                 | Note                                                                                                           |
+| ----------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `APP_NAME`                                            | `"Lumix SMS"`           | Shown in titles and the panels; the landing wordmark is "Lumix"                                                |
+| `APP_URL`                                             | `http://localhost:8000` |                                                                                                                |
+| `DB_CONNECTION`                                       | `sqlite`                | For MySQL/PostgreSQL set `DB_*` as usual                                                                       |
+| `SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` | `database`              | Run migrations before serving                                                                                  |
+| `APP_TIMEZONE`                                        | `UTC`                   | Set `Africa/Lagos` for Nigerian schools (see [deployment](#deploying-to-production-laravel-cloud-or-any-host)) |
+| `MAIL_MAILER`                                         | `log`                   | No feature sends email today                                                                                   |
 
 ### Initial data
 
@@ -531,17 +539,17 @@ The project is ready to deploy. These steps were checked against a clean copy wi
 
 **Environment values**
 
-| Key | Production value | Why |
-|---|---|---|
-| `APP_ENV` / `APP_DEBUG` | `production` / `false` | Turns on the production guards (destructive seeders refuse to run, HTTPS is forced) |
-| `APP_KEY` | `php artisan key:generate --show` | Required |
-| `APP_URL` | `https://your-domain` | |
-| `APP_TIMEZONE` | `Africa/Lagos` (for Nigerian schools) | Lecturers enter CBT times in this timezone and students see them converted. **Set it before any data exists and never change it later**, or stored times shift. |
-| `DB_CONNECTION` and `DB_*` | `mysql` (MySQL 8.4, tested) | Use a real database, not SQLite |
-| `SESSION_DRIVER`, `CACHE_STORE` | `database` | The tables exist after migrating; the per-minute scheduler needs cache locks |
-| `QUEUE_CONNECTION` | `sync` | The app defines no queued jobs |
-| `SESSION_SECURE_COOKIE` | `true` | |
-| `LOG_CHANNEL` | `stderr` | A host with a temporary filesystem loses `storage/logs`; the platform collects stderr |
+| Key                             | Production value                      | Why                                                                                                                                                             |
+| ------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV` / `APP_DEBUG`         | `production` / `false`                | Turns on the production guards (destructive seeders refuse to run, HTTPS is forced)                                                                             |
+| `APP_KEY`                       | `php artisan key:generate --show`     | Required                                                                                                                                                        |
+| `APP_URL`                       | `https://your-domain`                 |                                                                                                                                                                 |
+| `APP_TIMEZONE`                  | `Africa/Lagos` (for Nigerian schools) | Lecturers enter CBT times in this timezone and students see them converted. **Set it before any data exists and never change it later**, or stored times shift. |
+| `DB_CONNECTION` and `DB_*`      | `mysql` (MySQL 8.4, tested)           | Use a real database, not SQLite                                                                                                                                 |
+| `SESSION_DRIVER`, `CACHE_STORE` | `database`                            | The tables exist after migrating; the per-minute scheduler needs cache locks                                                                                    |
+| `QUEUE_CONNECTION`              | `sync`                                | The app defines no queued jobs                                                                                                                                  |
+| `SESSION_SECURE_COOKIE`         | `true`                                |                                                                                                                                                                 |
+| `LOG_CHANNEL`                   | `stderr`                              | A host with a temporary filesystem loses `storage/logs`; the platform collects stderr                                                                           |
 
 **Build and deploy commands**
 
@@ -573,7 +581,7 @@ Never run `php artisan db:seed` in production (it refuses to). Then sign in at `
 - **Don't let the app or database sleep** (hibernate) during exams.
 - **Backups:** enable the database provider's automatic backups and keep an off-site copy.
 
-**School logos (persistent storage).** School logos are stored on the `public` disk, which must survive deploys. **On Laravel Cloud, the compute instance's local disk does not** — Cloud's own docs: *"Environment filesystems are ephemeral... new deployments or re-deployments will reset the filesystem"*, and each replica has its own, so a logo saved to one replica may not show up on another even before the next deploy. Uploading one without extra setup will appear to work and then quietly disappear.
+**School logos (persistent storage).** School logos are stored on the `public` disk, which must survive deploys. **On Laravel Cloud, the compute instance's local disk does not** — Cloud's own docs: _"Environment filesystems are ephemeral... new deployments or re-deployments will reset the filesystem"_, and each replica has its own, so a logo saved to one replica may not show up on another even before the next deploy. Uploading one without extra setup will appear to work and then quietly disappear.
 
 The fix takes no code and no environment variables: install `composer require league/flysystem-aws-s3-v3`, then in the Laravel Cloud dashboard attach an **Object Storage** bucket to the environment, name its disk `public` (matching `config/filesystems.php`), and mark it **Public** visibility. Laravel Cloud injects that disk's real configuration automatically at boot and overrides the local one — nothing to set by hand. Redeploy afterwards.
 
@@ -598,14 +606,14 @@ php artisan db:seed                               # the same, preceded by roles,
 
 Every account's password is **`password`**. All sign in at **`/login`** and are sent to their panel.
 
-| Actor | Email | Lands on |
-|---|---|---|
-| Super Admin | `admin@example.com` | `/lumix` |
-| School Admin | `admin@lumixcollege.test` | `/admin` |
-| Exam Officer | `examofficer@lumixcollege.test` | `/staff` |
-| HOD | `hod.csc@`, `hod.mth@`, `hod.phy@`, `hod.cve@`, `hod.eee@` + `lumixcollege.test` | `/staff` |
-| Lecturer | `lecturer.<dept>.<1-3>@lumixcollege.test`, e.g. `lecturer.csc.1@lumixcollege.test` | `/staff` |
-| Student | `<dept>.<level>.<01-05>@students.lumixcollege.test`, e.g. `csc.200.01@students.lumixcollege.test` | `/student` |
+| Actor        | Email                                                                                             | Lands on   |
+| ------------ | ------------------------------------------------------------------------------------------------- | ---------- |
+| Super Admin  | `admin@example.com`                                                                               | `/lumix`   |
+| School Admin | `admin@lumixcollege.test`                                                                         | `/admin`   |
+| Exam Officer | `examofficer@lumixcollege.test`                                                                   | `/staff`   |
+| HOD          | `hod.csc@`, `hod.mth@`, `hod.phy@`, `hod.cve@`, `hod.eee@` + `lumixcollege.test`                  | `/staff`   |
+| Lecturer     | `lecturer.<dept>.<1-3>@lumixcollege.test`, e.g. `lecturer.csc.1@lumixcollege.test`                | `/staff`   |
+| Student      | `<dept>.<level>.<01-05>@students.lumixcollege.test`, e.g. `csc.200.01@students.lumixcollege.test` | `/student` |
 
 Student examples: within each department and level, students 01–03 have approved course lists, 04 is waiting for HOD review, and 05 varies (draft / rejected / none). At seed time the live CBT is CSC202 (a Test) and only one CBT can be live per school, so approving a pending CBT requires closing the live one first.
 
@@ -649,27 +657,28 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 
 ## 14. Where to look when changing…
 
-| To change | Look in |
-|---|---|
-| A model or its relationships | `app/Models/*` |
-| The schema | `database/migrations` (create a new migration; do not edit old ones), `database/factories` |
-| An Admin/Staff/Student/Lumix screen | `app/Filament/{Resources,Staff,Student,Lumix}/…` (resource → `Schemas/` forms & infolists, `Tables/`, `Pages/`) |
-| Who may do something | `app/Policies/*`; panel entry rules in `User::canAccessPanel()` / `Student::canAccessPanel()` |
-| Permissions and role grants | `database/seeders/RolePermissionSeeder.php`, `HasRolesAndPermissions`, Lumix panel → Roles/Permissions |
-| Login redirect / panel choice | `app/Actions/Auth/ResolvePanelAccess.php`, `app/Http/Responses/SharedLoginResponse.php`, `PanelSelectionController` |
-| A React/Inertia page | `resources/js/pages`, layouts in `resources/js/layouts`, layout choice in `resources/js/app.tsx` |
-| Server side of the student CBT screens | `app/Http/Controllers/Student`, `app/Actions/Cbt`, `routes/student.php` |
-| Browser side of the CBT screen | `resources/js/lib/cbt`, `resources/js/hooks/cbt`, `resources/js/components/cbt`, `resources/js/pages/student/cbt` |
-| A PDF or Excel export | `app/Actions/Generate*`, `resources/views/pdf` |
-| Seed / demo data | `database/seeders/LumixCollegeSeeder.php`, `LumixCollegeCbtSeeder.php` |
-| Scheduled work | `routes/console.php`, `app/Console/Commands` |
-| Panel registration and branding | `app/Providers/Filament/*PanelProvider.php`, `config/app.php`, `public/favicon.*` |
+| To change                              | Look in                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| A model or its relationships           | `app/Models/*`                                                                                                      |
+| The schema                             | `database/migrations` (create a new migration; do not edit old ones), `database/factories`                          |
+| An Admin/Staff/Student/Lumix screen    | `app/Filament/{Resources,Staff,Student,Lumix}/…` (resource → `Schemas/` forms & infolists, `Tables/`, `Pages/`)     |
+| Who may do something                   | `app/Policies/*`; panel entry rules in `User::canAccessPanel()` / `Student::canAccessPanel()`                       |
+| Permissions and role grants            | `database/seeders/RolePermissionSeeder.php`, `HasRolesAndPermissions`, Lumix panel → Roles/Permissions              |
+| Login redirect / panel choice          | `app/Actions/Auth/ResolvePanelAccess.php`, `app/Http/Responses/SharedLoginResponse.php`, `PanelSelectionController` |
+| A React/Inertia page                   | `resources/js/pages`, layouts in `resources/js/layouts`, layout choice in `resources/js/app.tsx`                    |
+| Server side of the student CBT screens | `app/Http/Controllers/Student`, `app/Actions/Cbt`, `routes/student.php`                                             |
+| Browser side of the CBT screen         | `resources/js/lib/cbt`, `resources/js/hooks/cbt`, `resources/js/components/cbt`, `resources/js/pages/student/cbt`   |
+| A PDF or Excel export                  | `app/Actions/Generate*`, `resources/views/pdf`                                                                      |
+| Seed / demo data                       | `database/seeders/LumixCollegeSeeder.php`, `LumixCollegeCbtSeeder.php`                                              |
+| Scheduled work                         | `routes/console.php`, `app/Console/Commands`                                                                        |
+| Panel registration and branding        | `app/Providers/Filament/*PanelProvider.php`, `config/app.php`, `public/favicon.*`                                   |
 
 ---
 
 ## 15. Current implementation status
 
 ### Implemented
+
 - Multi-school data model with school-scoped access in all four panels.
 - Shared login, panel selection, blocking of deactivated users and deactivated schools; separate staff and student guards; no self-service password change or account deletion.
 - `php artisan lumix:install` bootstrap (roles, permissions, Super Admin) and production guards on the test-data seeders.
@@ -683,6 +692,7 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 - Public Lumix landing page; light theme by default (dark is opt-in).
 
 ### Partially implemented
+
 - **Results:** marks can be recorded, imported, audited and finalized, but there is **no student-facing results view** (students are deliberately not shown CBT scores) and **no result compilation** (totals, grades, GPA, transcripts).
 - **Attendance:** only printable attendance/CA sheets exist; attendance is not recorded in the system.
 - **CBT offline resilience:** works while the page stays open (answers kept in the browser and retried). A service worker for reopening the page offline was deferred and is not implemented.
@@ -691,6 +701,7 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 - **Email password reset / two-factor authentication:** scaffolding from the starter kit is present, but the features are disabled.
 
 ### Not found in the codebase
+
 Notifications or email, payments/fees, timetables, parent/guardian accounts, an API for third-party clients, and result compilation/transcripts. **No roadmap is recorded in the repository**, so nothing here should be read as planned.
 
 ---
