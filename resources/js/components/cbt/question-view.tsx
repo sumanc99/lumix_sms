@@ -124,6 +124,10 @@ export function QuestionView({
                     Select the same option again to clear your answer.
                 </p>
             ) : null}
+            <p className="text-muted-foreground text-xs">
+                Keyboard: {labelFor(0)}–{labelFor(question.options.length - 1)}{' '}
+                to answer · N next question · P previous question.
+            </p>
         </section>
     );
 }

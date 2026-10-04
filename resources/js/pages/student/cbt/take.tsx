@@ -6,7 +6,7 @@ import {
     LogOutIcon,
     SendIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AttemptNotices } from '@/components/cbt/attempt-notices';
 import { CbtTimer } from '@/components/cbt/cbt-timer';
 import { LeaveDialog } from '@/components/cbt/leave-dialog';
@@ -131,6 +131,72 @@ function Taking({ cbt, attemptId, state, token, paper }: TakingProps) {
 
     const questions = paper.questions;
     const question = questions[current];
+
+    useEffect(() => {
+        if (!controller || !view.ready || view.locked) {
+            return;
+        }
+        if (submitOpen || leaveOpen || navigatorOpen) {
+            return;
+        }
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.ctrlKey || event.metaKey || event.altKey) {
+                return;
+            }
+
+            const target = event.target as HTMLElement | null;
+            if (
+                target &&
+                (target.tagName === 'INPUT' ||
+                    target.tagName === 'TEXTAREA' ||
+                    target.isContentEditable)
+            ) {
+                return;
+            }
+
+            const key = event.key.toUpperCase();
+
+            if (key === 'N' && current < questions.length - 1) {
+                event.preventDefault();
+                controller.leaveQuestion();
+                setCurrent(current + 1);
+                return;
+            }
+
+            if (key === 'P' && current > 0) {
+                event.preventDefault();
+                controller.leaveQuestion();
+                setCurrent(current - 1);
+                return;
+            }
+
+            if (key.length === 1) {
+                const option = question.options[key.charCodeAt(0) - 65];
+                if (option) {
+                    event.preventDefault();
+                    const selected =
+                        view.answers[question.id]?.optionId ?? null;
+                    controller.select(
+                        question.id,
+                        option.id === selected ? null : option.id,
+                    );
+                }
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [
+        controller,
+        view,
+        question,
+        current,
+        questions.length,
+        submitOpen,
+        leaveOpen,
+        navigatorOpen,
+    ]);
 
     if (!controller || !view.ready) {
         return (
