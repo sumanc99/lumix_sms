@@ -149,7 +149,7 @@ Only three permission names are consulted by the code:
 2. **Query scope** — resources only fetch rows the user may see (see [isolation](#how-school-isolation-is-enforced)).
 3. **Policies** — `app/Policies/*` for each resource and action (`view`, `update`, `approve`, `assignLecturers`, `recordResults`, `generateSheets`, CBT `review`/`close`/`reopen`/`downloadScores`…).
 4. **Action-level checks** — `->authorize(...)` on Filament actions and `Gate` checks inside action classes.
-5. **Domain rules in models/actions** — e.g. only one live CBT per school, registrations are locked after approval, an attempt only accepts writes with its own session token.
+5. **Domain rules in models/actions** — e.g. registrations are locked after approval, an attempt only accepts writes with its own session token, a CBT's own go-live is guarded against a double-approval race.
 
 ---
 
@@ -193,13 +193,13 @@ SharedLoginResponse  — asks each panel "may this person enter?" via canAccessP
 
 ### Other web routes
 
-| Route                                       | Purpose                                                                                          |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `/`                                         | Public Lumix landing page (`resources/js/pages/welcome.tsx`)                                     |
-| `/cbt`, `/cbt/{id}`, `/cbt/attempts/{id}…`  | Student CBT list, instructions, taking screen and its JSON endpoints (guard `student`)           |
-| `/choose-panel`, `/sign-out`                | Panel selection and full sign-out                                                                |
-| `/settings/profile`, `/settings/appearance` | Inertia account settings for `web` users (profile details and theme only)                        |
-| `/dashboard`                                | Leftover starter-kit page (see [inconsistencies](#16-known-inconsistencies-in-the-current-code)) |
+| Route                                       | Purpose                                                                                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                                         | Minimal public landing page — logo, app name, one "Log in"/"Open Lumix" button, no marketing content (`resources/js/pages/welcome.tsx`) |
+| `/cbt`, `/cbt/{id}`, `/cbt/attempts/{id}…`  | Student CBT list, instructions, taking screen and its JSON endpoints (guard `student`)                                                  |
+| `/choose-panel`, `/sign-out`                | Panel selection and full sign-out                                                                                                       |
+| `/settings/profile`, `/settings/appearance` | Inertia account settings for `web` users (profile details and theme only)                                                               |
+| `/dashboard`                                | Leftover starter-kit page (see [inconsistencies](#16-known-inconsistencies-in-the-current-code))                                        |
 
 ---
 
@@ -234,7 +234,7 @@ A student's list for a session is a `CourseRegistrationSubmission` (`draft → s
 
 - **Authoring** (Lecturer, Staff panel): a CBT belongs to a course and a session, is a **Test** or an **Exam** (`type`), has a duration, optional open/close window, an optional `max_score` to scale the total to, and taking rules (violation limit — default 3 for tests, 2 for exams —, sync grace seconds, shuffle questions/options).
 - **Questions:** multiple choice (`mcq`) and true/false, each with marks and options, exactly one correct option. Entered in the form or **imported from an Excel/CSV template**. (The database has an `essay` value, but a CBT containing one cannot go live.)
-- **Lifecycle:** `draft → pending_review → live → closed` (see [workflow](#62-cbt-lifecycle)). Only **one CBT may be live per school** at a time. The Exam Officer approves/returns, and can **reopen** a closed CBT for students who have not attempted it. Every step is recorded in `cbt_test_events`.
+- **Lifecycle:** `draft → pending_review → live → closed` (see [workflow](#62-cbt-lifecycle)). **Any number of CBTs may be live in a school at once** — each course's CBT runs independently; only a single CBT record itself is guarded against a double-approval race (`CbtTest::whileGoingLive()`). The Exam Officer approves/returns, and can **reopen** a closed CBT for students who have not attempted it. Every step is recorded in `cbt_test_events`.
 - **Taking** (Student, React screens under `/cbt`): server-authoritative timer, autosaving answers with per-question revisions, offline queue, one active browser window per attempt (deliberate takeover, up to 3 times, logged), tab-switch detection with warnings then automatic submission, submit with confirmation. Correct answers never reach the browser; students are not shown their score. See [6.3](#63-taking-a-cbt-student-side).
 - **Scoring:** on submission the server grades mcq/true-false; a `CbtAttemptObserver` records the mark as an `AssessmentResult` against the student's approved registration.
 - **Review of attempts:** the CBT page has an _Attempts_ tab (status, how it ended, violations, activity log) and an Exam Officer action to reset a student's session lock.
@@ -294,7 +294,7 @@ Submit for review        readiness checks: ≥1 question, exactly one correct op
    ▼                     valid true/false, marks ≥ 1, title unique for course + semester
 pending_review ────────► Exam Officer: "Return to lecturer" (with note) → back to draft
    ▼ Approve
-live      an Assessment is created for the CBT; only ONE live CBT per school
+live      an Assessment is created for the CBT (any number of CBTs may be live in a school at once)
    │      students registered (approved) for the course in that session can take it
    ▼ Close (course lecturer or Exam Officer)
 closed    unfinished attempts are auto-submitted and graded; the assessment is finalized
@@ -615,7 +615,7 @@ Every account's password is **`password`**. All sign in at **`/login`** and are 
 | Lecturer     | `lecturer.<dept>.<1-3>@lumixcollege.test`, e.g. `lecturer.csc.1@lumixcollege.test`                | `/staff`   |
 | Student      | `<dept>.<level>.<01-05>@students.lumixcollege.test`, e.g. `csc.200.01@students.lumixcollege.test` | `/student` |
 
-Student examples: within each department and level, students 01–03 have approved course lists, 04 is waiting for HOD review, and 05 varies (draft / rejected / none). At seed time the live CBT is CSC202 (a Test) and only one CBT can be live per school, so approving a pending CBT requires closing the live one first.
+Student examples: within each department and level, students 01–03 have approved course lists, 04 is waiting for HOD review, and 05 varies (draft / rejected / none). At seed time CSC202 (a Test) is the only CBT left live — two others (CSC201, MTH101) were made live and closed earlier in the seed run; a school may have several CBTs live at once, this is just how the demo data happens to be arranged.
 
 The old `TestDataSeeder`, `LevelSeeder`, `AcademicSessionSeeder`, `CourseSeeder` and `LecturerSeeder` remain; the last four are reused by `LumixCollegeSeeder` and by tests.
 
@@ -686,10 +686,10 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 - Academic structure, staff and student management (single and bulk), level and session management.
 - Course management with three scopes, per-session lecturer assignment (multiple lecturers per course).
 - Course registration with allocation, self-registration, carry-overs, HOD review, bulk approval, PDF of approved courses.
-- CBT authoring (form and Excel/CSV import), review workflow, one-live-per-school rule, reopen, attempts review, score sheets.
+- CBT authoring (form and Excel/CSV import), review workflow (any number of CBTs may be live per school at once), reopen, attempts review, score sheets.
 - Student CBT taking screen (server timer, autosave with revisions, offline queue, single active window, violation handling, submission), automatic scoring into results.
 - Assessments and results: lecturer/CBT assessments, marks-sheet download/upload with all-or-nothing validation, audited changes, attendance and CA sheets.
-- Public Lumix landing page; light theme by default (dark is opt-in).
+- Minimal public landing page (logo, app name, a single login button); light theme by default (dark is opt-in).
 
 ### Partially implemented
 

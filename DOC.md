@@ -40,7 +40,7 @@ database/
 routes/
   web.php, settings.php, student.php, console.php    (see §11)
 tests/
-  Feature/                Pest feature tests (this project has no separate Filament/Livewire UI test suite by convention — see §12)
+  Feature/                Pest feature tests (this project has no broad Filament/Livewire UI test suite by convention, bar two small exceptions — see §12)
 ```
 
 ---
@@ -227,7 +227,8 @@ Model: `app/Models/CourseRegistrationSubmission.php` — one row per (student, a
 
 Key methods and who calls them:
 
-- `allocateCoreCourses()` — copies the department's core (non-elective) courses at the student's level into their **draft**. Used by the student's own "Load my core courses" button (`app/Filament/Student/Pages/CourseRegistration.php`) and by HOD's bulk "Allocate" action in the Staff panel (`app/Filament/Staff/Resources/Students/StudentResource.php`'s `makeAllocateAction()` — drafts only, does **not** auto-approve).
+- `allocateCoreCourses()` — copies the department's core (non-elective) courses at the student's level into their **draft**. Used directly by the student's own "Load my core courses" button (`app/Filament/Student/Pages/CourseRegistration.php`), and per-student by `allocateForDepartment()` below.
+- `allocateForDepartment(Department, AcademicSession, ?levelCode)` (static) — loops every student of a department (optionally one level) and calls `allocateCoreCourses()` on each one's submission, skipping any that aren't editable. Backs the HOD's bulk "Allocate" action in the Staff panel (`app/Filament/Staff/Resources/Students/StudentResource.php`'s `makeAllocateAction()` — drafts only, does **not** auto-approve).
 - `allocateAndApproveEligibleCourses()` — same, but immediately marks each course (and the whole submission) `approved`, no separate review. Can revisit an already-`approved` submission (only refuses a `submitted` one, awaiting HOD review) — this was a deliberate fix so admins can re-run it safely after adding a new core course.
 - `allocateAndApproveForDepartment(Department, AcademicSession, User $approver, ?levelCode)` (static) — the Admin's one-click bulk version, wired to the Departments table's "Allocate & approve courses" action (§7). **Only skips a `submitted` list** — re-running after a new course is added still reaches already-`approved` students and adds just the new course, leaving everything else untouched.
 - `addApprovedElective(course, approver)` — attaches one elective, already approved, without disturbing the rest of an already-approved list (used after the initial allocate-and-approve, e.g. from the HOD/Admin side on request).
@@ -262,7 +263,7 @@ draft --submitForReview()--> pending_review --approve()--> live --close()--> clo
   \_______________________submitAndApprove() (Admin only)_______________/
 ```
 
-- `submitForReview()` (Lecturer or Admin, draft only) — validates via `readinessProblems()` (every question well-formed: MCQ ≥2 options with exactly one correct; true/false exactly 2 options).
+- `submitForReview()` (Lecturer or Admin, draft only) — validates via `readinessProblems()` (every question well-formed: MCQ ≥2 options with exactly one correct, true/false exactly 2 options, every question ≥1 mark; plus a title unique for the course+session, shared with `Assessment` titles).
 - `approve()` (Exam Officer or Admin, pending_review only) — creates the linked `Assessment`, wrapped in a cache lock (`whileGoingLive()`) so two simultaneous approvals of the same CBT can't race.
 - `submitAndApprove()` (**Admin only**, draft only) — a one-click shortcut added to reduce Admin clicks: just calls `submitForReview()` then `approve()` back to back, so the event history (`CbtTestEvent` rows: `submitted` → `approved` → `live`) is identical to the two-step path. Gated by `CbtTestPolicy::submitAndApprove()`. Wired next to the normal "Submit for review" button on both `Tables/CbtTestsTable.php` and `Pages/ViewCbtTest.php`.
 - `returnToLecturer()`, `close()` (finalizes in-progress attempts + the Assessment), `reopen()` (closed→live, clears `ends_at`, requires the session still be current) — see `app/Policies/CbtTestPolicy.php` for exactly who/when.
@@ -272,8 +273,10 @@ draft --submitForReview()--> pending_review --approve()--> live --close()--> clo
 ### 10.2 Taking an attempt — backend (`app/Actions/Cbt/*`)
 
 - `StartCbtAttempt.php` — the only place an attempt is created. Enforces eligibility (`CbtTest::scopeAvailableTo()`: live + student's school + an approved registration for the course), the `starts_at`/`ends_at` window, and computes the server-side `expires_at` deadline (never later than the CBT's own `ends_at`). The `starts_at`/`ends_at` check is a hard server-side gate, not just a disabled button — it cannot be bypassed from the browser.
+- `BuildCbtPaper.php` — builds the question/answer payload sent to the browser field by field, so correct-answer flags can never leak; if the CBT shuffles, the order is derived from the attempt's own seed, so a refresh shows the same order.
 - `CbtAttemptGuard.php` — decides whether a request is inside the normal open window or the short post-deadline sync grace.
 - `SaveCbtAnswers.php` — batched answer upserts (unique DB constraint means retries never duplicate).
+- `RecordCbtAttemptEvents.php` — records what the browser reports (tab-hidden, page-hide, window-blur, offline/online, sync-failed) and works out the violation count from stored events (never trusts the browser's own count); auto-submits the attempt once the CBT's violation limit is reached.
 - `SubmitCbtAttempt.php` — finalizes an attempt (student- or system-initiated).
 - `FinalizeExpiredCbtAttempts.php` — backs the scheduled command `cbt:finalize-expired`, registered `everyMinute()->withoutOverlapping()` in `routes/console.php`, so an attempt whose time ran out gets auto-submitted even if the student never comes back to the tab.
 - `ManageAttemptSession.php` — single-writer-per-attempt enforcement via `session_token` + `last_heartbeat_at` on `cbt_attempts`; a second tab/device trying to take over is detected via a stale-heartbeat check.
@@ -292,15 +295,15 @@ draft --submitForReview()--> pending_review --approve()--> live --close()--> clo
 
 ### 11.1 Pages (`resources/js/pages/**`)
 
-| Page                        | Rendered by                                              | Purpose                                                                     |
-| --------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `welcome.tsx`               | `routes/web.php` (`/`)                                   | Public landing page.                                                        |
-| `dashboard.tsx`             | `routes/web.php` (`/dashboard`, `auth,verified`)         | Generic placeholder for `web`-guard users landing outside a Filament panel. |
-| `auth/login.tsx`            | Fortify's `loginView` closure (`FortifyServiceProvider`) | The one shared login form for every account type (§3).                      |
-| `auth/confirm-password.tsx` | Fortify's `confirmPasswordView` closure                  | Password re-confirmation before sensitive actions.                          |
-| `auth/choose-panel.tsx`     | `PanelSelectionController::show`                         | Panel picker when more than one is accessible (§3).                         |
-| `settings/profile.tsx`      | `Settings\ProfileController::edit`                       | Staff (User) name/email edit — students don't have this.                    |
-| `settings/appearance.tsx`   | `routes/settings.php`                                    | Light/dark theme toggle (cookie-based, not a DB preference).                |
+| Page                        | Rendered by                                              | Purpose                                                                                                                             |
+| --------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `welcome.tsx`               | `routes/web.php` (`/`)                                   | Minimal public landing page: logo, app name, and one "Log in" (or "Open Lumix" if already signed in) button — no marketing content. |
+| `dashboard.tsx`             | `routes/web.php` (`/dashboard`, `auth,verified`)         | Generic placeholder for `web`-guard users landing outside a Filament panel.                                                         |
+| `auth/login.tsx`            | Fortify's `loginView` closure (`FortifyServiceProvider`) | The one shared login form for every account type (§3).                                                                              |
+| `auth/confirm-password.tsx` | Fortify's `confirmPasswordView` closure                  | Password re-confirmation before sensitive actions.                                                                                  |
+| `auth/choose-panel.tsx`     | `PanelSelectionController::show`                         | Panel picker when more than one is accessible (§3).                                                                                 |
+| `settings/profile.tsx`      | `Settings\ProfileController::edit`                       | Staff (User) name/email edit — students don't have this.                                                                            |
+| `settings/appearance.tsx`   | `routes/settings.php`                                    | Light/dark theme toggle (cookie-based, not a DB preference).                                                                        |
 
 ### 11.2 Layouts, shared components, global Inertia data
 
@@ -346,7 +349,7 @@ There is no `Api/` directory and no resource controllers — all admin-side CRUD
 ## 12. Testing conventions
 
 - Pest feature tests live in `tests/Feature/**`, run against an **in-memory SQLite** database (`phpunit.xml` forces `DB_CONNECTION=sqlite`, `DB_DATABASE=:memory:`) — isolated from your real local dev database (which is a file-based SQLite at `database/database.sqlite`) and from production (MySQL).
-- **This project deliberately does not maintain a suite of Filament/Livewire UI tests** — the project owner verifies Filament pages/forms manually in the browser. Model/Action/business-logic tests (Pest, `tests/Feature/*.php`) are the norm; don't add new Livewire-page test files as part of routine feature work unless explicitly asked.
+- **This project deliberately does not maintain a broad suite of Filament/Livewire UI tests** — the project owner verifies Filament pages/forms manually in the browser. Model/Action/business-logic tests (Pest, `tests/Feature/*.php`) are the norm; don't add new Livewire-page test files as part of routine feature work unless explicitly asked. Two small exceptions already exist — `tests/Feature/Filament/Lumix/{SchoolResourceTest,UserResourceTest}.php` — covering the Lumix panel's School/User resources with `Livewire::test()`.
 - Because dev is SQLite and production is MySQL, a migration or query that only "happens to work" on SQLite's looser rules (case-insensitive-by-default indexes are the opposite actually — see §13, and the FK/index-drop-order issue in §4.2) can pass every local/CI check and still fail on first deploy. When touching indexes, unique constraints, or text-equality comparisons, think about both engines, not just the one you're testing against locally.
 
 ---
