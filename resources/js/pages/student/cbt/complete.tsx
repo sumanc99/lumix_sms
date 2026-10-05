@@ -1,10 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
-import { CheckCircle2Icon, ClockIcon } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { CheckCircle2Icon, ClockIcon, LogOutIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/cbt/format';
 import type { CbtInfo } from '@/lib/cbt/types';
-import { index } from '@/routes/student/cbt';
+import { logout } from '@/routes/panel';
 
 type Props = {
     cbt: CbtInfo;
@@ -76,8 +76,8 @@ export default function CbtComplete({ cbt, outcome }: Props) {
                         Your results will be released by your school. You can
                         close this page now.
                     </p>
-                    <Button asChild>
-                        <Link href={index.url()}>Back to my tests</Link>
+                    <Button onClick={() => router.post(logout.url())}>
+                        <LogOutIcon /> Log out
                     </Button>
                 </CardContent>
             </Card>
