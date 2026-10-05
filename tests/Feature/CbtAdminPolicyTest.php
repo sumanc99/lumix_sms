@@ -41,20 +41,24 @@ it('lets the Admin write, submit, review, close and reopen a CBT of their own sc
     ]);
 
     expect(Gate::forUser($admin)->allows('update', $draft))->toBeTrue()
-        ->and(Gate::forUser($admin)->allows('submit', $draft))->toBeTrue();
+        ->and(Gate::forUser($admin)->allows('submit', $draft))->toBeTrue()
+        ->and(Gate::forUser($admin)->allows('reschedule', $draft))->toBeFalse();   // the normal form covers a draft
 
     $pending = tap($draft)->update(['status' => 'pending_review']);
 
-    expect(Gate::forUser($admin)->allows('review', $pending))->toBeTrue();
+    expect(Gate::forUser($admin)->allows('review', $pending))->toBeTrue()
+        ->and(Gate::forUser($admin)->allows('reschedule', $pending))->toBeTrue();
 
     $live = tap($pending)->update(['status' => 'live']);
 
-    expect(Gate::forUser($admin)->allows('close', $live))->toBeTrue();
+    expect(Gate::forUser($admin)->allows('close', $live))->toBeTrue()
+        ->and(Gate::forUser($admin)->allows('reschedule', $live))->toBeTrue();
 
     $closed = tap($live)->update(['status' => 'closed']);
 
     expect(Gate::forUser($admin)->allows('downloadScores', $closed))->toBeTrue()
-        ->and(Gate::forUser($admin)->allows('reopen', $closed))->toBeTrue();
+        ->and(Gate::forUser($admin)->allows('reopen', $closed))->toBeTrue()
+        ->and(Gate::forUser($admin)->allows('reschedule', $closed))->toBeTrue();
 });
 
 it('does not let an Admin of another school touch this CBT', function () {
@@ -65,5 +69,6 @@ it('does not let an Admin of another school touch this CBT', function () {
     ]);
 
     expect(Gate::forUser($foreignAdmin)->allows('view', $cbt))->toBeFalse()
-        ->and(Gate::forUser($foreignAdmin)->allows('review', $cbt))->toBeFalse();
+        ->and(Gate::forUser($foreignAdmin)->allows('review', $cbt))->toBeFalse()
+        ->and(Gate::forUser($foreignAdmin)->allows('reschedule', $cbt))->toBeFalse();
 });

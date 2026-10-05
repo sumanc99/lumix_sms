@@ -445,6 +445,30 @@ class CbtTest extends Model
     }
 
     /**
+     * Lets an Admin change a CBT's opening/closing time once it has left
+     * draft - the normal edit form is locked by then. Most useful right
+     * after a reopen, which clears the closing time entirely.
+     */
+    public function reschedule(User $by, ?string $startsAt, ?string $endsAt): void
+    {
+        if ($this->status === self::DRAFT) {
+            throw new DomainException('Edit the CBT directly while it is still a draft.');
+        }
+
+        $previousStarts = $this->starts_at;
+        $previousEnds = $this->ends_at;
+
+        $this->update(['starts_at' => $startsAt, 'ends_at' => $endsAt]);
+
+        $this->recordEvent('rescheduled', $by, $this->status, $this->status, null, [
+            'previous_starts_at' => $previousStarts?->toIso8601String(),
+            'previous_ends_at' => $previousEnds?->toIso8601String(),
+            'new_starts_at' => $this->starts_at?->toIso8601String(),
+            'new_ends_at' => $this->ends_at?->toIso8601String(),
+        ]);
+    }
+
+    /**
      * Whether a student may start this CBT: it is live, inside its window, the
      * student has an approved registration for the course in its session, and
      * has not already submitted an attempt (one attempt per student, also after

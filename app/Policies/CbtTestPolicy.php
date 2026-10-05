@@ -92,6 +92,16 @@ class CbtTestPolicy
             && $cbt->status === CbtTest::CLOSED;
     }
 
+    /**
+     * An Admin may change a CBT's opening/closing time any time after it
+     * leaves draft - most useful right after a reopen, which clears the
+     * closing time entirely.
+     */
+    public function reschedule(User $user, CbtTest $cbt): bool
+    {
+        return $this->manages($user, $cbt) && $cbt->status !== CbtTest::DRAFT;
+    }
+
     protected function manages(User $user, CbtTest $cbt): bool
     {
         return $user->isAdmin() && $cbt->course->school_id === $user->school_id;

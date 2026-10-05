@@ -24,6 +24,7 @@ class ViewCbtTest extends ViewRecord
             CbtTestActions::scoreDownloads(),
             CbtTestActions::reopen(),
             CbtTestActions::close(),
+            CbtTestActions::reschedule(),
         ];
     }
 }

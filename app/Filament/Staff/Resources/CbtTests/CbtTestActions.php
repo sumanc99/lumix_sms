@@ -8,10 +8,12 @@ use App\Actions\GenerateCbtScoreSheetPdf;
 use App\Actions\GenerateCbtScoreSheetXlsx;
 use App\Actions\ImportCbtQuestions;
 use App\Models\CbtTest;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -286,6 +288,41 @@ class CbtTestActions
             ->action(fn (CbtTest $record, array $data) => self::run(
                 fn () => $record->reopen(auth()->user(), $data['reason']),
                 'CBT reopened. It stays open until it is closed again.',
+            ));
+    }
+
+    /**
+     * The Admin's way to change a CBT's opening/closing time once the normal
+     * edit form is locked (anything past draft) - most useful right after
+     * reopening a CBT, which clears its closing time entirely.
+     */
+    public static function reschedule(): Action
+    {
+        return Action::make('rescheduleCbt')
+            ->label('Update taking time')
+            ->icon(Heroicon::OutlinedClock)
+            ->color('gray')
+            ->authorize('reschedule')
+            ->modalHeading('Update the taking time')
+            ->modalDescription('Changes when this CBT opens and closes. Leave either blank for no fixed time.')
+            ->schema([
+                DateTimePicker::make('starts_at')
+                    ->label('Opens at')
+                    ->native(false)
+                    ->seconds(false)
+                    ->displayFormat('d M Y, h:i A')
+                    ->default(fn (CbtTest $record): ?CarbonImmutable => $record->starts_at),
+                DateTimePicker::make('ends_at')
+                    ->label('Closes at')
+                    ->native(false)
+                    ->seconds(false)
+                    ->displayFormat('d M Y, h:i A')
+                    ->default(fn (CbtTest $record): ?CarbonImmutable => $record->ends_at)
+                    ->after('starts_at'),
+            ])
+            ->action(fn (CbtTest $record, array $data) => self::run(
+                fn () => $record->reschedule(auth()->user(), $data['starts_at'], $data['ends_at']),
+                'Taking time updated',
             ));
     }
 

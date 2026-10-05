@@ -186,6 +186,32 @@ it('lets only the Exam Officer of the CBT\'s school reopen a closed CBT', functi
     expect($officer->can('reopen', $cbt->fresh()))->toBeFalse();      // it is live now, nothing to reopen
 });
 
+it('lets an Admin update a reopened CBT\'s taking time, recording the change', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'user' => $user, 'school' => $school] = closedCbtScenario();
+    $admin = $user('Admin', $school);
+
+    $cbt->reopen($officer, 'A hall lost power during the exam.');   // clears ends_at
+    $newEnd = now()->addDay()->toIso8601String();
+
+    $cbt->fresh()->reschedule($admin, null, $newEnd);
+
+    $fresh = $cbt->fresh();
+    expect($fresh->starts_at)->toBeNull()
+        ->and($fresh->ends_at->toIso8601String())->toBe($newEnd);
+
+    $event = $fresh->events()->where('event', 'rescheduled')->first();
+    expect($event->event)->toBe('rescheduled')->and($event->user_id)->toBe($admin->id)
+        ->and($event->meta['previous_ends_at'])->toBeNull()
+        ->and($event->meta['new_ends_at'])->toBe($newEnd);
+});
+
+it('refuses to reschedule a draft CBT, since the normal edit form already covers it', function () {
+    $cbt = CbtTest::factory()->create(['status' => 'draft']);
+
+    expect(fn () => $cbt->reschedule(User::factory()->create(), null, now()->addDay()->toIso8601String()))
+        ->toThrow(DomainException::class, 'draft');
+});
+
 it('lets a lecturer download scores only for courses they teach, and the Exam Officer for their whole school', function () {
     ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer, 'coLecturer' => $coLecturer, 'otherLecturer' => $otherLecturer, 'user' => $user] = closedCbtScenario();
     $foreignOfficer = $user('Exam Officer', School::factory()->create());
