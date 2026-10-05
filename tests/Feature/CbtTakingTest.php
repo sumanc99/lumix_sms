@@ -470,6 +470,21 @@ it('lists only the CBTs the student is registered for, and 404s the rest', funct
     $this->post(route('student.cbt.start', $other['cbt']))->assertNotFound();
 });
 
+it('hides a closed CBT from the list once it has ended, unless the student has an attempt on it', function () {
+    $s = takingScenario();
+    $untouched = takingScenario(['ends_at' => now()->subMinute()]);
+    [$attempt, $token] = beginAttempt($s);
+    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+    $s['cbt']->update(['ends_at' => now()->subMinute()]);
+
+    $this->actingAs($s['student'], 'student')->get(route('student.cbt.index'))
+        ->assertInertia(fn ($page) => $page->component('student/cbt/index')
+            ->has('cbts', 1)->where('cbts.0.id', $s['cbt']->id)->where('cbts.0.status', 'submitted'));
+
+    $this->actingAs($untouched['student'], 'student')->get(route('student.cbt.index'))
+        ->assertInertia(fn ($page) => $page->component('student/cbt/index')->has('cbts', 0));
+});
+
 it('starts an attempt and serves the paper without any answer key, and never caches it', function () {
     $s = takingScenario();
 

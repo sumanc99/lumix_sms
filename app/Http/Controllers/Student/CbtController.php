@@ -35,7 +35,11 @@ class CbtController extends Controller
         $attempts = $student->cbtAttempts()->whereIn('cbt_test_id', $cbts->pluck('id'))->get()->each(fn (CbtAttempt $attempt) => $expiry->one($attempt))->keyBy('cbt_test_id');
 
         return Inertia::render('student/cbt/index', [
-            'cbts' => $cbts->map(fn (CbtTest $cbt): array => $this->card($cbt, $attempts->get($cbt->id)))->all(),
+            'cbts' => $cbts->map(fn (CbtTest $cbt): array => $this->card($cbt, $attempts->get($cbt->id)))
+                // a closed CBT the student never attempted is nothing to them now
+                ->reject(fn (array $card): bool => $card['status'] === 'ended' && $card['attempt_id'] === null)
+                ->values()
+                ->all(),
         ]);
     }
 
