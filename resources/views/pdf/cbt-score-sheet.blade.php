@@ -48,8 +48,7 @@
                 <th>Level</th>
                 <th>CBT</th>
                 <th class="center">Type</th>
-                <th class="score">Score Obtained</th>
-                <th class="score">Maximum Score</th>
+                <th class="score">Score</th>
             </tr>
         </thead>
         <tbody>
@@ -63,10 +62,9 @@
                     <td>{{ $row['cbt'] }}</td>
                     <td class="center">{{ $row['type'] }}</td>
                     <td class="score"><strong>{{ rtrim(rtrim(number_format($row['score'], 2, '.', ''), '0'), '.') }}</strong></td>
-                    <td class="score">{{ rtrim(rtrim(number_format($row['max'], 2, '.', ''), '0'), '.') }}</td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="empty">No student has a recorded result for this CBT.</td></tr>
+                <tr><td colspan="8" class="empty">No student has a recorded result for this CBT.</td></tr>
             @endforelse
         </tbody>
     </table>

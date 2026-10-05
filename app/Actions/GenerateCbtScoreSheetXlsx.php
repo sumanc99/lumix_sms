@@ -21,7 +21,7 @@ use OpenSpout\Writer\XLSX\Writer;
  */
 class GenerateCbtScoreSheetXlsx
 {
-    private const HEADINGS = ['S/N', 'Matric Number', 'Student Name', 'Course', 'Level', 'CBT Title', 'CBT Type', 'Score Obtained', 'Maximum Score', 'Percentage', 'Submitted At'];
+    private const HEADINGS = ['S/N', 'Matric Number', 'Student Name', 'Course', 'Level', 'CBT Title', 'CBT Type', 'Score', 'Percentage', 'Submitted At'];
 
     /**
      * @param  array<string, mixed>  $sheet  from BuildCbtScoreSheet
@@ -33,7 +33,7 @@ class GenerateCbtScoreSheetXlsx
         $columns = count(self::HEADINGS);
 
         $options = new Options;
-        foreach ([6, 18, 30, 12, 14, 30, 11, 15, 15, 12, 20] as $index => $width) {
+        foreach ([6, 18, 30, 12, 14, 30, 11, 15, 12, 20] as $index => $width) {
             $options->setColumnWidth($width, $index + 1);
         }
         $options->setPageSetup(new PageSetup(PageOrientation::LANDSCAPE, PaperSize::A4, fitToWidth: 1));
@@ -79,7 +79,6 @@ class GenerateCbtScoreSheetXlsx
                 Cell::fromValue($row['cbt'], $cell),
                 Cell::fromValue($row['type'], $cellCentre),
                 Cell::fromValue($row['score'], $cellCentre),
-                Cell::fromValue($row['max'], $cellCentre),
                 Cell::fromValue($row['percent'], $cellCentre),
                 Cell::fromValue($row['submitted_at']?->format('Y-m-d H:i') ?? '', $cellCentre),
             ]));

@@ -248,10 +248,12 @@ it('exports the score sheet as an A4 PDF and as an Excel file with numeric score
     unlink($path);
 
     expect(app(GenerateCbtScoreSheetPdf::class)->handle($sheet)->output())->toStartWith('%PDF')
-        ->and($html)->toContain('CBT Score Sheet')->toContain('Crestwood University')->toContain('Matric Number')->toContain('Score Obtained')->toContain('Maximum Score')
+        ->and($html)->toContain('CBT Score Sheet')->toContain('Crestwood University')->toContain('Matric Number')->toContain('>Score<')
+        ->not->toContain('Maximum Score')
         ->toContain('CSC/1/001')->toContain('Mid-semester CBT')->toContain('2 of 3 registered students took this CBT')
-        ->and($xml)->toContain('Ada Obi')->toContain('CSC/1/002')->toContain('Score Obtained')->toContain('Maximum Score')
-        ->toContain('<v>16</v>')->toContain('<v>8</v>')->toContain('<v>20</v>')
+        ->and($xml)->toContain('Ada Obi')->toContain('CSC/1/002')->toContain('Score')
+        ->not->toContain('Maximum Score')
+        ->and($xml)->toContain('<v>16</v>')->toContain('<v>8</v>')
         ->and($xml)->toContain('orientation="landscape" paperSize="9"')
         ->and(BuildCbtScoreSheet::fileName($sheet, 'pdf'))->toBe('cbt-scores-csc201-mid-semester-cbt.pdf');
 });
