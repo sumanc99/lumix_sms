@@ -516,19 +516,31 @@ it('lists only the CBTs the student is registered for, and 404s the rest', funct
     $this->post(route('student.cbt.start', $other['cbt']))->assertNotFound();
 });
 
-it('hides a closed CBT from the list once it has ended, unless the student has an attempt on it', function () {
+it('hides a closed CBT from the list once it has ended, unless the student has an attempt still in progress', function () {
     $s = takingScenario();
     $untouched = takingScenario(['ends_at' => now()->subMinute()]);
-    [$attempt, $token] = beginAttempt($s);
-    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+    beginAttempt($s); // in progress; its own deadline is unaffected by the CBT closing below
     $s['cbt']->update(['ends_at' => now()->subMinute()]);
 
     $this->actingAs($s['student'], 'student')->get(route('student.cbt.index'))
         ->assertInertia(fn ($page) => $page->component('student/cbt/index')
-            ->has('cbts', 1)->where('cbts.0.id', $s['cbt']->id)->where('cbts.0.status', 'submitted'));
+            ->has('cbts', 1)->where('cbts.0.id', $s['cbt']->id)->where('cbts.0.status', 'in_progress'));
 
     $this->actingAs($untouched['student'], 'student')->get(route('student.cbt.index'))
         ->assertInertia(fn ($page) => $page->component('student/cbt/index')->has('cbts', 0));
+});
+
+it('hides a submitted CBT from the list, open or closed', function () {
+    $s = takingScenario();
+    [$attempt, $token] = beginAttempt($s);
+    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+
+    $this->actingAs($s['student'], 'student')->get(route('student.cbt.index'))
+        ->assertInertia(fn ($page) => $page->component('student/cbt/index')->has('cbts', 0));
+
+    // but it is still reachable directly, by whoever submitted it
+    $this->get(route('student.cbt.show', $s['cbt']))->assertOk();
+    $this->get(route('student.cbt.attempts.complete', $attempt))->assertOk();
 });
 
 it('starts an attempt and serves the paper without any answer key, and never caches it', function () {

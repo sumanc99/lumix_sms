@@ -36,8 +36,9 @@ class CbtController extends Controller
 
         return Inertia::render('student/cbt/index', [
             'cbts' => $cbts->map(fn (CbtTest $cbt): array => $this->card($cbt, $attempts->get($cbt->id)))
-                // a closed CBT the student never attempted is nothing to them now
-                ->reject(fn (array $card): bool => $card['status'] === 'ended' && $card['attempt_id'] === null)
+                // a closed CBT the student never attempted is nothing to them now, and
+                // a submitted one no longer needs their attention
+                ->reject(fn (array $card): bool => $card['status'] === 'submitted' || ($card['status'] === 'ended' && $card['attempt_id'] === null))
                 ->values()
                 ->all(),
         ]);
