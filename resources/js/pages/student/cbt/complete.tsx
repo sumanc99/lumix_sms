@@ -20,7 +20,7 @@ type Props = {
 const reasons: Record<string, string> = {
     time_expired:
         'Your time ran out, so your answers were submitted automatically.',
-    violation_limit:
+    violation:
         'Your answers were submitted automatically because you left the test window too many times.',
     cbt_closed:
         'The test was closed by the school, so your answers were submitted automatically.',

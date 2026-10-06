@@ -326,6 +326,52 @@ it('uses a stricter default limit for an exam, and the CBT\'s own limit when it 
     expect($result['outcome'])->toBe('submitted');
 });
 
+it('lets an Admin or Exam Officer allow a retake after a violation auto-submit, resetting the attempt in place', function () {
+    $s = takingScenario(['violation_limit' => 1]);
+    [$attempt, $token] = beginAttempt($s);
+    app(RecordCbtAttemptEvents::class)->handle($attempt, $token, [['id' => 'z1', 'type' => 'tab_hidden']]);
+
+    $violated = $attempt->fresh();
+    expect($violated->status)->toBe('auto_submitted')->and($violated->finalized_reason)->toBe('violation');
+
+    CbtAnswer::create(['cbt_attempt_id' => $violated->id, 'cbt_question_id' => $s['questions'][0]->id, 'cbt_option_id' => $s['questions'][0]->options[0]->id]);
+
+    $violated->allowRetake($s['officer'], 'Power outage during the test.');
+
+    $fresh = $attempt->fresh();
+    expect($fresh->status)->toBe('in_progress')->and($fresh->submitted_at)->toBeNull()
+        ->and($fresh->score)->toBeNull()->and($fresh->finalized_reason)->toBeNull()
+        ->and($fresh->violation_count)->toBe(0)->and($fresh->session_token)->toBeNull()
+        ->and($fresh->expires_at->isFuture())->toBeTrue()
+        ->and($fresh->answers()->count())->toBe(0);
+
+    $event = $fresh->events()->where('type', 'retake_granted')->first();
+    expect($event->meta['reason'])->toBe('Power outage during the test.')
+        ->and($event->meta['granted_by'])->toBe($s['officer']->id)
+        ->and($event->meta['previous_violations'])->toBe(1);
+
+    // the student resumes the very same attempt - no second row is ever created
+    $resumed = app(StartCbtAttempt::class)->handle($s['student'], $s['cbt']);
+    expect($resumed->id)->toBe($attempt->id)->and($resumed->isInProgress())->toBeTrue();
+});
+
+it('refuses a retake unless the attempt was ended by violations, the CBT is live, and a reason is given', function () {
+    $s = takingScenario();
+    [$attempt, $token] = beginAttempt($s);
+    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+
+    expect(fn () => $attempt->fresh()->allowRetake($s['officer'], 'Reason'))->toThrow(DomainException::class, 'violations');
+
+    $violating = takingScenario(['violation_limit' => 1]);
+    [$vAttempt, $vToken] = beginAttempt($violating);
+    app(RecordCbtAttemptEvents::class)->handle($vAttempt, $vToken, [['id' => 'z1', 'type' => 'tab_hidden']]);
+
+    expect(fn () => $vAttempt->fresh()->allowRetake($violating['officer'], '   '))->toThrow(DomainException::class, 'reason');
+
+    $violating['cbt']->fresh()->close($violating['officer']);
+    expect(fn () => $vAttempt->fresh()->allowRetake($violating['officer'], 'Reason'))->toThrow(DomainException::class, 'live');
+});
+
 it('keeps a forged event time inside the attempt', function () {
     $s = takingScenario();
     [$attempt, $token] = beginAttempt($s);

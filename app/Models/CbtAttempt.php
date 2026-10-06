@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\Observers\CbtAttemptObserver;
 use Carbon\CarbonInterface;
+use DomainException;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 #[ObservedBy(CbtAttemptObserver::class)]
 class CbtAttempt extends Model
@@ -158,5 +160,65 @@ class CbtAttempt extends Model
             'finalized_reason' => $reason ?? ($auto ? 'time_expired' : 'student'),
             'session_token' => null,
         ]);
+    }
+
+    /**
+     * Lets an Admin or Exam Officer give the student a fresh attempt after
+     * this one was auto-submitted for too many violations. Nothing is
+     * deleted but the previous answers: the attempt is reset in place with a
+     * new deadline, and the violations and score that ended it stay in its
+     * event history. The CBT itself must still be live.
+     */
+    public function allowRetake(User $by, string $reason): void
+    {
+        if ($this->finalized_reason !== 'violation') {
+            throw new DomainException('Only an attempt ended by too many violations can be given a retake.');
+        }
+
+        if ($this->cbtTest->status !== CbtTest::LIVE) {
+            throw new DomainException('The CBT must be live (reopen it first) to grant a retake.');
+        }
+
+        if (trim($reason) === '') {
+            throw new DomainException('Give a reason for allowing a retake.');
+        }
+
+        $cbt = $this->cbtTest;
+        $expires = now()->addMinutes($cbt->duration_minutes);
+
+        if ($cbt->ends_at !== null && $cbt->ends_at->lessThan($expires)) {
+            $expires = $cbt->ends_at->copy();
+        }
+
+        DB::transaction(function () use ($by, $reason, $expires): void {
+            $previousScore = $this->score;
+            $previousViolations = $this->violation_count;
+
+            $this->answers()->delete();
+
+            $this->update([
+                'status' => 'in_progress',
+                'started_at' => now(),
+                'submitted_at' => null,
+                'expires_at' => $expires,
+                'score' => null,
+                'finalized_reason' => null,
+                'session_token' => null,
+                'session_claimed_at' => null,
+                'claim_count' => 0,
+                'violation_count' => 0,
+                'last_heartbeat_at' => null,
+                'seed' => random_int(1, 2_000_000_000),
+            ]);
+
+            $this->recordEvent('retake_granted', false, [
+                'granted_by' => $by->id,
+                'granted_by_name' => $by->name,
+                'reason' => $reason,
+                'previous_score' => $previousScore !== null ? (float) $previousScore : null,
+                'previous_violations' => $previousViolations,
+                'new_expires_at' => $expires->toIso8601String(),
+            ]);
+        });
     }
 }

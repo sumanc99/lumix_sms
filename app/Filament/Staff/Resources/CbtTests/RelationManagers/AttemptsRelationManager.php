@@ -6,7 +6,9 @@ use App\Actions\Cbt\ManageAttemptSession;
 use App\Models\CbtAttempt;
 use App\Models\CbtAttemptEvent;
 use App\Models\CbtTest;
+use DomainException;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
@@ -16,9 +18,10 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * How each student's attempt went: when it started and ended, how, how often
- * they left the page, and the log of what happened. Read-only, apart from the
- * Exam Officer clearing a stuck session lock (a student locked out of their
- * own attempt after using up the takeovers).
+ * they left the page, and the log of what happened. Read-only, apart from an
+ * Admin or Exam Officer clearing a stuck session lock (a student locked out
+ * of their own attempt after using up the takeovers), or allowing a retake
+ * of one ended by too many violations.
  */
 class AttemptsRelationManager extends RelationManager
 {
@@ -61,7 +64,7 @@ class AttemptsRelationManager extends RelationManager
                     ->formatStateUsing(fn (?string $state): string => match ($state) {
                         'student' => 'Student',
                         'time_expired' => 'Time ran out',
-                        'violation_limit' => 'Left the page too often',
+                        'violation' => 'Left the page too often',
                         'cbt_closed' => 'CBT closed',
                         default => (string) $state,
                     }),
@@ -90,6 +93,30 @@ class AttemptsRelationManager extends RelationManager
                                 'counted' => $event->counted,
                             ])->all(),
                     ])),
+                Action::make('allowRetake')
+                    ->label('Allow retake')
+                    ->icon('heroicon-o-arrow-path')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalDescription('Gives the student a fresh attempt: their answers for this attempt are cleared and a new deadline starts the next time they open it. The violations and score that ended it stay in its history.')
+                    ->schema([
+                        Textarea::make('reason')->label('Why is a retake being allowed?')->required()->maxLength(1000),
+                    ])
+                    ->visible(fn (CbtAttempt $record): bool => $record->finalized_reason === 'violation'
+                        && $record->cbtTest->status === CbtTest::LIVE
+                        && (auth()->user()->isAdmin() || auth()->user()->isExamOfficer())
+                        && $record->cbtTest->course->school_id === auth()->user()->school_id)
+                    ->action(function (CbtAttempt $record, array $data): void {
+                        try {
+                            $record->allowRetake(auth()->user(), $data['reason']);
+                        } catch (DomainException $exception) {
+                            Notification::make()->danger()->persistent()->title('This could not be done')->body($exception->getMessage())->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title('Retake allowed')->success()->send();
+                    }),
                 Action::make('resetSession')
                     ->label('Reset session lock')
                     ->icon('heroicon-o-lock-open')
