@@ -15,26 +15,24 @@ use App\Models\Course;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * CBTs of Lumix College of Technology in every state, with attempts made
  * through the same actions the students' screens use, so nothing here
- * bypasses the CBT rules. Called by LumixCollegeSeeder, after the courses,
- * lecturers and approved course lists exist.
+ * bypasses the CBT rules. Called by LumixCollegeSeeder, after the courses
+ * and approved course lists exist.
  *
  *  - closed  Test : CSC201 "CA 1 - Data Structures Quiz" (3 attempts, one timed out)
  *  - closed  Exam : MTH101 "First Semester Examination - Elementary Mathematics I" (3 attempts)
- *  - pending Exam : EEE201 "First Semester Examination - Circuit Theory II"
- *  - pending Test : CVE301 "CA 1 - Structural Analysis"
+ *  - draft   Exam : EEE201 "First Semester Examination - Circuit Theory II"
+ *  - draft   Test : CVE301 "CA 1 - Structural Analysis"
  *  - draft   Test : PHY101 "CA 1 - Mechanics Basics"
  *  - draft   Exam : CSC301 "First Semester Examination - Operating Systems" (unfinished)
  *  - live    Test : CSC202 "CA 2 - Object-Oriented Programming Test"
  *            (one student mid-attempt, one has submitted, one has not started)
- *
- * Only one CBT can be live in a school, so the live one is approved last and
- * the pending ones need it closed before they can be approved.
  */
 class LumixCollegeCbtSeeder extends Seeder
 {
@@ -111,7 +109,7 @@ class LumixCollegeCbtSeeder extends Seeder
     {
         $school = School::query()->where('slug', 'lumix-college-of-technology')->firstOrFail();
         $session = AcademicSession::currentFor($school->id);
-        $officer = User::query()->where('school_id', $school->id)->whereHas('roles', fn ($roles) => $roles->where('name', 'Exam Officer'))->firstOrFail();
+        $officer = User::query()->where('school_id', $school->id)->where('role', UserRole::ExamOfficer)->firstOrFail();
 
         // 1. closed Test: three attempts, one of them timed out
         $closedTest = $this->cbt($school, $session, 'CSC201', 'CA 1 - Data Structures Quiz', 'test', 30, 20, 'CSC201-CA1');
@@ -131,9 +129,9 @@ class LumixCollegeCbtSeeder extends Seeder
         $this->attempt($closedExam, $students[2], [0, 0, 1, 1, 1, 0, 1, 0]);
         $this->closeInThePast($closedExam, $officer, daysAgo: 2);
 
-        // 3. waiting for the Exam Officer
-        $this->cbt($school, $session, 'EEE201', 'First Semester Examination - Circuit Theory II', 'exam', 60, 70, 'EEE201-EXAM')->submitForReview();
-        $this->cbt($school, $session, 'CVE301', 'CA 1 - Structural Analysis', 'test', 30, 20, 'CVE301-CA1')->submitForReview();
+        // 3. drafts, not yet published
+        $this->cbt($school, $session, 'EEE201', 'First Semester Examination - Circuit Theory II', 'exam', 60, 70, 'EEE201-EXAM');
+        $this->cbt($school, $session, 'CVE301', 'CA 1 - Structural Analysis', 'test', 30, 20, 'CVE301-CA1');
 
         // 4. drafts (one complete, one still being written)
         $this->cbt($school, $session, 'PHY101', 'CA 1 - Mechanics Basics', 'test', 20, 20, 'PHY101-CA1');
@@ -149,19 +147,19 @@ class LumixCollegeCbtSeeder extends Seeder
     }
 
     /**
-     * Creates the CBT as the course's lecturer, with its questions.
+     * Creates the CBT as the school's Exam Officer, with its questions.
      *
      * @param  array<string, mixed>  $extra
      */
     private function cbt(School $school, AcademicSession $session, string $courseCode, string $title, string $type, int $minutes, int $maxScore, string $bankKey, array $extra = []): CbtTest
     {
         $course = Course::query()->where('school_id', $school->id)->where('code', $courseCode)->firstOrFail();
-        $lecturer = $course->lecturersForSession($session)->orderBy('users.id')->firstOrFail();
+        $officer = User::query()->where('school_id', $school->id)->where('role', UserRole::ExamOfficer)->firstOrFail();
 
         $cbt = CbtTest::create([
             'course_id' => $course->id,
             'academic_session_id' => $session->id,
-            'created_by' => $lecturer->id,
+            'created_by' => $officer->id,
             'title' => $title,
             'type' => $type,
             'duration_minutes' => $minutes,
@@ -193,8 +191,7 @@ class LumixCollegeCbtSeeder extends Seeder
 
     private function goLive(CbtTest $cbt, User $officer): void
     {
-        $cbt->submitForReview();
-        $cbt->fresh()->approve($officer);
+        $cbt->fresh()->publish($officer);
     }
 
     /**

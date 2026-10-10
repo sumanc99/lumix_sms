@@ -2,24 +2,16 @@
 
 use App\Models\Department;
 use App\Models\Faculty;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 
-/**
- * @param  array<int, string>  $roles
- */
-function staffAccount(array $roles, array $attributes = []): User
+function staffAccount(UserRole $role, array $attributes = []): User
 {
     $school = School::factory()->create();
-    $user = User::factory()->staff()->create($attributes + ['school_id' => $school->id]);
 
-    foreach ($roles as $role) {
-        $user->roles()->attach(Role::firstOrCreate(['name' => $role]));
-    }
-
-    return $user;
+    return User::factory()->staff()->create($attributes + ['school_id' => $school->id, 'role' => $role]);
 }
 
 function studentAccount(): Student
@@ -46,18 +38,16 @@ function signIn(mixed $test, string $email, string $password = 'password')
     return $test->post(route('login.store'), ['email' => $email, 'password' => $password]);
 }
 
-it('sends each kind of account to its own panel', function (array $roles, string $panel) {
-    $user = staffAccount($roles);
+it('sends each kind of account to its own panel', function (UserRole $role, string $panel) {
+    $user = staffAccount($role);
 
     signIn($this, $user->email)->assertRedirect(url($panel));
 
     $this->assertAuthenticatedAs($user, 'web');
 })->with([
-    'Super Admin' => [['Super Admin'], 'lumix'],
-    'HOD' => [['HOD'], 'staff'],
-    'Lecturer' => [['Lecturer'], 'staff'],
-    'Exam Officer' => [['Exam Officer'], 'staff'],
-    'Lecturer who is also HOD' => [['Lecturer', 'HOD'], 'staff'],
+    'Super Admin' => [UserRole::SuperAdmin, 'lumix'],
+    'Admin' => [UserRole::Admin, 'admin'],
+    'Exam Officer' => [UserRole::ExamOfficer, 'staff'],
 ]);
 
 it('signs a student in on the student guard and sends them straight to the CBT screens', function () {
@@ -69,26 +59,8 @@ it('signs a student in on the student guard and sends them straight to the CBT s
     $this->assertGuest('web');
 });
 
-it('lets someone who may enter several panels with no preferred one choose, and re-checks the choice on the server', function () {
-    // Super Admin + Lecturer: lumix and staff, neither of which is preferred over the other
-    $user = staffAccount(['Super Admin', 'Lecturer']);
-
-    signIn($this, $user->email)->assertRedirect(route('panel.choose'));
-
-    $this->get(route('panel.choose'))->assertInertia(fn ($page) => $page
-        ->component('auth/choose-panel')
-        ->has('panels', 2)
-        ->where('panels.0.id', 'lumix')
-        ->where('panels.1.id', 'staff'));
-
-    $this->post(route('panel.select'), ['panel' => 'staff'])->assertRedirect(url('staff'));
-    $this->post(route('panel.select'), ['panel' => 'lumix'])->assertRedirect(url('lumix'));
-    $this->post(route('panel.select'), ['panel' => 'admin'])->assertForbidden(); // not theirs
-    $this->post(route('panel.select'), ['panel' => 'nonsense'])->assertForbidden();
-});
-
-it('sends an Admin who also holds a staff role straight to the Admin panel, never asking them to choose', function () {
-    $user = staffAccount(['Admin', 'Lecturer']);
+it('sends an Admin straight to the Admin panel, never asking them to choose, even though they may also enter the Staff panel', function () {
+    $user = staffAccount(UserRole::Admin);
 
     signIn($this, $user->email)->assertRedirect(url('admin'));
 
@@ -98,19 +70,8 @@ it('sends an Admin who also holds a staff role straight to the Admin panel, neve
     $this->actingAs($user)->get(route('panel.choose'))->assertRedirect(url('admin'));
 });
 
-it('signs out an account that may not enter any panel, with a clear message', function () {
-    $user = staffAccount([]);
-
-    signIn($this, $user->email)
-        ->assertRedirect(route('login'))
-        ->assertSessionHasErrors('email');
-
-    $this->assertGuest('web');
-    $this->assertGuest('student');
-});
-
-it('keeps a deactivated account out of every panel, even with valid credentials and roles', function () {
-    $user = staffAccount(['Lecturer'], ['is_active' => false]);
+it('keeps a deactivated account out of every panel, even with valid credentials', function () {
+    $user = staffAccount(UserRole::ExamOfficer, ['is_active' => false]);
 
     signIn($this, $user->email)->assertRedirect(route('login'))->assertSessionHasErrors('email');
     $this->assertGuest('web');
@@ -120,7 +81,7 @@ it('keeps a deactivated account out of every panel, even with valid credentials 
 });
 
 it('gives the same generic failure for a wrong password, an unknown email and the wrong kind of account', function () {
-    $staff = staffAccount(['Lecturer']);
+    $staff = staffAccount(UserRole::ExamOfficer);
     $student = studentAccount();
 
     foreach ([[$staff->email, 'wrong'], [$student->email, 'wrong'], ['nobody@example.test', 'password']] as [$email, $password]) {
@@ -131,15 +92,15 @@ it('gives the same generic failure for a wrong password, an unknown email and th
     $this->assertGuest('student');
 });
 
-it('refuses a Lecturer the School Admin and Lumix panels', function () {
-    $this->actingAs(staffAccount(['Lecturer']));
+it('refuses an Exam Officer the School Admin and Lumix panels', function () {
+    $this->actingAs(staffAccount(UserRole::ExamOfficer));
 
     $this->get('/admin')->assertForbidden();
     $this->get('/lumix')->assertForbidden();
 });
 
 it('refuses a School Admin the Lumix panel, but allows the Staff panel (CBTs and course registrations)', function () {
-    $this->actingAs(staffAccount(['Admin']));
+    $this->actingAs(staffAccount(UserRole::Admin));
 
     $this->get('/lumix')->assertForbidden();
     expect($this->get('/staff')->status())->not->toBe(403);
@@ -160,7 +121,7 @@ it('forwards every panel\'s old login address to the shared login page', functio
 });
 
 it('sends people back to the address they wanted only when they may open it', function () {
-    $lecturer = staffAccount(['Lecturer']);
+    $examOfficer = staffAccount(UserRole::ExamOfficer);
 
     foreach ([
         [url('/staff/courses'), url('/staff/courses')],
@@ -170,7 +131,7 @@ it('sends people back to the address they wanted only when they may open it', fu
         freshBrowser($this);
         $this->withSession(['url.intended' => $intended]);
 
-        signIn($this, $lecturer->email)->assertRedirect($expected);
+        signIn($this, $examOfficer->email)->assertRedirect($expected);
     }
 });
 
@@ -182,7 +143,7 @@ it('lets a student return to the CBT screens they were sent from', function () {
 });
 
 it('stays signed in as one account only', function () {
-    $staff = staffAccount(['Lecturer']);
+    $staff = staffAccount(UserRole::ExamOfficer);
     $student = studentAccount();
 
     signIn($this, $student->email);
@@ -197,7 +158,7 @@ it('stays signed in as one account only', function () {
 });
 
 it('sends a signed-in visitor of the login page on to their panel, and signs out of every guard', function () {
-    $user = staffAccount(['Lecturer']);
+    $user = staffAccount(UserRole::ExamOfficer);
 
     $this->actingAs($user)->get(route('login'))->assertRedirect(route('panel.choose'));
     $this->actingAs($user)->get(route('panel.choose'))->assertRedirect(url('staff'));
@@ -207,7 +168,7 @@ it('sends a signed-in visitor of the login page on to their panel, and signs out
 });
 
 it('lands on the shared login after signing out of a panel', function () {
-    $user = staffAccount(['Lecturer']);
+    $user = staffAccount(UserRole::ExamOfficer);
 
     $this->actingAs($user)->post('/staff/logout')->assertRedirect(route('login'));
     $this->assertGuest('web');
@@ -221,7 +182,7 @@ it('has no password reset by email: an administrator changes passwords', functio
 });
 
 it('keeps the staff of a deactivated school out of every panel, even with valid credentials', function () {
-    $user = staffAccount(['Lecturer']);
+    $user = staffAccount(UserRole::ExamOfficer);
     $user->school->update(['is_active' => false]);
 
     signIn($this, $user->email)->assertRedirect(route('login'))->assertSessionHasErrors('email');
@@ -244,8 +205,7 @@ it('keeps the students of a deactivated school out of the panel and the CBT scre
 
 it('does not let a deactivated school affect the Super Admin, who belongs to no school', function () {
     School::factory()->create(['is_active' => false]);
-    $superAdmin = User::factory()->staff()->create(['school_id' => null]);
-    $superAdmin->roles()->attach(Role::firstOrCreate(['name' => 'Super Admin']));
+    $superAdmin = User::factory()->staff()->create(['school_id' => null, 'role' => UserRole::SuperAdmin]);
 
     signIn($this, $superAdmin->email)->assertRedirect(url('lumix'));
 });

@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class AssessmentFactory extends Factory
 {
     /**
-     * A lecturer-recorded test. The course and session are created in the same school.
+     * A manually-recorded test. The course and session are created in the same school.
      *
      * @return array<string, mixed>
      */
@@ -26,7 +26,7 @@ class AssessmentFactory extends Factory
             ])->id,
             'title' => 'CA '.fake()->unique()->numberBetween(1, 9999),
             'type' => Assessment::TYPE_TEST,
-            'source' => Assessment::SOURCE_LECTURER,
+            'source' => Assessment::SOURCE_MANUAL,
             'max_score' => 20,
             'status' => Assessment::STATUS_OPEN,
         ];

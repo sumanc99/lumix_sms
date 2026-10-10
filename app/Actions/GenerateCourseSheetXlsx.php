@@ -19,8 +19,9 @@ use OpenSpout\Writer\XLSX\Writer;
 /**
  * Editable .xlsx versions of the attendance and CA sheets, written with
  * OpenSpout (already used for the spreadsheet imports). The mark cells are
- * real empty cells for the lecturer to fill in; the totals are live formulas.
- * Spreadsheets cannot carry the school logo, so the school name heads the sheet.
+ * real empty cells for the Admin/Exam Officer to fill in; the totals are live
+ * formulas. Spreadsheets cannot carry the school logo, so the school name
+ * heads the sheet.
  */
 class GenerateCourseSheetXlsx
 {
@@ -86,7 +87,7 @@ class GenerateCourseSheetXlsx
     /**
      * @param  array<string, mixed>  $sheet
      * @param  array<int, string>  $header
-     * @param  array<int, int>  $markColumns  1-based columns the lecturer fills in
+     * @param  array<int, int>  $markColumns  1-based columns the Admin/Exam Officer fills in
      * @param  callable(int): string  $totalFormula  formula for a student's row number
      */
     protected function write(array $sheet, string $title, string $note, array $header, array $markColumns, callable $totalFormula, bool $landscape): string
@@ -128,7 +129,7 @@ class GenerateCourseSheetXlsx
         foreach ([
             ['Faculty', $sheet['faculty'], 'Department', $sheet['department']],
             ['Course Code', $sheet['courseCode'], 'Course Title', $sheet['courseTitle']],
-            ['Lecturer', $sheet['lecturerName'], 'Session', $sheet['session']],
+            ['Prepared By', $sheet['preparedByName'], 'Session', $sheet['session']],
             ['Semester', $sheet['semester'], 'Level', $sheet['level']],
         ] as [$labelA, $valueA, $labelB, $valueB]) {
             $writer->addRow(new Row([

@@ -5,11 +5,10 @@ use App\Models\Course;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Faculty;
-use App\Models\Permission;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -105,27 +104,19 @@ it('never lets a course reach another school, even bypassing the model', functio
         ->toThrow(QueryException::class);
 });
 
-it('lets an HOD view only the shared electives open to their department, but not assign lecturers to them', function () {
+it('lets the Admin or Exam Officer view every course of their school, regardless of a shared elective\'s eligibility list', function () {
     ['school' => $school, 'faculty' => $faculty, 'a' => $a, 'b' => $b] = courseScopeSetup();
-    $hod = User::factory()->create(['school_id' => $school->id, 'department_id' => $a->id]);
-    $role = Role::create(['name' => 'HOD']);
-    $role->permissions()->attach([
-        Permission::create(['name' => 'view_courses'])->id,
-        Permission::create(['name' => 'assign_courses'])->id,
-    ]);
-    $hod->roles()->attach($role);
+    $officer = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::ExamOfficer]);
+    $foreignOfficer = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::ExamOfficer]);
 
     $forA = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id]);
     $forA->setEligibleDepartments([$a->id]);
     $forB = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id]);
     $forB->setEligibleDepartments([$b->id]);
     $open = Course::factory()->schoolElective()->create(['school_id' => $school->id]);
-    $own = Course::factory()->create(['school_id' => $school->id, 'department_id' => $a->id]);
 
-    expect($hod->can('view', $forA))->toBeTrue()
-        ->and($hod->can('view', $forB))->toBeFalse()
-        ->and($hod->can('view', $open))->toBeTrue()
-        ->and($hod->can('assignLecturers', $own))->toBeTrue()
-        ->and($hod->can('assignLecturers', $forA))->toBeFalse()
-        ->and($hod->can('assignLecturers', $open))->toBeFalse();
+    expect($officer->can('view', $forA))->toBeTrue()
+        ->and($officer->can('view', $forB))->toBeTrue()
+        ->and($officer->can('view', $open))->toBeTrue()
+        ->and($foreignOfficer->can('view', $forA))->toBeFalse();
 });

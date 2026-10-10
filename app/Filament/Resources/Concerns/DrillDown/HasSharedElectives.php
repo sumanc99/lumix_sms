@@ -3,7 +3,6 @@
 namespace App\Filament\Resources\Concerns\DrillDown;
 
 use App\Models\Course;
-use App\Models\Department;
 
 /**
  * For a Courses resource: shows the faculty-level and school-wide shared
@@ -20,16 +19,9 @@ trait HasSharedElectives
 
     public static function getDrillDownExtraCards(string $step, ?int $facultyId = null, ?int $departmentId = null): array
     {
-        // A user tied to one department (an HOD) starts at the level step; everyone else browses from the top.
-        $singleDepartment = static::getDrillDownSource()->fixedDepartmentId() !== null;
-
-        return match (true) {
-            $step === 'faculty' && ! $singleDepartment => array_filter([static::schoolElectivesCard()]),
-            $step === 'department' && ! $singleDepartment => array_filter([static::facultyElectivesCard($facultyId)]),
-            $step === 'level' && $singleDepartment => array_filter([
-                static::facultyElectivesCard(Department::query()->whereKey($departmentId)->value('faculty_id')),
-                static::schoolElectivesCard(),
-            ]),
+        return match ($step) {
+            'faculty' => array_filter([static::schoolElectivesCard()]),
+            'department' => array_filter([static::facultyElectivesCard($facultyId)]),
             default => [],
         };
     }

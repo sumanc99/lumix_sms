@@ -13,21 +13,21 @@ use App\Models\CourseRegistration;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 
 /**
  * A CBT with two 2-mark MCQ questions and one 1-mark true/false question (5 marks),
- * in pending_review, plus a student with an approved registration.
+ * still a draft, plus a student with an approved registration.
  */
 function cbtScenario(string $type = 'test', ?float $maxScore = null): array
 {
     $school = School::factory()->create();
     $course = Course::factory()->create(['school_id' => $school->id]);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'semester' => 'first']);
-    $lecturer = User::factory()->create(['school_id' => $school->id]);
-    $officer = User::factory()->create(['school_id' => $school->id]);
+    $officer = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::ExamOfficer]);
 
     $cbt = CbtTest::factory()->create([
-        'course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $lecturer->id,
+        'course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $officer->id,
         'title' => 'CBT Test 1', 'type' => $type, 'max_score' => $maxScore, 'status' => 'draft',
     ]);
 
@@ -43,11 +43,7 @@ function cbtScenario(string $type = 'test', ?float $maxScore = null): array
     $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $course->department_id]);
     $registration = CourseRegistration::factory()->approved()->create(['student_id' => $student->id, 'course_id' => $course->id, 'academic_session_id' => $session->id]);
 
-    $live = function () use ($cbt, $officer): Assessment {
-        $cbt->submitForReview();
-
-        return $cbt->fresh()->approve($officer);
-    };
+    $live = fn (): Assessment => $cbt->publish($officer);
 
     // answers a student's attempt: pick the correct (first) option on the first $correct questions, the wrong one otherwise
     $attempt = function (Student $for, int $correct) use ($cbt, $questions): CbtAttempt {
@@ -63,24 +59,24 @@ function cbtScenario(string $type = 'test', ?float $maxScore = null): array
         return $attempt;
     };
 
-    return compact('school', 'course', 'session', 'cbt', 'lecturer', 'officer', 'student', 'registration', 'live', 'attempt', 'questions');
+    return compact('school', 'course', 'session', 'cbt', 'officer', 'student', 'registration', 'live', 'attempt', 'questions');
 }
 
-it('only lets a well-formed CBT be reviewed, and only MCQ or true/false', function () {
-    ['cbt' => $cbt, 'questions' => $questions] = cbtScenario();
+it('only lets a well-formed CBT be published, and only MCQ or true/false', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'questions' => $questions] = cbtScenario();
 
-    expect(fn () => CbtTest::factory()->create(['course_id' => $cbt->course_id, 'academic_session_id' => $cbt->academic_session_id])->submitForReview())
+    expect(fn () => CbtTest::factory()->create(['course_id' => $cbt->course_id, 'academic_session_id' => $cbt->academic_session_id])->publish($officer))
         ->toThrow(DomainException::class, 'Add at least one question.');
 
     $questions[0]->options()->update(['is_correct' => false]);
-    expect(fn () => $cbt->submitForReview())->toThrow(DomainException::class, 'Question 1 needs exactly one correct option.');
+    expect(fn () => $cbt->publish($officer))->toThrow(DomainException::class, 'Question 1 needs exactly one correct option.');
 
     $questions[0]->options->first()->update(['is_correct' => true]);
     $questions[2]->update(['type' => 'essay']);
-    expect(fn () => $cbt->submitForReview())->toThrow(DomainException::class, 'Question 3 must be multiple choice or true/false.');
+    expect(fn () => $cbt->publish($officer))->toThrow(DomainException::class, 'Question 3 must be multiple choice or true/false.');
 });
 
-it('goes live on approval and creates one assessment mirroring the CBT type and total marks', function () {
+it('goes live on publish and creates one assessment mirroring the CBT type and total marks', function () {
     ['cbt' => $cbt, 'live' => $live, 'officer' => $officer, 'course' => $course, 'session' => $session] = cbtScenario('exam');
 
     $assessment = $live();
@@ -90,21 +86,10 @@ it('goes live on approval and creates one assessment mirroring the CBT type and 
         ->and((float) $assessment->max_score)->toBe(5.0)
         ->and($assessment->course_id)->toBe($course->id)->and($assessment->academic_session_id)->toBe($session->id)
         ->and($assessment->cbt_test_id)->toBe($cbt->id)
-        ->and(fn () => $cbt->fresh()->approve($officer))->toThrow(DomainException::class);
+        ->and(fn () => $cbt->fresh()->publish($officer))->toThrow(DomainException::class);
 });
 
-it('can be returned to the lecturer with a note, and then only a draft is editable', function () {
-    ['cbt' => $cbt, 'officer' => $officer] = cbtScenario();
-
-    $cbt->submitForReview();
-    expect($cbt->fresh()->isEditable())->toBeFalse();
-
-    $cbt->fresh()->returnToLecturer($officer, 'Question 2 is unclear.');
-
-    expect($cbt->fresh()->status)->toBe('draft')->and($cbt->fresh()->review_note)->toBe('Question 2 is unclear.')->and($cbt->fresh()->isEditable())->toBeTrue();
-});
-
-it('records the student\'s CBT result automatically when the attempt is finalized, without a lecturer', function () {
+it('records the student\'s CBT result automatically when the attempt is finalized', function () {
     ['live' => $live, 'attempt' => $attempt, 'student' => $student, 'registration' => $registration] = cbtScenario();
     $assessment = $live();
 

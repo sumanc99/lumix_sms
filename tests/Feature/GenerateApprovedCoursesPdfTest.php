@@ -7,10 +7,10 @@ use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Faculty;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 use Illuminate\Support\Facades\Storage;
 
@@ -19,8 +19,8 @@ function approvedCoursesScenario(array $schoolAttributes = []): array
     $school = School::factory()->create($schoolAttributes + ['name' => 'Crestwood University']);
     LevelSeeder::seedSchool($school);
     $faculty = Faculty::factory()->create(['school_id' => $school->id, 'name' => 'Faculty of Science']);
-    $hod = User::factory()->create(['school_id' => $school->id, 'name' => 'Dr. Grace Okafor']);
-    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science', 'hod_id' => $hod->id]);
+    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science']);
+    $admin = User::factory()->create(['school_id' => $school->id, 'name' => 'Dr. Grace Okafor', 'role' => UserRole::Admin]);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'name' => '2026/2027 - First Semester', 'semester' => 'first']);
     $student = Student::factory()->create([
         'school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L', 'name' => 'Gay Hahn', 'matric_number' => 'CSC/1/003',
@@ -38,10 +38,10 @@ function approvedCoursesScenario(array $schoolAttributes = []): array
     };
 
     $submission = CourseRegistrationSubmission::factory()->create([
-        'student_id' => $student->id, 'academic_session_id' => $session->id, 'status' => 'approved', 'reviewed_at' => now(),
+        'student_id' => $student->id, 'academic_session_id' => $session->id, 'status' => 'approved', 'reviewed_at' => now(), 'reviewed_by' => $admin->id,
     ]);
 
-    return compact('school', 'faculty', 'department', 'session', 'student', 'submission', 'register', 'hod');
+    return compact('school', 'faculty', 'department', 'session', 'student', 'submission', 'register', 'admin');
 }
 
 it('builds a real A4 PDF for an approved course list', function () {
@@ -69,7 +69,7 @@ it('prints only this student\'s approved courses for the session, never pending,
     expect($courses->pluck('code')->all())->toBe(['CSC201', 'CSC202']);
 });
 
-it('only prints once the whole registration is approved, whether the HOD or an Admin approved it', function () {
+it('only prints once the whole registration is approved', function () {
     ['submission' => $submission, 'register' => $register, 'school' => $school, 'student' => $student] = approvedCoursesScenario();
     $generator = app(GenerateApprovedCoursesPdf::class);
 
@@ -79,12 +79,10 @@ it('only prints once the whole registration is approved, whether the HOD or an A
         expect(fn () => $generator->viewData($submission->fresh()))->toThrow(DomainException::class);
     }
 
-    // an Admin approves through the same workflow, and it prints just the same
-    $admin = User::factory()->create(['school_id' => $school->id]);
-    $admin->roles()->attach(Role::firstOrCreate(['name' => 'Admin']));
+    $approver = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
     $register($student, 'CSC201', 'pending');
     $submission->update(['status' => CourseRegistrationSubmission::SUBMITTED]);
-    $submission->fresh()->approve($admin);
+    $submission->fresh()->approve($approver);
 
     expect($generator->viewData($submission->fresh())['courses']->pluck('code')->all())->toBe(['CSC201']);
 });
@@ -104,7 +102,7 @@ it('shows the student, session, semester, course details and total units', funct
         ->toContain('Faculty of Science')->toContain('Computer Science')->toContain('200 Level')
         ->toContain('2026/2027 - First Semester')->toContain('First Semester')
         ->toContain('S/N')->toContain('Course Code')->toContain('Course Title')->toContain('Credit Unit')
-        ->toContain('Data Structures')->toContain('Total Credit Units')->toContain('HOD Signature');
+        ->toContain('Data Structures')->toContain('Total Credit Units')->toContain('Approved By');
 });
 
 it('takes the school name and logo from the school record', function () {
@@ -119,21 +117,21 @@ it('takes the school name and logo from the school record', function () {
         ->and(app(GenerateApprovedCoursesPdf::class)->handle($submission)->output())->toStartWith('%PDF');
 });
 
-it('leaves the HOD signature space blank for now, and shows a stored signature image when one is supplied', function () {
-    ['submission' => $submission, 'hod' => $hod] = approvedCoursesScenario();
+it('leaves the signature space blank for now, and shows a stored signature image when one is supplied', function () {
+    ['submission' => $submission, 'admin' => $admin] = approvedCoursesScenario();
 
     $blank = app(GenerateApprovedCoursesPdf::class)->viewData($submission);
     $blankHtml = view('pdf.approved-courses', $blank)->render();
 
     expect($blank['signatureImage'])->toBeNull()
-        ->and($blank['hodName'])->toBe($hod->name)
+        ->and($blank['approverName'])->toBe($admin->name)
         ->and($blankHtml)->toContain('signature-space')->not->toContain('class="signature-space"><img')
         ->and(substr_count($blankHtml, '<img'))->toBe(0);
 
     // the future feature only has to return an image from this one method
     $withSignature = new class extends GenerateApprovedCoursesPdf
     {
-        protected function hodSignatureFor(?User $hod): ?string
+        protected function approverSignatureFor(?User $approver): ?string
         {
             return 'data:image/png;base64,AAAA';
         }

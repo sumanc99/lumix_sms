@@ -25,9 +25,9 @@ class CourseRegistrationFactory extends Factory
     }
 
     /**
-     * State: approved registration (simulates the HOD action).
+     * State: approved registration (simulates the Admin's review action).
      * Pass the approving user explicitly, e.g.:
-     *   CourseRegistration::factory()->approved($hod)->create();
+     *   CourseRegistration::factory()->approved($admin)->create();
      */
     public function approved(?User $approver = null): static
     {

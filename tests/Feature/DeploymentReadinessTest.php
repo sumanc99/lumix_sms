@@ -31,7 +31,7 @@ it('boots without a database, as on a build server that has none yet', function 
     DB::setDefaultConnection('missing');
 
     try {
-        (new ReflectionMethod(AppServiceProvider::class, 'configureAuthorization'))->invoke(new AppServiceProvider(app()));
+        (new AppServiceProvider(app()))->boot();
     } finally {
         DB::setDefaultConnection($original);
         DB::purge('missing');

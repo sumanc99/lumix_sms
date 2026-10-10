@@ -7,7 +7,7 @@ use App\Filament\Staff\Resources\Courses\CourseResource;
 use Filament\Resources\Pages\ListRecords;
 
 /**
- * Last step of Faculty -> Department -> Level -> Courses (an HOD starts at the level step).
+ * Last step of Faculty -> Department -> Level -> Courses.
  */
 class ListCourses extends ListRecords
 {

@@ -29,23 +29,12 @@ abstract class CbtStepPage extends Page
 
     public function getEmptyMessage(): string
     {
-        if (auth()->user()->isAdmin()) {
-            return 'There are no courses to show yet. Create a course first, then write a CBT for it.';
-        }
-
-        return auth()->user()->isLecturer()
-            ? 'There are no courses to show yet. You need to be assigned to a course this semester to write a CBT for it.'
-            : 'No CBTs have been submitted for review yet.';
+        return 'There are no courses to show yet. Create a course first, then write a CBT for it.';
     }
 
     protected function drillDown(): CbtDrillDown
     {
         return CbtTestResource::getDrillDown();
-    }
-
-    protected function pendingBadge(int $pending): ?string
-    {
-        return $pending > 0 ? "{$pending} waiting for review" : null;
     }
 
     /**

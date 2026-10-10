@@ -46,48 +46,18 @@ class CourseResource extends Resource
     }
 
     /**
-     * Only HOD, Lecturer and Exam Officer ever reach this resource (the
-     * staff panel is gated to those three roles).
+     * Only Admin and Exam Officer ever reach this resource (the staff panel
+     * is gated to those two roles), and both see every course of their own
+     * school unconditionally.
      */
     public static function getEloquentQuery(): Builder
     {
-        $user = auth()->user();
-
-        $query = parent::getEloquentQuery()->where('school_id', $user->school_id);
-
-        $hasScope = false;
-
-        $query->where(function (Builder $scoped) use ($user, &$hasScope) {
-            if ($user->isLecturer()) {
-                $scoped->orWhereHas(
-                    'lecturers',
-                    fn (Builder $lecturers) => $lecturers->where('users.id', $user->id),
-                );
-                $hasScope = true;
-            }
-
-            if ($user->isHod() && $user->hasPermissionTo('view_courses') && $user->department_id !== null) {
-                $scoped->orWhere('department_id', $user->department_id)
-                    ->orWhere(fn (Builder $shared) => $shared->whereNull('department_id')->availableToDepartment($user->department_id));
-                $hasScope = true;
-            }
-
-            if ($user->isExamOfficer() && $user->hasPermissionTo('view_courses')) {
-                $scoped->orWhereRaw('1 = 1');
-                $hasScope = true;
-            }
-        });
-
-        if (! $hasScope) {
-            $query->whereRaw('1 = 0');
-        }
-
-        return $query;
+        return parent::getEloquentQuery()->where('school_id', auth()->user()->school_id);
     }
 
     public static function getDrillDownSource(): DrillDownSource
     {
-        return new CourseDrillDownSource(static::getEloquentQuery(), auth()->user()->getSingleDepartmentId());
+        return new CourseDrillDownSource(static::getEloquentQuery());
     }
 
     public static function getDrillDownUnit(): string

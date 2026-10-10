@@ -3,8 +3,8 @@
 use App\Filament\Lumix\Resources\Users\Pages\CreateUser;
 use App\Filament\Lumix\Resources\Users\Pages\EditUser;
 use App\Filament\Lumix\Resources\Users\Pages\ListUsers;
-use App\Models\Role;
 use App\Models\User;
+use App\Models\UserRole;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -13,9 +13,7 @@ use function Pest\Laravel\assertDatabaseHas;
 beforeEach(function () {
     Filament::setCurrentPanel('lumix');
 
-    $role = Role::create(['name' => 'Super Admin']);
-    $superAdmin = User::factory()->create();
-    $superAdmin->roles()->attach($role);
+    $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
 
     test()->actingAs($superAdmin);
 });
@@ -32,7 +30,7 @@ it('assigns the Admin role to a user created through the Lumix panel, with no ro
     $newUser = User::factory()->make();
 
     Livewire::test(CreateUser::class)
-        ->assertFormFieldDoesNotExist('roles')
+        ->assertFormFieldDoesNotExist('role')
         ->fillForm([
             'name' => $newUser->name,
             'email' => $newUser->email,
@@ -49,40 +47,16 @@ it('assigns the Admin role to a user created through the Lumix panel, with no ro
 
     $created = User::where('email', $newUser->email)->firstOrFail();
 
-    expect($created->roles->pluck('name'))->toContain('Admin');
+    expect($created->role)->toBe(UserRole::Admin);
 });
 
-it('creates the Admin role on demand if it does not already exist', function () {
-    expect(Role::where('name', 'Admin')->exists())->toBeFalse();
-
-    $newUser = User::factory()->make();
-
-    Livewire::test(CreateUser::class)
-        ->fillForm([
-            'name' => $newUser->name,
-            'email' => $newUser->email,
-            'password' => 'password',
-        ])
-        ->call('create')
-        ->assertNotified();
-
-    $created = User::where('email', $newUser->email)->firstOrFail();
-
-    expect($created->roles->pluck('name'))->toContain('Admin');
-});
-
-it('does not touch existing role assignments when editing a user', function () {
-    $adminRole = Role::create(['name' => 'Admin']);
-    $hodRole = Role::create(['name' => 'HOD']);
-
-    $user = User::factory()->create();
-    $user->roles()->attach([$adminRole->id, $hodRole->id]);
+it('does not change a user\'s role when editing them', function () {
+    $user = User::factory()->create(['role' => UserRole::Admin]);
 
     Livewire::test(EditUser::class, ['record' => $user->getRouteKey()])
         ->fillForm(['name' => 'Renamed Staff Member'])
         ->call('save')
         ->assertNotified();
 
-    expect($user->fresh()->roles->pluck('name')->sort()->values()->all())
-        ->toBe(['Admin', 'HOD']);
+    expect($user->fresh()->role)->toBe(UserRole::Admin);
 });

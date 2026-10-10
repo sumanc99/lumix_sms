@@ -4,18 +4,17 @@ namespace Database\Seeders;
 
 use App\Models\Department;
 use App\Models\Faculty;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 /**
  * Populates the app with realistic, hierarchically-consistent test data:
  * 3 schools, each with 3 faculties, each with 3 departments, each with
- * 20 students, 1 HOD and 2 Lecturers, plus 1 Admin and 1 Exam Officer
- * per school.
+ * 20 students, plus 1 Admin and 1 Exam Officer per school.
  *
  * Every record is keyed on a deterministic, human-readable identifier
  * (slug, matric number, email, etc.) and looked up before it is created,
@@ -60,15 +59,8 @@ class TestDataSeeder extends Seeder
 
     private const STUDENTS_PER_DEPARTMENT = 20;
 
-    private const LECTURERS_PER_DEPARTMENT = 2;
-
     public function run(): void
     {
-        $adminRole = Role::firstOrCreate(['name' => 'Admin']);
-        $examOfficerRole = Role::firstOrCreate(['name' => 'Exam Officer']);
-        $hodRole = Role::firstOrCreate(['name' => 'HOD']);
-        $lecturerRole = Role::firstOrCreate(['name' => 'Lecturer']);
-
         foreach (self::SCHOOLS as $schoolIndex => $schoolName) {
             $school = $this->findOrCreateSchool($schoolName);
             LevelSeeder::seedSchool($school);
@@ -90,13 +82,11 @@ class TestDataSeeder extends Seeder
                     );
 
                     $this->findOrCreateStudents($school, $department, $code, $schoolIndex + 1);
-                    $this->findOrCreateHod($school, $department, $hodRole, $code, $schoolIndex + 1);
-                    $this->findOrCreateLecturers($school, $department, $lecturerRole, $code, $schoolIndex + 1);
                 }
             }
 
-            $this->findOrCreateStaff($school, $adminRole, 'admin', $schoolIndex + 1);
-            $this->findOrCreateStaff($school, $examOfficerRole, 'examofficer', $schoolIndex + 1);
+            $this->findOrCreateStaff($school, UserRole::Admin, 'admin', $schoolIndex + 1);
+            $this->findOrCreateStaff($school, UserRole::ExamOfficer, 'examofficer', $schoolIndex + 1);
         }
     }
 
@@ -136,7 +126,7 @@ class TestDataSeeder extends Seeder
         }
     }
 
-    private function findOrCreateStaff(School $school, Role $role, string $emailPrefix, int $schoolIndex, ?Department $department = null): User
+    private function findOrCreateStaff(School $school, UserRole $role, string $emailPrefix, int $schoolIndex, ?Department $department = null): User
     {
         $email = $emailPrefix.$schoolIndex.'@'.Str::slug($school->name).'.test';
 
@@ -151,31 +141,12 @@ class TestDataSeeder extends Seeder
                 'school_id' => $school->id,
                 'department_id' => $department?->id,
                 'email' => $email,
+                'role' => $role,
             ]);
+        } elseif ($user->role !== $role) {
+            $user->update(['role' => $role]);
         }
-
-        $user->roles()->syncWithoutDetaching([$role->id]);
 
         return $user;
-    }
-
-    private function findOrCreateHod(School $school, Department $department, Role $role, string $departmentCode, int $schoolIndex): void
-    {
-        $emailPrefix = 'hod-'.Str::lower($departmentCode).'-';
-
-        $hod = $this->findOrCreateStaff($school, $role, $emailPrefix, $schoolIndex, $department);
-
-        if ($department->hod_id !== $hod->id) {
-            $department->update(['hod_id' => $hod->id]);
-        }
-    }
-
-    private function findOrCreateLecturers(School $school, Department $department, Role $role, string $departmentCode, int $schoolIndex): void
-    {
-        for ($n = 1; $n <= self::LECTURERS_PER_DEPARTMENT; $n++) {
-            $emailPrefix = 'lecturer-'.Str::lower($departmentCode).'-'.$n.'-';
-
-            $this->findOrCreateStaff($school, $role, $emailPrefix, $schoolIndex, $department);
-        }
     }
 }

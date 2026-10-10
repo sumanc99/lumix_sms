@@ -111,7 +111,7 @@ it('keeps allocated courses but lets a student remove the ones they added', func
 
 it('submits, then approves the whole list and locks it', function () {
     ['submission' => $submission, 'course' => $course, 'department' => $d, 'school' => $school] = registrationScenario();
-    $hod = User::factory()->create(['school_id' => $school->id, 'department_id' => $d->id]);
+    $admin = User::factory()->create(['school_id' => $school->id, 'department_id' => $d->id]);
 
     expect(fn () => $submission->submit())->toThrow(DomainException::class); // empty list
 
@@ -123,21 +123,21 @@ it('submits, then approves the whole list and locks it', function () {
     expect($submission->status)->toBe('submitted')
         ->and(fn () => $submission->addCourse($course($d, '200L')))->toThrow(DomainException::class);
 
-    $submission->approve($hod);
+    $submission->approve($admin);
 
     expect($submission->fresh()->status)->toBe('approved')
         ->and($submission->registrations()->where('status', 'approved')->count())->toBe(2)
-        ->and($submission->registrations()->where('approved_by', $hod->id)->count())->toBe(2)
-        ->and(fn () => $submission->approve($hod))->toThrow(DomainException::class);
+        ->and($submission->registrations()->where('approved_by', $admin->id)->count())->toBe(2)
+        ->and(fn () => $submission->approve($admin))->toThrow(DomainException::class);
 });
 
 it('sends a rejected list back to the student, who can edit and resubmit', function () {
     ['submission' => $submission, 'course' => $course, 'department' => $d, 'school' => $school] = registrationScenario();
-    $hod = User::factory()->create(['school_id' => $school->id, 'department_id' => $d->id]);
+    $admin = User::factory()->create(['school_id' => $school->id, 'department_id' => $d->id]);
 
     $submission->addCourse($course($d, '200L'));
     $submission->submit();
-    $submission->reject($hod, 'Missing a core course.');
+    $submission->reject($admin, 'Missing a core course.');
 
     expect($submission->status)->toBe('rejected')
         ->and($submission->rejection_reason)->toBe('Missing a core course.')

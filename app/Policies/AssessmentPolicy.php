@@ -9,7 +9,7 @@ class AssessmentPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isLecturer() || $user->isExamOfficer() || $user->isHod();
+        return $user->isAdmin() || $user->isExamOfficer();
     }
 
     public function view(User $user, Assessment $assessment): bool
@@ -27,8 +27,8 @@ class AssessmentPolicy
     }
 
     /**
-     * Lecturer-recorded, still open, and the user may record marks of that type
-     * for the course. CBT assessments are managed by their CBT.
+     * Manually recorded, still open, and the user may record marks of that
+     * type for the course. CBT assessments are managed by their CBT.
      */
     public function update(User $user, Assessment $assessment): bool
     {

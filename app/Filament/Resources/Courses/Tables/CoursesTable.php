@@ -30,9 +30,6 @@ class CoursesTable
                 IconColumn::make('is_elective')
                     ->label('Elective')
                     ->boolean(),
-                TextColumn::make('lecturers.name')
-                    ->badge()
-                    ->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('semester')

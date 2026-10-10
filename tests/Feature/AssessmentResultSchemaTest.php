@@ -25,10 +25,10 @@ function assessmentScenario(): array
     return compact('school', 'course', 'session', 'assessment', 'registration');
 }
 
-it('defines a lecturer-recorded test by default and a CBT assessment from its CBT', function () {
+it('defines a manually-recorded test by default and a CBT assessment from its CBT', function () {
     ['course' => $course, 'session' => $session, 'assessment' => $assessment] = assessmentScenario();
 
-    expect($assessment->type)->toBe('test')->and($assessment->source)->toBe('lecturer')->and($assessment->cbt_test_id)->toBeNull();
+    expect($assessment->type)->toBe('test')->and($assessment->source)->toBe('manual')->and($assessment->cbt_test_id)->toBeNull();
 
     $cbt = CbtTest::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'type' => 'exam']);
     $cbtAssessment = Assessment::create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'title' => 'CBT Exam', 'max_score' => 60, 'cbt_test_id' => $cbt->id, 'type' => 'test']);

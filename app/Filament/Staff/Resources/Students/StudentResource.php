@@ -46,76 +46,24 @@ class StudentResource extends Resource
     }
 
     /**
-     * Mirrors StudentPolicy::isWithinScope() - only HOD, Lecturer and Exam
-     * Officer ever reach this resource (the staff panel is gated to those
-     * three roles). Exam Officer sees the whole school, HOD is limited to
-     * their own department, and Lecturer is limited to students with an
-     * approved registration on a course they teach. This is what actually
-     * keeps the index table, and record resolution for the edit route,
-     * scoped - the policy is what stops a direct URL to an out-of-scope
-     * record even if this query were ever misconfigured.
+     * Mirrors StudentPolicy::isWithinScope() - only Admin and Exam Officer
+     * ever reach this resource (the staff panel is gated to those two
+     * roles), and both see every student of their own school unconditionally.
      */
     public static function getEloquentQuery(): Builder
     {
-        $user = auth()->user();
-
-        $query = parent::getEloquentQuery()->where('school_id', $user->school_id);
-
-        if ($user->isExamOfficer()) {
-            return $query;
-        }
-
-        $hasScope = false;
-
-        $query->where(function (Builder $scoped) use ($user, &$hasScope) {
-            if ($user->isHod() && $user->department_id !== null) {
-                $scoped->orWhere('department_id', $user->department_id);
-                $hasScope = true;
-            }
-
-            if ($user->isLecturer()) {
-                $courseIds = $user->coursesTaught()->pluck('courses.id');
-
-                $scoped->orWhereHas('courseRegistrations', function (Builder $registrations) use ($courseIds) {
-                    $registrations->where('status', 'approved')->whereIn('course_id', $courseIds);
-                });
-                $hasScope = true;
-            }
-        });
-
-        if (! $hasScope) {
-            $query->whereRaw('1 = 0');
-        }
-
-        return $query;
+        return parent::getEloquentQuery()->where('school_id', auth()->user()->school_id);
     }
 
     /**
-     * The one department an HOD works in, or null for staff who span
-     * departments (Exam Officer, Lecturer) - those pick a department first.
-     */
-    public static function getFixedDepartmentId(): ?int
-    {
-        return auth()->user()->getSingleDepartmentId();
-    }
-
-    /**
-     * A department of the user's school that has students this user may see
-     * (an HOD's own department is always allowed), otherwise a 404.
+     * A department of the user's school, otherwise a 404. Both roles here
+     * see the whole school, so any department of it is navigable.
      */
     public static function resolveDepartment(int|string $id): Department
     {
-        $department = Department::query()
+        return Department::query()
             ->where('school_id', auth()->user()->school_id)
             ->findOrFail($id);
-
-        abort_unless(
-            $department->getKey() === auth()->user()->department_id
-                || static::getEloquentQuery()->where('department_id', $department->getKey())->exists(),
-            404,
-        );
-
-        return $department;
     }
 
     /**
@@ -158,21 +106,19 @@ class StudentResource extends Resource
     }
 
     /**
-     * HOD action: give the students of their own department (optionally one
-     * level) their core courses for the current session. Authorised again on
-     * the server, not just hidden in the UI.
+     * Gives the students of a department (optionally one level) their core
+     * courses for the current session. The department is resolved against
+     * the user's own school (resolveDepartment() 404s otherwise), so this is
+     * safe for any department an Admin or Exam Officer can reach.
      */
     public static function makeAllocateAction(int $departmentId, ?string $levelCode = null): Action
     {
         return Action::make('allocateCourses')
             ->label('Allocate core courses')
             ->icon(Heroicon::OutlinedClipboardDocumentList)
-            ->visible(fn (): bool => static::getFixedDepartmentId() === $departmentId)
             ->requiresConfirmation()
             ->modalDescription('Adds each student\'s core courses to their draft course list for the current session. Lists already submitted or approved are not changed.')
             ->action(function () use ($departmentId, $levelCode): void {
-                abort_unless(static::getFixedDepartmentId() === $departmentId, 403);
-
                 $user = auth()->user();
                 $session = AcademicSession::currentFor($user->school_id);
 
@@ -195,20 +141,16 @@ class StudentResource extends Resource
     }
 
     /**
-     * HOD action: download a PDF of the students in their own department at
-     * one level. Authorised again on the server, and the list is built from
-     * this resource's scoped query, so it can only ever contain the HOD's own
-     * department (and school) at the chosen level.
+     * Downloads a PDF of the students in one department at one level. The
+     * list is built from this resource's scoped query, so it can only ever
+     * contain students of the user's own school.
      */
     public static function makePrintListAction(int $departmentId, string $levelCode): Action
     {
         return Action::make('printStudentList')
             ->label('Print student list')
             ->icon(Heroicon::OutlinedPrinter)
-            ->visible(fn (): bool => static::getFixedDepartmentId() === $departmentId)
             ->action(function () use ($departmentId, $levelCode) {
-                abort_unless(static::getFixedDepartmentId() === $departmentId, 403);
-
                 $department = static::resolveDepartment($departmentId);
                 $levelName = Level::optionsForSchool($department->school_id)[$levelCode] ?? $levelCode;
 

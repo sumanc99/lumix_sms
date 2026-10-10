@@ -34,7 +34,7 @@ class SelectDepartment extends CbtStepPage
             'count' => $row['courses'],
             'unit' => 'Course',
             'url' => CbtTestResource::getUrl('levels', ['department' => $row['key']]),
-            'badge' => $this->pendingBadge($row['pending']),
+            'badge' => null,
         ]);
     }
 }

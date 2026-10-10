@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\Role;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
 
@@ -12,8 +12,7 @@ test('login screen can be rendered', function () {
 });
 
 test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::firstOrCreate(['name' => 'Lecturer']));
+    $user = User::factory()->create(['role' => UserRole::ExamOfficer]);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,

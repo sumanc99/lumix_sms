@@ -32,7 +32,6 @@ class CbtTestsTable
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         CbtTest::LIVE => 'success',
-                        CbtTest::PENDING_REVIEW => 'warning',
                         CbtTest::CLOSED => 'gray',
                         default => 'info',
                     })
@@ -42,7 +41,6 @@ class CbtTestsTable
                 SelectFilter::make('status')
                     ->options([
                         CbtTest::DRAFT => 'Draft',
-                        CbtTest::PENDING_REVIEW => 'Waiting for review',
                         CbtTest::LIVE => 'Live',
                         CbtTest::CLOSED => 'Closed',
                     ]),
@@ -51,9 +49,8 @@ class CbtTestsTable
                 ViewAction::make(),
                 EditAction::make(),
                 CbtTestActions::importQuestions()->color('primary'),
-                CbtTestActions::submitForReview(),
-                CbtTestActions::submitAndApprove(),
-                ActionGroup::make([...CbtTestActions::review(), CbtTestActions::close(), CbtTestActions::reopen(), CbtTestActions::reschedule(), CbtTestActions::downloadScores('pdf'), CbtTestActions::downloadScores('xlsx'), DeleteAction::make()]),
+                CbtTestActions::publish(),
+                ActionGroup::make([CbtTestActions::close(), CbtTestActions::reopen(), CbtTestActions::reschedule(), CbtTestActions::downloadScores('pdf'), CbtTestActions::downloadScores('xlsx'), DeleteAction::make()]),
             ]);
     }
 }

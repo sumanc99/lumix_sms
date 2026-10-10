@@ -8,10 +8,10 @@ use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\Department;
 use App\Models\Faculty;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 
@@ -22,15 +22,13 @@ function courseSheetScenario(): array
     $faculty = Faculty::factory()->create(['school_id' => $school->id, 'name' => 'Faculty of Science']);
     $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science']);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'name' => '2026/2027 - First Semester', 'semester' => 'first']);
-    $role = Role::firstOrCreate(['name' => 'Lecturer']);
 
-    $lecturer = fn (string $name) => tap(User::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'name' => $name]), fn (User $u) => $u->roles()->attach($role));
+    $staff = fn (UserRole $role, string $name) => User::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'name' => $name, 'role' => $role]);
 
     $course = Course::factory()->create([
         'school_id' => $school->id, 'department_id' => $department->id, 'level_code' => '200L', 'code' => 'CSC201', 'title' => 'Data Structures',
     ]);
-    $mine = $lecturer('Dr. Ada Eze');
-    $course->assignLecturers([$mine->id]);
+    $officer = $staff(UserRole::ExamOfficer, 'Dr. Ada Eze');
 
     $register = function (string $name, string $status = 'approved', ?Course $for = null, ?AcademicSession $in = null) use ($school, $department, $course, $session): Student {
         $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L', 'name' => $name]);
@@ -41,11 +39,11 @@ function courseSheetScenario(): array
         return $student;
     };
 
-    return compact('school', 'faculty', 'department', 'session', 'course', 'mine', 'lecturer', 'register');
+    return compact('school', 'faculty', 'department', 'session', 'course', 'officer', 'staff', 'register');
 }
 
 it('lists the course details and only the approved students of that course and session, by name', function () {
-    ['course' => $course, 'mine' => $lecturer, 'register' => $register, 'school' => $school] = courseSheetScenario();
+    ['course' => $course, 'officer' => $officer, 'register' => $register, 'school' => $school] = courseSheetScenario();
     $register('Zainab Bello');
     $register('Ada Obi');
     $register('Pending Student', 'pending');
@@ -53,73 +51,55 @@ it('lists the course details and only the approved students of that course and s
     $register('Other Course Student', 'approved', Course::factory()->create(['school_id' => $school->id, 'department_id' => $course->department_id, 'level_code' => '200L']));
     $register('Old Session Student', 'approved', null, AcademicSession::factory()->create(['school_id' => $school->id]));
 
-    $sheet = app(BuildCourseSheet::class)->handle($course, $lecturer);
+    $sheet = app(BuildCourseSheet::class)->handle($course, $officer);
 
     expect($sheet['students']->pluck('name')->all())->toBe(['Ada Obi', 'Zainab Bello'])
         ->and($sheet)->toMatchArray([
             'schoolName' => 'Crestwood University', 'faculty' => 'Faculty of Science', 'department' => 'Computer Science',
-            'courseCode' => 'CSC201', 'courseTitle' => 'Data Structures', 'lecturerName' => 'Dr. Ada Eze',
+            'courseCode' => 'CSC201', 'courseTitle' => 'Data Structures', 'preparedByName' => 'Dr. Ada Eze',
             'session' => '2026/2027 - First Semester', 'semester' => 'First Semester', 'level' => '200 Level', 'showDepartment' => false,
         ]);
 });
 
 it('labels shared electives and shows each student\'s department', function () {
-    ['school' => $school, 'faculty' => $faculty, 'mine' => $lecturer, 'register' => $register] = courseSheetScenario();
+    ['school' => $school, 'faculty' => $faculty, 'officer' => $officer, 'register' => $register] = courseSheetScenario();
     $facultyElective = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id, 'level_code' => '200L']);
     $schoolElective = Course::factory()->schoolElective()->create(['school_id' => $school->id, 'level_code' => '200L']);
-    $facultyElective->assignLecturers([$lecturer->id]);
-    $schoolElective->assignLecturers([$lecturer->id]);
     $register('Elective Student', 'approved', $schoolElective);
 
-    $forFaculty = app(BuildCourseSheet::class)->handle($facultyElective, $lecturer);
-    $forSchool = app(BuildCourseSheet::class)->handle($schoolElective, $lecturer);
+    $forFaculty = app(BuildCourseSheet::class)->handle($facultyElective, $officer);
+    $forSchool = app(BuildCourseSheet::class)->handle($schoolElective, $officer);
 
     expect($forFaculty)->toMatchArray(['faculty' => 'Faculty of Science', 'department' => 'Faculty elective (shared)', 'showDepartment' => true])
         ->and($forSchool)->toMatchArray(['faculty' => 'All faculties', 'department' => 'School-wide elective', 'showDepartment' => true])
         ->and($forSchool['students']->first()['department'])->toBe('Computer Science');
 });
 
-it('lets every lecturer assigned to the course generate it, and nobody else', function () {
-    ['course' => $course, 'mine' => $mine, 'lecturer' => $lecturer, 'school' => $school, 'department' => $department] = courseSheetScenario();
-    $coLecturer = $lecturer('Dr. Co Lecturer');
-    $stranger = $lecturer('Dr. Not Assigned');
-    $course->assignLecturers([$mine->id, $coLecturer->id]);
-
-    $hod = User::factory()->create(['school_id' => $school->id, 'department_id' => $department->id]);
-    $hod->roles()->attach(Role::firstOrCreate(['name' => 'HOD']));
-    $foreign = User::factory()->create(['school_id' => School::factory()->create()->id]);
-    $foreign->roles()->attach(Role::firstWhere('name', 'Lecturer'));
+it('lets the Admin or Exam Officer of the course\'s school generate it, and nobody else', function () {
+    ['course' => $course, 'officer' => $officer, 'staff' => $staff, 'school' => $school] = courseSheetScenario();
+    $admin = $staff(UserRole::Admin, 'Dr. Admin');
+    $foreignOfficer = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::ExamOfficer]);
 
     $can = fn (User $u) => $u->can('generateSheets', $course);
 
-    expect($can($mine))->toBeTrue()
-        ->and($can($coLecturer))->toBeTrue()
-        ->and($can($stranger))->toBeFalse()
-        ->and($can($hod))->toBeFalse()
-        ->and($can($foreign))->toBeFalse()
-        ->and(fn () => app(BuildCourseSheet::class)->handle($course, $stranger))->toThrow(AuthorizationException::class)
-        ->and(app(BuildCourseSheet::class)->handle($course, $coLecturer)['lecturerName'])->toBe('Dr. Co Lecturer');
-});
-
-it('only counts the current session\'s assignment', function () {
-    ['course' => $course, 'mine' => $mine, 'school' => $school] = courseSheetScenario();
-
-    AcademicSession::factory()->create(['school_id' => $school->id, 'is_current' => true]); // a new semester starts
-
-    expect($mine->can('generateSheets', $course))->toBeFalse();
+    expect($can($officer))->toBeTrue()
+        ->and($can($admin))->toBeTrue()
+        ->and($can($foreignOfficer))->toBeFalse()
+        ->and(fn () => app(BuildCourseSheet::class)->handle($course, $foreignOfficer))->toThrow(AuthorizationException::class)
+        ->and(app(BuildCourseSheet::class)->handle($course, $admin)['preparedByName'])->toBe('Dr. Admin');
 });
 
 it('has nothing to list without a current session', function () {
-    ['course' => $course, 'mine' => $mine, 'session' => $session] = courseSheetScenario();
+    ['course' => $course, 'officer' => $officer, 'session' => $session] = courseSheetScenario();
     $session->update(['is_current' => false]);
 
-    expect(fn () => app(BuildCourseSheet::class)->handle($course, $mine))->toThrow(AuthorizationException::class);
+    expect(fn () => app(BuildCourseSheet::class)->handle($course, $officer))->toThrow(DomainException::class);
 });
 
 it('builds A4 PDFs of the attendance and CA sheets with the chosen columns', function () {
-    ['course' => $course, 'mine' => $lecturer, 'register' => $register] = courseSheetScenario();
+    ['course' => $course, 'officer' => $officer, 'register' => $register] = courseSheetScenario();
     $register('Ada Obi');
-    $sheet = app(BuildCourseSheet::class)->handle($course, $lecturer);
+    $sheet = app(BuildCourseSheet::class)->handle($course, $officer);
     $generator = app(GenerateCourseSheetPdf::class);
 
     $attendance = view('pdf.attendance-sheet', $sheet + ['dates' => 8])->render();
@@ -133,10 +113,10 @@ it('builds A4 PDFs of the attendance and CA sheets with the chosen columns', fun
 });
 
 it('builds editable Excel files with real mark cells and live totals', function () {
-    ['course' => $course, 'mine' => $lecturer, 'register' => $register] = courseSheetScenario();
+    ['course' => $course, 'officer' => $officer, 'register' => $register] = courseSheetScenario();
     $register('Ada Obi');
     $register('Bola Ige');
-    $sheet = app(BuildCourseSheet::class)->handle($course, $lecturer);
+    $sheet = app(BuildCourseSheet::class)->handle($course, $officer);
 
     $sheetXml = function (string $path): string {
         $zip = new ZipArchive;
@@ -159,8 +139,8 @@ it('builds editable Excel files with real mark cells and live totals', function 
 });
 
 it('names the files after the sheet, course and session', function () {
-    ['course' => $course, 'mine' => $lecturer] = courseSheetScenario();
-    $sheet = app(BuildCourseSheet::class)->handle($course, $lecturer);
+    ['course' => $course, 'officer' => $officer] = courseSheetScenario();
+    $sheet = app(BuildCourseSheet::class)->handle($course, $officer);
 
     expect(BuildCourseSheet::fileName('attendance-sheet', $sheet, 'pdf'))->toBe('attendance-sheet-csc201-20262027-first-semester.pdf')
         ->and(BuildCourseSheet::fileName('ca-sheet', $sheet, 'xlsx'))->toBe('ca-sheet-csc201-20262027-first-semester.xlsx');

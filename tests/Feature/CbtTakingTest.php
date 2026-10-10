@@ -17,10 +17,10 @@ use App\Models\CbtQuestion;
 use App\Models\CbtTest;
 use App\Models\Course;
 use App\Models\CourseRegistration;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Support\Str;
 
 /**
@@ -32,7 +32,7 @@ function takingScenario(array $cbtOverrides = []): array
     $school = School::factory()->create();
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id]);
     $course = Course::factory()->create(['school_id' => $school->id, 'code' => 'CSC201', 'level_code' => null]);
-    $officer = tap(User::factory()->create(['school_id' => $school->id]), fn (User $u) => $u->roles()->attach(Role::firstOrCreate(['name' => 'Exam Officer'])));
+    $officer = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::ExamOfficer]);
 
     $cbt = CbtTest::factory()->create($cbtOverrides + [
         'course_id' => $course->id, 'academic_session_id' => $session->id, 'title' => 'Mid CBT', 'type' => 'test',
@@ -52,8 +52,7 @@ function takingScenario(array $cbtOverrides = []): array
     $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $course->department_id]);
     $registration = CourseRegistration::factory()->approved()->create(['student_id' => $student->id, 'course_id' => $course->id, 'academic_session_id' => $session->id]);
 
-    $cbt->submitForReview();
-    $cbt->fresh()->approve($officer);
+    $cbt->publish($officer);
 
     return ['school' => $school, 'session' => $session, 'course' => $course, 'cbt' => $cbt->fresh(), 'questions' => $questions, 'student' => $student, 'registration' => $registration, 'officer' => $officer];
 }
@@ -644,11 +643,11 @@ it('refuses to approve a CBT whose title an assessment of the course already use
 
     $clash = CbtTest::factory()->create([
         'course_id' => $s['course']->id, 'academic_session_id' => $s['session']->id, 'title' => 'CA1', 'type' => 'test',
-        'duration_minutes' => 30, 'status' => 'pending_review', 'created_by' => $s['officer']->id,
+        'duration_minutes' => 30, 'status' => 'draft', 'created_by' => $s['officer']->id,
     ]);
 
     expect($clash->readinessProblems())->toHaveCount(1)->and($clash->readinessProblems()[0])->toContain('"CA1" is already used')
-        ->and(fn () => $clash->approve($s['officer']))->toThrow(DomainException::class, 'already used');
+        ->and(fn () => $clash->publish($s['officer']))->toThrow(DomainException::class, 'already used');
 
     $clash->update(['title' => 'CA1 (Retake)']);
 

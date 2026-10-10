@@ -6,11 +6,10 @@ use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Level;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
-use Database\Seeders\RolePermissionSeeder;
+use App\Models\UserRole;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 
@@ -23,7 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 */
 
 /**
- * @return array{school: School, faculty: Faculty, department: Department, student: Student, staff: User}
+ * @return array{school: School, faculty: Faculty, department: Department, student: Student}
  */
 function isolatedSchool(): array
 {
@@ -32,23 +31,16 @@ function isolatedSchool(): array
     $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id]);
     $level = Level::factory()->create(['school_id' => $school->id]);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id]);
-    $course = Course::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level_code' => $level->code]);
+    Course::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level_code' => $level->code]);
     $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => $level->code]);
     CourseRegistrationSubmission::factory()->create(['student_id' => $student->id, 'academic_session_id' => $session->id, 'status' => CourseRegistrationSubmission::SUBMITTED]);
 
-    $staff = User::factory()->staff()->create(['school_id' => $school->id, 'department_id' => $department->id]);
-    $staff->roles()->attach(Role::firstOrCreate(['name' => 'Lecturer']));
-    $course->assignLecturers([$staff->id]);
-
-    return compact('school', 'faculty', 'department', 'student', 'staff');
+    return compact('school', 'faculty', 'department', 'student');
 }
 
-function signedInAs(string $role, School $school, ?Department $department = null): User
+function signedInAs(UserRole $role, School $school): User
 {
-    $user = User::factory()->staff()->create(['school_id' => $school->id, 'department_id' => $department?->id]);
-    $user->roles()->attach(Role::firstOrCreate(['name' => $role]));
-
-    return $user;
+    return User::factory()->staff()->create(['school_id' => $school->id, 'role' => $role]);
 }
 
 function schoolOf(Model $row): ?int
@@ -56,12 +48,11 @@ function schoolOf(Model $row): ?int
     return $row->school_id ?? $row->student?->school_id ?? $row->course?->school_id;
 }
 
-it('binds every Admin- and Staff-panel resource query to the signed-in user\'s school', function (string $panel, string $role, bool $needsDepartment) {
-    $this->seed(RolePermissionSeeder::class);
+it('binds every Admin- and Staff-panel resource query to the signed-in user\'s school', function (string $panel, UserRole $role) {
     $mine = isolatedSchool();
     isolatedSchool();
 
-    $user = signedInAs($role, $mine['school'], $needsDepartment ? $mine['department'] : null);
+    $user = signedInAs($role, $mine['school']);
     $this->actingAs($user);
     Filament::setCurrentPanel($panel);
 
@@ -74,18 +65,16 @@ it('binds every Admin- and Staff-panel resource query to the signed-in user\'s s
             ->toBeTrue("{$resource} does not scope its query to the signed-in user's school");
     }
 })->with([
-    'Admin panel as School Admin' => ['admin', 'Admin', false],
-    'Staff panel as Exam Officer' => ['staff', 'Exam Officer', false],
-    'Staff panel as HOD' => ['staff', 'HOD', true],
-    'Staff panel as Lecturer' => ['staff', 'Lecturer', true],
+    'Admin panel as School Admin' => ['admin', UserRole::Admin],
+    'Staff panel as Exam Officer' => ['staff', UserRole::ExamOfficer],
+    'Staff panel as School Admin' => ['staff', UserRole::Admin],
 ]);
 
-it('never returns another school\'s rows from an Admin- or Staff-panel resource', function (string $panel, string $role, bool $needsDepartment) {
-    $this->seed(RolePermissionSeeder::class);
+it('never returns another school\'s rows from an Admin- or Staff-panel resource', function (string $panel, UserRole $role) {
     $mine = isolatedSchool();
-    $other = isolatedSchool();
+    isolatedSchool();
 
-    $user = signedInAs($role, $mine['school'], $needsDepartment ? $mine['department'] : null);
+    $user = signedInAs($role, $mine['school']);
     $this->actingAs($user);
     Filament::setCurrentPanel($panel);
 
@@ -101,8 +90,7 @@ it('never returns another school\'s rows from an Admin- or Staff-panel resource'
 
     expect($rowsSeen)->toBeGreaterThan(0);
 })->with([
-    'Admin panel as School Admin' => ['admin', 'Admin', false],
-    'Staff panel as Exam Officer' => ['staff', 'Exam Officer', false],
-    'Staff panel as HOD' => ['staff', 'HOD', true],
-    'Staff panel as Lecturer' => ['staff', 'Lecturer', true],
+    'Admin panel as School Admin' => ['admin', UserRole::Admin],
+    'Staff panel as Exam Officer' => ['staff', UserRole::ExamOfficer],
+    'Staff panel as School Admin' => ['staff', UserRole::Admin],
 ]);

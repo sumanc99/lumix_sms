@@ -14,7 +14,7 @@ use DomainException;
  * Builds a student's official record of their approved courses for one
  * session (semester). The student, session and courses all come from the
  * student's own course list, so it can only ever describe that student, and
- * only courses whose registration has been approved (by the HOD or Admin).
+ * only courses whose registration has been approved (by the Admin).
  * The school's name and logo come from its record.
  */
 class GenerateApprovedCoursesPdf
@@ -35,7 +35,7 @@ class GenerateApprovedCoursesPdf
             throw new DomainException('Only an approved course registration can be printed.');
         }
 
-        $student = $submission->student->loadMissing(['school', 'faculty', 'department.hod']);
+        $student = $submission->student->loadMissing(['school', 'faculty', 'department']);
         $session = $submission->academicSession;
         $school = $student->school;
         $levelName = Level::optionsForSchool($student->school_id)[$student->level] ?? ($student->level ?: '—');
@@ -57,7 +57,7 @@ class GenerateApprovedCoursesPdf
                 },
             ]);
 
-        $hod = $student->department?->hod;
+        $approver = $submission->reviewer;
 
         return [
             'schoolName' => $school->name,
@@ -73,19 +73,19 @@ class GenerateApprovedCoursesPdf
             'totalUnits' => $courses->sum('units'),
             'approvedOn' => ($submission->reviewed_at ?? now())->format('j F Y'),
             'printedOn' => now()->format('j F Y'),
-            'hodName' => $hod?->name,
-            'signatureImage' => $this->hodSignatureFor($hod),
+            'approverName' => $approver?->name,
+            'signatureImage' => $this->approverSignatureFor($approver),
         ];
     }
 
     /**
-     * The HOD's signature as an inline image for the signature area, or null
-     * to leave the space blank for signing by hand. The document already
-     * shows an image here when one is returned, so storing signatures on
-     * users later only means returning them from this method (as a data URI,
-     * like the school logo) - the layout does not change.
+     * The approving Admin's signature as an inline image for the signature
+     * area, or null to leave the space blank for signing by hand. The
+     * document already shows an image here when one is returned, so storing
+     * signatures on users later only means returning them from this method
+     * (as a data URI, like the school logo) - the layout does not change.
      */
-    protected function hodSignatureFor(?User $hod): ?string
+    protected function approverSignatureFor(?User $approver): ?string
     {
         return null;
     }

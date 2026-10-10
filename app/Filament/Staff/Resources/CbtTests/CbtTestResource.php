@@ -59,10 +59,7 @@ class CbtTestResource extends Resource
     }
 
     /**
-     * An Admin sees every CBT of their own school, drafts included. A Lecturer
-     * sees the CBTs of the courses they teach (their own drafts included). The
-     * Exam Officer sees every CBT of their school that has been submitted; a
-     * lecturer's unsubmitted drafts are not theirs to see.
+     * An Admin or Exam Officer sees every CBT of their own school, drafts included.
      */
     public static function getEloquentQuery(): Builder
     {
@@ -70,53 +67,17 @@ class CbtTestResource extends Resource
 
         return parent::getEloquentQuery()
             ->with('course')
-            ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $user->school_id))
-            ->where(function (Builder $scope) use ($user): void {
-                $scope->whereRaw('1 = 0');
-
-                if ($user->isAdmin()) {
-                    $scope->orWhereRaw('1 = 1');
-                }
-
-                if ($user->isLecturer()) {
-                    $scope->orWhereHas('course.lecturers', fn (Builder $lecturers) => $lecturers->where('users.id', $user->id));
-                }
-
-                if ($user->isExamOfficer()) {
-                    $scope->orWhere('status', '!=', CbtTest::DRAFT);
-                }
-            });
+            ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $user->school_id));
     }
 
     /**
-     * The courses this user can reach CBTs through. An Admin: every course of
-     * their school. A Lecturer: the courses they teach this semester (even
-     * with no CBT yet, so they can write the first). An Exam Officer: the
-     * school's courses that have a submitted CBT.
+     * The courses this user can reach CBTs through: every course of their school.
      *
      * @return Builder<Course>
      */
     public static function getVisibleCoursesQuery(): Builder
     {
-        $user = auth()->user();
-
-        return Course::query()
-            ->where('school_id', $user->school_id)
-            ->where(function (Builder $scope) use ($user): void {
-                $scope->whereRaw('1 = 0');
-
-                if ($user->isAdmin()) {
-                    $scope->orWhereRaw('1 = 1');
-                }
-
-                if ($user->isLecturer()) {
-                    $scope->orWhereHas('lecturers', fn (Builder $lecturers) => $lecturers->where('users.id', $user->id));
-                }
-
-                if ($user->isExamOfficer()) {
-                    $scope->orWhereHas('cbtTests', fn (Builder $cbts) => $cbts->where('status', '!=', CbtTest::DRAFT));
-                }
-            });
+        return Course::query()->where('school_id', auth()->user()->school_id);
     }
 
     public static function getDrillDown(): CbtDrillDown

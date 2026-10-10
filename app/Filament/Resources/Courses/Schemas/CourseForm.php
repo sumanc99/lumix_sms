@@ -2,11 +2,9 @@
 
 namespace App\Filament\Resources\Courses\Schemas;
 
-use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\Department;
 use App\Models\Level;
-use App\Models\User;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -101,19 +99,6 @@ class CourseForm
                     ->helperText('Core courses are allocated to students automatically; electives are chosen by the student.'),
                 Toggle::make('is_cbt')
                     ->label('Uses CBT'),
-                Select::make('lecturers')
-                    ->label('Lecturers (current session)')
-                    ->multiple()
-                    ->preload()
-                    ->searchable()
-                    ->options(fn (): array => User::query()
-                        ->where('school_id', auth()->user()->school_id)
-                        ->whereHas('roles', fn (Builder $roles) => $roles->where('name', 'Lecturer'))
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
-                    ->visible(fn (): bool => AcademicSession::currentFor(auth()->user()->school_id) !== null)
-                    ->helperText('Saved for the current session; earlier sessions keep their own lecturers.'),
             ]);
     }
 }

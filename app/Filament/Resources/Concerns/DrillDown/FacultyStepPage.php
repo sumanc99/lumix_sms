@@ -6,20 +6,10 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 
 /**
- * Step 1: faculties. Users who work in a single department (an HOD) skip
- * straight to that department's levels.
+ * Step 1: faculties.
  */
 abstract class FacultyStepPage extends DrillDownStepPage
 {
-    public function mount(): void
-    {
-        $departmentId = static::drillDownSource()->fixedDepartmentId();
-
-        if ($departmentId !== null) {
-            $this->redirect(static::getResource()::getUrl('levels', ['department' => $departmentId]));
-        }
-    }
-
     public function getTitle(): string|Htmlable
     {
         return static::getResource()::getNavigationLabel();

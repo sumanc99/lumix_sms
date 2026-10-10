@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * A student's whole course list for one session (semester), and the
  * workflow it moves through: draft -> submitted -> approved, or back to the
  * student as rejected. Registrations are only editable while it is a draft
- * or rejected; approval by the HOD locks the list.
+ * or rejected; approval by the Admin locks the list.
  */
 class CourseRegistrationSubmission extends Model
 {
@@ -118,7 +118,7 @@ class CourseRegistrationSubmission extends Model
      * Safe to re-run after a new core course is added: an already-approved
      * list is revisited and just the new course is added and approved into
      * it, leaving the rest of the list untouched. A list still submitted and
-     * awaiting the HOD's own review is left alone.
+     * awaiting the Admin's own review is left alone.
      *
      * @return array{students: int, courses: int}
      */
@@ -150,7 +150,7 @@ class CourseRegistrationSubmission extends Model
     }
 
     /**
-     * The pending registrations HOD bulk approval may touch: rows still
+     * The pending registrations Admin bulk approval may touch: rows still
      * pending, on lists that have actually been submitted for the session,
      * for students of this department and level in the department's own
      * school. Drafts, rejected lists and approved rows are never included.
@@ -279,7 +279,7 @@ class CourseRegistrationSubmission extends Model
      * skipped. Marks the whole list approved, so nothing is left half-done.
      * Unlike allocateCoreCourses(), this may also revisit an already-approved
      * list (to pick up a core course added after the first approval) - just
-     * not one still submitted and awaiting the HOD's own review.
+     * not one still submitted and awaiting the Admin's own review.
      */
     public function allocateAndApproveEligibleCourses(User $approver): int
     {
@@ -509,7 +509,7 @@ class CourseRegistrationSubmission extends Model
     /**
      * Looser than ensureEditable(): also allows an already-approved list
      * (the Admin's allocate-and-approve action may revisit it), but still
-     * refuses one submitted and awaiting the HOD's own review.
+     * refuses one submitted and awaiting the Admin's own review.
      */
     protected function ensureNotAwaitingReview(): void
     {

@@ -41,13 +41,6 @@ class DepartmentForm
                     ]),
                 TextInput::make('code')
                     ->maxLength(255),
-                Select::make('hod_id')
-                    ->label('Head of Department')
-                    ->relationship(
-                        'hod',
-                        'name',
-                        modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
-                    ),
             ]);
     }
 }

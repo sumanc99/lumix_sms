@@ -62,7 +62,7 @@ class SelectCourse extends CbtStepPage
             'count' => $row['cbts'],
             'unit' => 'CBT',
             'url' => CbtTestResource::getUrl('list', ['course' => $row['course']->id]),
-            'badge' => $this->pendingBadge($row['pending']),
+            'badge' => null,
         ]);
     }
 }

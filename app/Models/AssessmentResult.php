@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * A student's mark for one assessment. It belongs to the student's approved
  * registration for the course and session, so a mark cannot exist for a
- * student who is not registered. The source (lecturer or CBT) is the
+ * student who is not registered. The source (manual or CBT) is the
  * assessment's; cbt_attempt_id or assessment_import_id trace it back.
  */
 class AssessmentResult extends Model

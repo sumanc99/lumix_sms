@@ -33,33 +33,6 @@ it('belongs to a faculty', function () {
     expect($department->faculty->id)->toBe($faculty->id);
 });
 
-it('belongs to a hod', function () {
-    $school = School::factory()->create();
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $hod = User::factory()->staff()->create(['school_id' => $school->id]);
-
-    $department = Department::factory()->create([
-        'school_id' => $school->id,
-        'faculty_id' => $faculty->id,
-        'hod_id' => $hod->id,
-    ]);
-
-    expect($department->hod)->toBeInstanceOf(User::class);
-    expect($department->hod->id)->toBe($hod->id);
-});
-
-it('has a null hod when none is assigned', function () {
-    $school = School::factory()->create();
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-
-    $department = Department::factory()->create([
-        'school_id' => $school->id,
-        'faculty_id' => $faculty->id,
-    ]);
-
-    expect($department->hod)->toBeNull();
-});
-
 it('has many staff users', function () {
     $school = School::factory()->create();
     $faculty = Faculty::factory()->create(['school_id' => $school->id]);
@@ -109,24 +82,6 @@ it('has many courses', function () {
 
     expect($department->courses)->toHaveCount(2);
     expect($department->courses->first())->toBeInstanceOf(Course::class);
-});
-
-it('sets hod_id to null when the hod user is deleted, without deleting the department', function () {
-    $school = School::factory()->create();
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $hod = User::factory()->staff()->create(['school_id' => $school->id]);
-
-    $department = Department::factory()->create([
-        'school_id' => $school->id,
-        'faculty_id' => $faculty->id,
-        'hod_id' => $hod->id,
-    ]);
-
-    $hod->delete();
-    $department->refresh();
-
-    expect(Department::where('id', $department->id)->exists())->toBeTrue();
-    expect($department->hod_id)->toBeNull();
 });
 
 it('deletes its students, courses, and staff when the department is deleted', function () {

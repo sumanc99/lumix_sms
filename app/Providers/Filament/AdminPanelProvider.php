@@ -36,9 +36,9 @@ class AdminPanelProvider extends PanelProvider
                 'primary' => Color::Gray,
             ])
             ->navigationItems([
-                // CBTs live in the Staff panel's resource (shared with HOD/Lecturer/Exam
-                // Officer); an Admin reaches it from here instead of being asked to choose
-                // between panels at login (see ResolvePanelAccess::preferredPanel()).
+                // CBTs live in the Staff panel's resource (shared with Exam Officer); an
+                // Admin reaches it from here instead of being asked to choose between
+                // panels at login (see ResolvePanelAccess::preferredPanel()).
                 NavigationItem::make('CBT Tests')
                     ->url(fn (): string => route('filament.staff.resources.cbt-tests.index'))
                     ->icon(Heroicon::OutlinedComputerDesktop)

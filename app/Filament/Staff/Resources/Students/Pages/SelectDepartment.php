@@ -10,8 +10,7 @@ use Filament\Resources\Pages\Page;
 use Illuminate\Support\Collection;
 
 /**
- * Step 1 of Department -> Level -> Students. An HOD works in a single
- * department, so they skip straight to its levels.
+ * Step 1 of Department -> Level -> Students.
  */
 class SelectDepartment extends Page
 {
@@ -24,15 +23,6 @@ class SelectDepartment extends Page
     public static function canAccess(array $parameters = []): bool
     {
         return auth()->user()?->can('viewAny', Student::class) ?? false;
-    }
-
-    public function mount(): void
-    {
-        $departmentId = StudentResource::getFixedDepartmentId();
-
-        if ($departmentId !== null) {
-            $this->redirect(StudentResource::getUrl('levels', ['department' => $departmentId]));
-        }
     }
 
     /**

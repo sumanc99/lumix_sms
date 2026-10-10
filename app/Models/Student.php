@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\HasRolesAndPermissions;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +13,7 @@ use Illuminate\Validation\Rules\Unique;
 
 class Student extends Authenticatable implements FilamentUser
 {
-    use HasFactory, HasRolesAndPermissions, Notifiable;
+    use HasFactory, Notifiable;
 
     protected $fillable = [
         'school_id', 'department_id', 'matric_number', 'name',

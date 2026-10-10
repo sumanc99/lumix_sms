@@ -22,8 +22,8 @@ use Throwable;
  * imported together; rows that fail are skipped and reported by their row
  * number (the header is row 1); a question already in the CBT is skipped, so
  * a corrected file can be uploaded again without duplicating anything. The
- * user must be allowed to edit the CBT (an assigned lecturer, while it is a
- * draft). Runs in the request; no queue.
+ * user must be allowed to edit the CBT (the Admin or Exam Officer of its
+ * school, while it is a draft). Runs in the request; no queue.
  */
 class ImportCbtQuestions
 {

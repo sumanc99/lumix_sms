@@ -193,8 +193,8 @@ class ImportAssessmentMarks
                 continue;
             }
 
-            if ($assessment->source !== Assessment::SOURCE_LECTURER || $assessment->status !== Assessment::STATUS_OPEN) {
-                $errors[] = "\"{$assessment->title}\" has been finalized or is not lecturer-recorded, so its marks cannot be changed.";
+            if ($assessment->source !== Assessment::SOURCE_MANUAL || $assessment->status !== Assessment::STATUS_OPEN) {
+                $errors[] = "\"{$assessment->title}\" has been finalized or is not manually recorded, so its marks cannot be changed.";
             } elseif ((float) $assessment->max_score !== (float) $max) {
                 $errors[] = "The maximum for \"{$assessment->title}\" changed since this sheet was downloaded. Download a fresh sheet.";
             }

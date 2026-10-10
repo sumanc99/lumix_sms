@@ -4,6 +4,7 @@ use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Hash;
 
@@ -39,25 +40,15 @@ it('has a null school and department when not assigned', function () {
     expect($user->department)->toBeNull();
 });
 
-it('has the department it heads, if any', function () {
-    $school = School::factory()->create();
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $hod = User::factory()->staff()->create(['school_id' => $school->id]);
+it('casts role to the UserRole enum and exposes the matching isX() helper', function () {
+    $admin = User::factory()->create(['role' => UserRole::Admin]);
+    $officer = User::factory()->create(['role' => UserRole::ExamOfficer]);
+    $superAdmin = User::factory()->create(['role' => UserRole::SuperAdmin]);
 
-    $department = Department::factory()->create([
-        'school_id' => $school->id,
-        'faculty_id' => $faculty->id,
-        'hod_id' => $hod->id,
-    ]);
-
-    expect($hod->headedDepartment)->toBeInstanceOf(Department::class);
-    expect($hod->headedDepartment->id)->toBe($department->id);
-});
-
-it('has a null headedDepartment when the user is not an hod', function () {
-    $user = User::factory()->staff()->create();
-
-    expect($user->headedDepartment)->toBeNull();
+    expect($admin->role)->toBe(UserRole::Admin)
+        ->and($admin->isAdmin())->toBeTrue()->and($admin->isExamOfficer())->toBeFalse()->and($admin->isSuperAdmin())->toBeFalse()
+        ->and($officer->isExamOfficer())->toBeTrue()->and($officer->isAdmin())->toBeFalse()
+        ->and($superAdmin->isSuperAdmin())->toBeTrue()->and($superAdmin->isAdmin())->toBeFalse();
 });
 
 it('casts is_active to boolean', function () {

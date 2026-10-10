@@ -12,16 +12,17 @@ use App\Models\CbtQuestion;
 use App\Models\CbtTest;
 use App\Models\Course;
 use App\Models\CourseRegistration;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
- * A CBT (2 x 2-mark MCQ + 1 true/false = 5 marks, counting out of 20) that has been approved, taken by
- * two of three registered students, and closed. Ada scored 4/5 (16/20) and Bola 2/5 (8/20); Chi did not take it.
+ * A CBT (2 x 2-mark MCQ + 1 true/false = 5 marks, counting out of 20), published by the
+ * Exam Officer, taken by two of three registered students, and closed. Ada scored 4/5
+ * (16/20) and Bola 2/5 (8/20); Chi did not take it.
  */
 function closedCbtScenario(string $type = 'test'): array
 {
@@ -30,15 +31,11 @@ function closedCbtScenario(string $type = 'test'): array
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'semester' => 'first']);
     $course = Course::factory()->create(['school_id' => $school->id, 'level_code' => '200L', 'code' => 'CSC201']);
 
-    $user = fn (string $role, ?School $in = null, ?string $name = null) => tap(User::factory()->create(['school_id' => ($in ?? $school)->id, 'name' => $name ?? fake()->name()]), fn (User $u) => $u->roles()->attach(Role::firstOrCreate(['name' => $role])));
-    $lecturer = $user('Lecturer', null, 'Dr. Ada Eze');
-    $coLecturer = $user('Lecturer');
-    $otherLecturer = $user('Lecturer');
-    $officer = $user('Exam Officer');
-    $course->assignLecturers([$lecturer->id, $coLecturer->id]);
+    $user = fn (UserRole $role, ?School $in = null, ?string $name = null) => User::factory()->create(['school_id' => ($in ?? $school)->id, 'name' => $name ?? fake()->name(), 'role' => $role]);
+    $officer = $user(UserRole::ExamOfficer, null, 'Dr. Ada Eze');
 
     $cbt = CbtTest::factory()->create([
-        'course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $lecturer->id,
+        'course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $officer->id,
         'title' => 'Mid-semester CBT', 'type' => $type, 'max_score' => 20, 'status' => 'draft',
     ]);
 
@@ -71,27 +68,26 @@ function closedCbtScenario(string $type = 'test'): array
     $bola = $register('Bola Ige', 'CSC/1/002');
     $chi = $register('Chi Nwosu', 'CSC/1/003');
 
-    $cbt->submitForReview();
-    $cbt->fresh()->approve($officer);
+    $cbt->publish($officer);
     $attempt($ada->student, 2)->finalize();     // 4 of 5 -> 16 of 20
     $attempt($bola->student, 1)->finalize();    // 2 of 5 -> 8 of 20
     $cbt->fresh()->close($officer);
 
-    return compact('school', 'session', 'course', 'lecturer', 'coLecturer', 'otherLecturer', 'officer', 'ada', 'bola', 'chi', 'attempt', 'user') + ['cbt' => $cbt->fresh()];
+    return compact('school', 'session', 'course', 'officer', 'ada', 'bola', 'chi', 'attempt', 'user') + ['cbt' => $cbt->fresh()];
 }
 
 it('records the CBT lifecycle: who did what, when, and the status before and after', function () {
-    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer] = closedCbtScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = closedCbtScenario();
 
     $events = $cbt->events()->get();
 
-    expect($events->pluck('event')->all())->toBe(['created', 'submitted', 'approved', 'live', 'closed', 'finalized'])
-        ->and($events->pluck('user_id')->all())->toBe([$lecturer->id, null, $officer->id, $officer->id, $officer->id, $officer->id])
-        ->and($events[2]->from_status)->toBe('pending_review')->and($events[2]->to_status)->toBe('live')
-        ->and($events[4]->from_status)->toBe('live')->and($events[4]->to_status)->toBe('closed')
-        ->and($events[5]->meta['results'])->toBe(2)
+    expect($events->pluck('event')->all())->toBe(['created', 'published', 'closed', 'finalized'])
+        ->and($events->pluck('user_id')->all())->toBe([$officer->id, $officer->id, $officer->id, $officer->id])
+        ->and($events[1]->from_status)->toBe('draft')->and($events[1]->to_status)->toBe('live')
+        ->and($events[2]->from_status)->toBe('live')->and($events[2]->to_status)->toBe('closed')
+        ->and($events[3]->meta['results'])->toBe(2)
         ->and($events->every(fn ($e) => $e->created_at !== null))->toBeTrue()
-        ->and($events[2]->label())->toBe('CBT approved');
+        ->and($events[1]->label())->toBe('CBT published');
 });
 
 it('reopens a closed CBT, keeping every attempt and result exactly as they were, and records it', function () {
@@ -154,7 +150,7 @@ it('only lets students without an attempt take a reopened CBT, and never duplica
 
     $cbt->fresh()->reopen($officer, 'Second reopen.');
     expect($cbt->fresh()->reopen_count)->toBe(2)
-        ->and($cbt->fresh()->events()->pluck('event')->all())->toBe(['created', 'submitted', 'approved', 'live', 'closed', 'finalized', 'reopened', 'closed', 'finalized', 'reopened']);
+        ->and($cbt->fresh()->events()->pluck('event')->all())->toBe(['created', 'published', 'closed', 'finalized', 'reopened', 'closed', 'finalized', 'reopened']);
 });
 
 it('refuses to reopen unless the CBT is closed, current and given a reason', function () {
@@ -172,13 +168,13 @@ it('refuses to reopen unless the CBT is closed, current and given a reason', fun
     expect($cbt->fresh()->status)->toBe('closed')->and($cbt->fresh()->reopen_count)->toBe(0);
 });
 
-it('lets only the Exam Officer of the CBT\'s school reopen a closed CBT', function () {
-    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer, 'coLecturer' => $coLecturer, 'user' => $user] = closedCbtScenario();
-    $foreignOfficer = $user('Exam Officer', School::factory()->create());
+it('lets the Exam Officer or Admin of the CBT\'s school reopen a closed CBT', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'school' => $school, 'user' => $user] = closedCbtScenario();
+    $admin = $user(UserRole::Admin, $school);
+    $foreignOfficer = $user(UserRole::ExamOfficer, School::factory()->create());
 
     expect($officer->can('reopen', $cbt))->toBeTrue()
-        ->and($lecturer->can('reopen', $cbt))->toBeFalse()            // even the author
-        ->and($coLecturer->can('reopen', $cbt))->toBeFalse()
+        ->and($admin->can('reopen', $cbt))->toBeTrue()
         ->and($foreignOfficer->can('reopen', $cbt))->toBeFalse();
 
     $cbt->reopen($officer, 'Reason');
@@ -188,7 +184,7 @@ it('lets only the Exam Officer of the CBT\'s school reopen a closed CBT', functi
 
 it('lets an Admin update a reopened CBT\'s taking time, recording the change', function () {
     ['cbt' => $cbt, 'officer' => $officer, 'user' => $user, 'school' => $school] = closedCbtScenario();
-    $admin = $user('Admin', $school);
+    $admin = $user(UserRole::Admin, $school);
 
     $cbt->reopen($officer, 'A hall lost power during the exam.');   // clears ends_at
     $newEnd = now()->addDay()->toIso8601String();
@@ -212,18 +208,17 @@ it('refuses to reschedule a draft CBT, since the normal edit form already covers
         ->toThrow(DomainException::class, 'draft');
 });
 
-it('lets a lecturer download scores only for courses they teach, and the Exam Officer for their whole school', function () {
-    ['cbt' => $cbt, 'officer' => $officer, 'lecturer' => $lecturer, 'coLecturer' => $coLecturer, 'otherLecturer' => $otherLecturer, 'user' => $user] = closedCbtScenario();
-    $foreignOfficer = $user('Exam Officer', School::factory()->create());
-    $foreignLecturer = $user('Lecturer', School::factory()->create());
+it('lets the Admin or Exam Officer of the CBT\'s school download scores, and no one else', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'user' => $user, 'school' => $school] = closedCbtScenario();
+    $admin = $user(UserRole::Admin, $school);
+    $foreignOfficer = $user(UserRole::ExamOfficer, School::factory()->create());
 
     $can = fn (User $u) => $u->can('downloadScores', $cbt);
 
-    expect($can($lecturer))->toBeTrue()->and($can($coLecturer))->toBeTrue()       // each assigned lecturer
-        ->and($can($otherLecturer))->toBeFalse()                                   // another lecturer's course
-        ->and($can($officer))->toBeTrue()                                          // whoever wrote the CBT
-        ->and($can($foreignOfficer))->toBeFalse()->and($can($foreignLecturer))->toBeFalse()
-        ->and(fn () => app(BuildCbtScoreSheet::class)->handle($cbt, $otherLecturer))->toThrow(AuthorizationException::class);
+    expect($can($officer))->toBeTrue()
+        ->and($can($admin))->toBeTrue()
+        ->and($can($foreignOfficer))->toBeFalse()
+        ->and(fn () => app(BuildCbtScoreSheet::class)->handle($cbt, $foreignOfficer))->toThrow(AuthorizationException::class);
 
     // only once the CBT is closed
     $cbt->reopen($officer, 'Reason');
@@ -231,9 +226,9 @@ it('lets a lecturer download scores only for courses they teach, and the Exam Of
 });
 
 it('builds the score sheet from the stored, finalized results of the students who took the CBT', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = closedCbtScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = closedCbtScenario();
 
-    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt, $lecturer);
+    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt, $officer);
 
     expect($sheet['rows']->map(fn ($r) => Arr::only($r, ['sn', 'matric', 'name', 'course', 'level', 'cbt', 'type', 'score', 'max']))->all())->toBe([
         ['sn' => 1, 'matric' => 'CSC/1/001', 'name' => 'Ada Obi', 'course' => 'CSC201', 'level' => '200 Level', 'cbt' => 'Mid-semester CBT', 'type' => 'Test', 'score' => 16.0, 'max' => 20.0],
@@ -244,7 +239,7 @@ it('builds the score sheet from the stored, finalized results of the students wh
 });
 
 it('labels an exam CBT as an exam and lists only finalized attempts with official results', function () {
-    ['cbt' => $cbt, 'officer' => $officer, 'user' => $user, 'chi' => $chi, 'attempt' => $attempt, 'course' => $course, 'session' => $session, 'school' => $school] = closedCbtScenario('exam');
+    ['cbt' => $cbt, 'officer' => $officer, 'chi' => $chi, 'attempt' => $attempt, 'course' => $course, 'school' => $school] = closedCbtScenario('exam');
 
     // an unregistered student's finalized attempt has no official result, so it is counted but not listed
     $cbt->reopen($officer, 'Late entry');

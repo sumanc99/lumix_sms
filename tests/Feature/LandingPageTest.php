@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 
 it('shows the Lumix landing page to a visitor, without any school\'s identity', function () {
     School::factory()->create(['name' => 'Northfield Polytechnic', 'logo_path' => 'school-logos/northfield.png']);
@@ -28,8 +28,7 @@ it('is served on the existing home route, alongside the shared login', function 
 });
 
 it('offers a signed-in staff member their workspace instead of the login', function () {
-    $user = User::factory()->staff()->create();
-    $user->roles()->attach(Role::firstOrCreate(['name' => 'Lecturer']));
+    $user = User::factory()->staff()->create(['role' => UserRole::ExamOfficer]);
 
     $this->actingAs($user)->get('/')->assertOk()->assertInertia(fn ($page) => $page->where('auth.user.id', $user->id));
 });

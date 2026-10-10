@@ -6,11 +6,15 @@ use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\User;
 
+/**
+ * Course registration review is School Admin's own domain (not the Exam
+ * Officer's - it's records/administration, not exams).
+ */
 class CourseRegistrationSubmissionPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isHod() || $user->isAdmin();
+        return $user->isAdmin();
     }
 
     public function view(User $user, CourseRegistrationSubmission $submission): bool
@@ -29,42 +33,15 @@ class CourseRegistrationSubmissionPolicy
     }
 
     /**
-     * Bulk approval of a department's course registrations: the HOD of that
-     * department, or the Admin of its school (so this works with no HOD).
+     * Bulk approval of a department's course registrations: the Admin of its school.
      */
     public function bulkApprove(User $user, Department $department): bool
     {
-        if ($department->school_id !== $user->school_id) {
-            return false;
-        }
-
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        return $user->isHod()
-            && $user->department_id !== null
-            && $department->id === $user->department_id;
+        return $department->school_id === $user->school_id && $user->isAdmin();
     }
 
-    /**
-     * The HOD of the student's department reviews the list; an Admin of the
-     * student's school can step in as a fallback.
-     */
     protected function canReview(User $user, CourseRegistrationSubmission $submission): bool
     {
-        $student = $submission->student;
-
-        if ($student->school_id !== $user->school_id) {
-            return false;
-        }
-
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        return $user->isHod()
-            && $user->department_id !== null
-            && $student->department_id === $user->department_id;
+        return $submission->student->school_id === $user->school_id && $user->isAdmin();
     }
 }

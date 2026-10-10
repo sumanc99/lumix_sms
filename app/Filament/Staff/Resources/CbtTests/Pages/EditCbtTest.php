@@ -19,25 +19,25 @@ class EditCbtTest extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('submitForReview')
-                ->label('Save & submit for review')
-                ->icon(Heroicon::OutlinedPaperAirplane)
+            Action::make('publish')
+                ->label('Save & publish')
+                ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('success')
-                ->authorize('submit')
+                ->authorize('publish')
                 ->requiresConfirmation()
-                ->modalDescription('Saves your changes and sends the CBT to the Exam Officer. You cannot edit it while it is being reviewed.')
+                ->modalDescription('Saves your changes and publishes the CBT: it goes live and its results will be recorded automatically for every registered student who completes it.')
                 ->action(function (): void {
                     $this->save(shouldRedirect: false, shouldSendSavedNotification: false);
 
                     try {
-                        $this->getRecord()->fresh()->submitForReview();
+                        $this->getRecord()->fresh()->publish(auth()->user());
                     } catch (DomainException $exception) {
-                        Notification::make()->danger()->persistent()->title('This CBT is not ready to submit')->body($exception->getMessage())->send();
+                        Notification::make()->danger()->persistent()->title('This could not be published')->body($exception->getMessage())->send();
 
                         return;
                     }
 
-                    Notification::make()->success()->title('Submitted for review')->send();
+                    Notification::make()->success()->title('CBT published - now live')->send();
 
                     $this->redirect(CbtTestResource::getUrl('view', ['record' => $this->getRecord()]));
                 }),

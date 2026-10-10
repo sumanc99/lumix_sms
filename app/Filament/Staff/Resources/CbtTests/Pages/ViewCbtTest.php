@@ -18,9 +18,7 @@ class ViewCbtTest extends ViewRecord
             CbtTestActions::importQuestions()
                 ->color('primary')
                 ->after(fn () => $this->redirect(CbtTestResource::getUrl('view', ['record' => $this->getRecord()]))),
-            CbtTestActions::submitForReview(),
-            CbtTestActions::submitAndApprove(),
-            ...CbtTestActions::review(),
+            CbtTestActions::publish(),
             CbtTestActions::scoreDownloads(),
             CbtTestActions::reopen(),
             CbtTestActions::close(),

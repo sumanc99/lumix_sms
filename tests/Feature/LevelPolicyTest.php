@@ -1,19 +1,16 @@
 <?php
 
 use App\Models\Level;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Gate;
 
 function adminFor(School $school): User
 {
-    $user = User::factory()->create(['school_id' => $school->id]);
-    $user->roles()->attach(Role::firstOrCreate(['name' => 'Admin']));
-
-    return $user;
+    return User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
 }
 
 it('lets an admin manage only levels of their own school', function () {
@@ -32,10 +29,10 @@ it('lets an admin manage only levels of their own school', function () {
 it('denies non-admin users access to levels', function () {
     $school = School::factory()->create();
     $level = Level::factory()->create(['school_id' => $school->id]);
-    $lecturer = User::factory()->create(['school_id' => $school->id]);
+    $officer = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::ExamOfficer]);
 
-    expect(Gate::forUser($lecturer)->allows('viewAny', Level::class))->toBeFalse()
-        ->and(Gate::forUser($lecturer)->allows('update', $level))->toBeFalse();
+    expect(Gate::forUser($officer)->allows('viewAny', Level::class))->toBeFalse()
+        ->and(Gate::forUser($officer)->allows('update', $level))->toBeFalse();
 });
 
 it('only reports students of the same school as using a level', function () {

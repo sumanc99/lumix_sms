@@ -3,14 +3,14 @@
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\School;
-use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 it('creates the users table with expected columns', function () {
     expect(Schema::hasTable('users'))->toBeTrue();
 
-    foreach (['school_id', 'department_id', 'name', 'email', 'password', 'staff_id', 'gender', 'is_active'] as $column) {
+    foreach (['school_id', 'department_id', 'name', 'email', 'password', 'staff_id', 'gender', 'is_active', 'role'] as $column) {
         expect(Schema::hasColumn('users', $column))->toBeTrue("Missing column: {$column}");
     }
 });
@@ -25,6 +25,7 @@ it('prevents duplicate emails', function () {
         'name' => 'Jane Doe',
         'email' => 'jane@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -33,9 +34,10 @@ it('prevents duplicate emails', function () {
         'name' => 'John Smith',
         'email' => 'jane@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('prevents duplicate staff_id but allows it to be null for multiple users', function () {
@@ -43,6 +45,7 @@ it('prevents duplicate staff_id but allows it to be null for multiple users', fu
         'name' => 'Staff One',
         'email' => 'staff1@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'staff_id' => 'LUM-0001',
         'created_at' => now(),
         'updated_at' => now(),
@@ -53,16 +56,18 @@ it('prevents duplicate staff_id but allows it to be null for multiple users', fu
         'name' => 'Staff Two',
         'email' => 'staff2@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'staff_id' => 'LUM-0001',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 
     // two users with null staff_id should NOT fail (e.g. students)
     DB::table('users')->insert([
         'name' => 'Student One',
         'email' => 'student1@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -71,6 +76,7 @@ it('prevents duplicate staff_id but allows it to be null for multiple users', fu
         'name' => 'Student Two',
         'email' => 'student2@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -83,10 +89,11 @@ it('only allows male or female for gender', function () {
         'name' => 'Invalid Gender',
         'email' => 'invalid@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'gender' => 'other',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('defaults is_active to true', function () {
@@ -94,6 +101,7 @@ it('defaults is_active to true', function () {
         'name' => 'Default Active',
         'email' => 'active@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -111,6 +119,7 @@ it('deletes the user when the parent school is deleted', function () {
         'name' => 'Cascade User',
         'email' => 'cascadeuser@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -131,6 +140,7 @@ it('sets department_id to null when the parent department is deleted', function 
         'name' => 'Null Department User',
         'email' => 'nulldept@example.com',
         'password' => bcrypt('password'),
+        'role' => 'Admin',
         'created_at' => now(),
         'updated_at' => now(),
     ]);

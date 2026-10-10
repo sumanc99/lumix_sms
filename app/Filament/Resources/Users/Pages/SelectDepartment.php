@@ -36,9 +36,7 @@ class SelectDepartment extends Page
         return Department::query()
             ->where('school_id', $schoolId)
             ->with('faculty')
-            ->withCount(['users' => fn (Builder $query) => $query
-                ->where('school_id', $schoolId)
-                ->whereDoesntHave('roles', fn (Builder $roles) => $roles->where('name', 'Super Admin'))])
+            ->withCount(['users' => fn (Builder $query) => $query->where('school_id', $schoolId)])
             ->orderBy('name')
             ->get();
     }

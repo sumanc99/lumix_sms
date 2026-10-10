@@ -25,8 +25,6 @@ class CbtTest extends Model
 
     public const DRAFT = 'draft';
 
-    public const PENDING_REVIEW = 'pending_review';
-
     public const LIVE = 'live';
 
     public const CLOSED = 'closed';
@@ -276,38 +274,9 @@ class CbtTest extends Model
     }
 
     /**
-     * The lecturer hands the CBT to the Exam Officer for review.
-     */
-    public function submitForReview(): void
-    {
-        if ($this->status !== self::DRAFT) {
-            throw new DomainException('Only a draft can be submitted for review.');
-        }
-
-        if ($problems = $this->readinessProblems()) {
-            throw new DomainException(implode(' ', $problems));
-        }
-
-        $this->update(['status' => self::PENDING_REVIEW, 'review_note' => null]);
-        $this->recordEvent('submitted', null, self::DRAFT, self::PENDING_REVIEW);
-    }
-
-    /**
-     * The Admin's one-click path: skips the separate review step and takes a
-     * draft straight to live, same as submitForReview() immediately followed
-     * by approve() - both steps are still recorded in the CBT's history.
-     */
-    public function submitAndApprove(User $reviewer): Assessment
-    {
-        $this->submitForReview();
-
-        return $this->approve($reviewer);
-    }
-
-    /**
      * Runs a change that makes this CBT live while holding a lock on this one
-     * CBT, so two people acting on the very same record at once (two Exam
-     * Officers approving it, or an approval racing a reopen) cannot both
+     * CBT, so two people acting on the very same record at once (two staff
+     * members publishing it, or a publish racing a reopen) cannot both
      * succeed. Any number of different CBTs may be live in a school at once -
      * departments run their exams independently.
      */
@@ -316,28 +285,29 @@ class CbtTest extends Model
         try {
             return Cache::lock('cbt-go-live:'.$this->id, 10)->block(5, $change);
         } catch (LockTimeoutException) {
-            throw new DomainException('Another approval is being processed right now. Please try again in a moment.');
+            throw new DomainException('Another publish is being processed right now. Please try again in a moment.');
         }
     }
 
     /**
-     * The Exam Officer approves it: it goes live and its assessment is created,
-     * so every completed attempt becomes an official result automatically.
+     * A School Admin or Exam Officer publishes the CBT directly: it goes live
+     * and its assessment is created, so every completed attempt becomes an
+     * official result automatically.
      */
-    public function approve(User $reviewer): Assessment
+    public function publish(User $by): Assessment
     {
-        if ($this->status !== self::PENDING_REVIEW) {
-            throw new DomainException('Only a CBT waiting for review can be approved.');
+        if ($this->status !== self::DRAFT) {
+            throw new DomainException('Only a draft can be published.');
         }
 
         if ($problems = $this->readinessProblems()) {
             throw new DomainException(implode(' ', $problems));
         }
 
-        return $this->whileGoingLive(fn (): Assessment => DB::transaction(function () use ($reviewer): Assessment {
+        return $this->whileGoingLive(fn (): Assessment => DB::transaction(function () use ($by): Assessment {
             $this->update([
                 'status' => self::LIVE,
-                'validated_by' => $reviewer->id,
+                'validated_by' => $by->id,
                 'validated_at' => now(),
                 'review_note' => null,
             ]);
@@ -351,24 +321,10 @@ class CbtTest extends Model
                 'created_by' => $this->created_by,
             ]);
 
-            $this->recordEvent('approved', $reviewer, self::PENDING_REVIEW, self::LIVE, null, ['assessment_id' => $assessment->id, 'max_score' => (float) $assessment->max_score]);
-            $this->recordEvent('live', $reviewer, self::PENDING_REVIEW, self::LIVE);
+            $this->recordEvent('published', $by, self::DRAFT, self::LIVE, null, ['assessment_id' => $assessment->id, 'max_score' => (float) $assessment->max_score]);
 
             return $assessment;
         }));
-    }
-
-    /**
-     * The Exam Officer sends it back to the lecturer with a note.
-     */
-    public function returnToLecturer(User $reviewer, string $note): void
-    {
-        if ($this->status !== self::PENDING_REVIEW) {
-            throw new DomainException('Only a CBT waiting for review can be returned.');
-        }
-
-        $this->update(['status' => self::DRAFT, 'review_note' => $note, 'validated_by' => $reviewer->id, 'validated_at' => now()]);
-        $this->recordEvent('returned', $reviewer, self::PENDING_REVIEW, self::DRAFT, $note);
     }
 
     /**

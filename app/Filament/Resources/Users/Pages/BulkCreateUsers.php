@@ -6,7 +6,6 @@ use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Department;
-use App\Models\Role;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -29,7 +28,7 @@ class BulkCreateUsers extends Page
 
     protected string $view = 'filament.resources.users.pages.bulk-create-users';
 
-    private const ASSIGNABLE_ROLES = ['HOD', 'Lecturer', 'Exam Officer'];
+    private const ASSIGNABLE_ROLES = ['Exam Officer'];
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
@@ -85,10 +84,9 @@ class BulkCreateUsers extends Page
                                 'male' => 'Male',
                                 'female' => 'Female',
                             ]),
-                        Select::make('roles')
+                        Select::make('role')
                             ->label('Role')
-                            ->options(fn () => Role::query()->whereIn('name', self::ASSIGNABLE_ROLES)->pluck('name', 'id'))
-                            ->multiple()
+                            ->options(array_combine(self::ASSIGNABLE_ROLES, self::ASSIGNABLE_ROLES))
                             ->required(),
                     ])
                     ->addActionLabel('Add another user')
@@ -108,15 +106,15 @@ class BulkCreateUsers extends Page
                 ->action(function () {
                     $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle(
                         'Users',
-                        ['Name', 'Email', 'Password', 'Department', 'Staff ID', 'Gender', 'Roles'],
+                        ['Name', 'Email', 'Password', 'Department', 'Staff ID', 'Gender', 'Role'],
                         [
                             'How to fill in the Users sheet',
                             'One staff member per row, starting on row 2. Do not change the column headings.',
-                            'Name, Email, Password, Department and Roles are required.',
+                            'Name, Email, Password, Department and Role are required.',
                             'Department: must match an existing department\'s name exactly (not case-sensitive).',
                             'Staff ID: optional.',
                             'Gender: optional, male or female.',
-                            'Roles: one or more of HOD, Lecturer, Exam Officer, separated by "|" (for example: Lecturer|HOD).',
+                            'Role: Exam Officer.',
                         ],
                     );
 
@@ -134,7 +132,7 @@ class BulkCreateUsers extends Page
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: name, email, password, department, staff_id (optional), gender (optional), roles (HOD, Lecturer and/or Exam Officer, separated by "|")')
+                        ->helperText('Columns: name, email, password, department, staff_id (optional), gender (optional), role (Exam Officer)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -158,14 +156,9 @@ class BulkCreateUsers extends Page
                         ->pluck('id', 'name')
                         ->mapWithKeys(fn ($id, $name) => [Str::lower($name) => $id]);
 
-                    $roleIdsByName = Role::query()
-                        ->whereIn('name', self::ASSIGNABLE_ROLES)
-                        ->pluck('id', 'name')
-                        ->mapWithKeys(fn ($id, $name) => [Str::lower($name) => $id]);
+                    $assignableRolesByName = collect(self::ASSIGNABLE_ROLES)->mapWithKeys(fn (string $role) => [Str::lower($role) => $role]);
 
-                    $this->createUsers(array_map(function (array $row) use ($departmentsByName, $roleIdsByName): array {
-                        $roleNames = array_filter(array_map('trim', explode('|', (string) ($row['roles'] ?? ''))));
-
+                    $this->createUsers(array_map(function (array $row) use ($departmentsByName, $assignableRolesByName): array {
                         return [
                             'department_id' => $departmentsByName[Str::lower(trim((string) ($row['department'] ?? '')))] ?? null,
                             'name' => $row['name'] ?? '',
@@ -173,11 +166,7 @@ class BulkCreateUsers extends Page
                             'password' => $row['password'] ?? '',
                             'staff_id' => $row['staff_id'] ?? null,
                             'gender' => $row['gender'] ?? null,
-                            'roles' => collect($roleNames)
-                                ->map(fn (string $roleName) => $roleIdsByName[Str::lower($roleName)] ?? null)
-                                ->filter()
-                                ->values()
-                                ->all(),
+                            'role' => $assignableRolesByName[Str::lower(trim((string) ($row['role'] ?? '')))] ?? null,
                         ];
                     }, $rows));
                 }),
@@ -197,13 +186,12 @@ class BulkCreateUsers extends Page
     }
 
     /**
-     * @param  array<int, array{department_id?: int|string|null, name?: string, email?: string, password?: string, staff_id?: string|null, gender?: string|null, roles?: array<int, int|string>}>  $rows
+     * @param  array<int, array{department_id?: int|string|null, name?: string, email?: string, password?: string, staff_id?: string|null, gender?: string|null, role?: string|null}>  $rows
      */
     protected function createUsers(array $rows): void
     {
         $schoolId = auth()->user()->school_id;
         $departmentIds = Department::query()->where('school_id', $schoolId)->pluck('id')->all();
-        $assignableRoleIds = Role::query()->whereIn('name', self::ASSIGNABLE_ROLES)->pluck('id')->all();
 
         $created = [];
         $failed = [];
@@ -217,11 +205,11 @@ class BulkCreateUsers extends Page
             $staffId = trim((string) ($row['staff_id'] ?? '')) ?: null;
             $departmentId = $row['department_id'] ?? null;
             $password = (string) ($row['password'] ?? '');
-            $roleIds = array_values(array_intersect($row['roles'] ?? [], $assignableRoleIds));
+            $role = $row['role'] ?? null;
             $gender = Str::lower(trim((string) ($row['gender'] ?? ''))) ?: null;
 
-            if ($name === '' || $email === '' || $password === '' || $departmentId === null || $roleIds === []) {
-                $failed[] = "Row {$rowNumber}: department, name, email, password and at least one valid role are required.";
+            if ($name === '' || $email === '' || $password === '' || $departmentId === null || $role === null) {
+                $failed[] = "Row {$rowNumber}: department, name, email, password and a valid role are required.";
 
                 continue;
             }
@@ -259,7 +247,7 @@ class BulkCreateUsers extends Page
             }
 
             try {
-                $user = User::create([
+                User::create([
                     'school_id' => $schoolId,
                     'department_id' => $departmentId,
                     'name' => $name,
@@ -267,10 +255,9 @@ class BulkCreateUsers extends Page
                     'password' => $password,
                     'staff_id' => $staffId,
                     'gender' => $gender,
+                    'role' => $role,
                     'is_active' => true,
                 ]);
-
-                $user->roles()->sync($roleIds);
             } catch (Throwable) {
                 $failed[] = "Row {$rowNumber} ({$email}): could not be created.";
 

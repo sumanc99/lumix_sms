@@ -7,6 +7,7 @@ use App\Models\Faculty;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use Carbon\CarbonInterface;
 
 function setupRegistrationDeps(): array
 {
@@ -54,18 +55,18 @@ it('belongs to a course', function () {
 
 it('belongs to an approver', function () {
     ['course' => $course, 'student' => $student, 'school' => $school] = setupRegistrationDeps();
-    $hod = User::factory()->staff()->create(['school_id' => $school->id]);
+    $admin = User::factory()->staff()->create(['school_id' => $school->id]);
 
     $registration = CourseRegistration::factory()->create([
         'student_id' => $student->id,
         'course_id' => $course->id,
         'status' => 'approved',
-        'approved_by' => $hod->id,
+        'approved_by' => $admin->id,
         'approved_at' => now(),
     ]);
 
     expect($registration->approvedBy)->toBeInstanceOf(User::class);
-    expect($registration->approvedBy->id)->toBe($hod->id);
+    expect($registration->approvedBy->id)->toBe($admin->id);
 });
 
 it('has a null approver when not yet approved', function () {
@@ -99,12 +100,12 @@ it('casts approved_at to a datetime', function () {
         'approved_at' => now(),
     ]);
 
-    expect($registration->approved_at)->toBeInstanceOf(\Carbon\CarbonInterface::class);
+    expect($registration->approved_at)->toBeInstanceOf(CarbonInterface::class);
 });
 
-it('can be approved by an hod', function () {
+it('can be approved by an Admin', function () {
     ['course' => $course, 'student' => $student, 'school' => $school] = setupRegistrationDeps();
-    $hod = User::factory()->staff()->create(['school_id' => $school->id]);
+    $admin = User::factory()->staff()->create(['school_id' => $school->id]);
 
     $registration = CourseRegistration::factory()->create([
         'student_id' => $student->id,
@@ -113,10 +114,10 @@ it('can be approved by an hod', function () {
 
     $registration->update([
         'status' => 'approved',
-        'approved_by' => $hod->id,
+        'approved_by' => $admin->id,
         'approved_at' => now(),
     ]);
 
     expect($registration->fresh()->status)->toBe('approved');
-    expect($registration->fresh()->approved_by)->toBe($hod->id);
+    expect($registration->fresh()->approved_by)->toBe($admin->id);
 });

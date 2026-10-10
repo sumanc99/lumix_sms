@@ -101,10 +101,10 @@
 
     <p class="note">Only courses approved for this session are listed.</p>
 
-    {{-- Signature area. Shows the HOD's stored signature image when one is supplied ($signatureImage); otherwise the space stays blank for signing by hand. --}}
+    {{-- Signature area. Shows the approving Admin's stored signature image when one is supplied ($signatureImage); otherwise the space stays blank for signing by hand. --}}
     <div class="signature">
         <table>
-            <tr><th>HOD Signature</th></tr>
+            <tr><th>Approved By</th></tr>
             <tr>
                 <td class="signature-space">
                     @if ($signatureImage)
@@ -112,7 +112,7 @@
                     @endif
                 </td>
             </tr>
-            <tr><td class="line">Name: {{ $hodName ?? '' }}</td></tr>
+            <tr><td class="line">Name: {{ $approverName ?? '' }}</td></tr>
             <tr><td class="line">Date:</td></tr>
         </table>
     </div>

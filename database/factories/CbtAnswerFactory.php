@@ -1,4 +1,5 @@
 <?php
+
 // database/factories/CbtAnswerFactory.php
 
 namespace Database\Factories;
@@ -33,9 +34,9 @@ class CbtAnswerFactory extends Factory
     }
 
     /**
-     * State: an essay answer (free text, ungraded until a lecturer scores it).
+     * State: an essay answer (free text, ungraded until a staff member scores it).
      */
-    public function essay(string $text = null): static
+    public function essay(?string $text = null): static
     {
         return $this->state(fn () => [
             'answer_text' => $text ?? fake()->paragraph(),

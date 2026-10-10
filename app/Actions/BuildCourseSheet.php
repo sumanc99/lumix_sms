@@ -14,18 +14,18 @@ use Illuminate\Support\Facades\Gate;
  * Gathers what an attendance or CA sheet is about: the course, the school's
  * current session and its approved students. Students come from the existing
  * course registrations (approved, for this course and session), so the sheet
- * only ever lists students the HOD/Admin approved for that course. The
- * lecturer must be assigned to the course; anything else is refused here too,
- * not only in the UI.
+ * only ever lists students the Admin approved for that course. Only the
+ * Admin or Exam Officer of the course's own school may generate it; anything
+ * else is refused here too, not only in the UI.
  */
 class BuildCourseSheet
 {
     /**
      * @return array<string, mixed>
      */
-    public function handle(Course $course, User $lecturer): array
+    public function handle(Course $course, User $preparedBy): array
     {
-        Gate::forUser($lecturer)->authorize('generateSheets', $course);
+        Gate::forUser($preparedBy)->authorize('generateSheets', $course);
 
         $session = AcademicSession::currentFor($course->school_id)
             ?? throw new DomainException('There is no current academic session, so there are no registered students to list.');
@@ -59,7 +59,7 @@ class BuildCourseSheet
             'department' => $department,
             'courseCode' => $course->code,
             'courseTitle' => $course->title,
-            'lecturerName' => $lecturer->name,
+            'preparedByName' => $preparedBy->name,
             'session' => $session->name,
             'semester' => $session->semester ? ucfirst($session->semester).' Semester' : '—',
             'level' => Level::optionsForSchool($course->school_id)[$course->level_code] ?? ($course->level_code ?: '—'),

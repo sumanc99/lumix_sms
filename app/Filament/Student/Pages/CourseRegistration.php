@@ -20,7 +20,7 @@ use Filament\Support\Icons\Heroicon;
 /**
  * The student's course list for the current session: core courses come from
  * the department, the student adds electives and carryovers, then submits the
- * whole list to the HOD for approval.
+ * whole list to the Admin for approval.
  */
 class CourseRegistration extends Page
 {
@@ -109,7 +109,7 @@ class CourseRegistration extends Page
                 ->label('Submit for approval')
                 ->icon(Heroicon::OutlinedPaperAirplane)
                 ->requiresConfirmation()
-                ->modalDescription('Your HOD will review the whole list. You cannot change it while it is waiting for approval.')
+                ->modalDescription('Your school\'s Admin will review the whole list. You cannot change it while it is waiting for approval.')
                 ->action(fn () => $this->attempt(function () use ($submission): void {
                     $submission->submit();
 

@@ -50,10 +50,7 @@ class SelectLevel extends Page
     {
         $department = StudentResource::resolveDepartment($this->departmentId)->name;
 
-        // An HOD has no department picker to go back to.
-        return StudentResource::getFixedDepartmentId() !== null
-            ? [$department]
-            : [StudentResource::getUrl('index') => 'Students', $department];
+        return [StudentResource::getUrl('index') => 'Students', $department];
     }
 
     protected function getHeaderActions(): array

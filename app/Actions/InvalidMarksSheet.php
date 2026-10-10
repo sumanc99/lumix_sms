@@ -6,7 +6,7 @@ use DomainException;
 
 /**
  * The uploaded marks sheet cannot be imported; nothing was changed. Carries
- * what is wrong, so it can be shown to the lecturer.
+ * what is wrong, so it can be shown to whoever uploaded it.
  */
 class InvalidMarksSheet extends DomainException
 {

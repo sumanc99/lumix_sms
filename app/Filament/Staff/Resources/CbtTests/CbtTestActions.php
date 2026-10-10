@@ -21,81 +21,28 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * The review workflow: the Exam Officer approves (goes live, creating its
- * assessment) or returns a submitted CBT; a lecturer or the Exam Officer
- * closes a live one, which finalizes its results. Each is authorised through
- * the policy, in the UI and again when it runs.
+ * The publish/close workflow: an Admin or Exam Officer publishes a draft
+ * (goes live, creating its assessment) and closes a live one, which
+ * finalizes its results. Each is authorised through the policy, in the UI
+ * and again when it runs.
  */
 class CbtTestActions
 {
     /**
-     * @return array<int, Action>
+     * Takes a draft straight to live in a single click, creating its
+     * assessment so every completed attempt becomes an official result
+     * automatically.
      */
-    public static function review(): array
+    public static function publish(): Action
     {
-        return [
-            Action::make('approve')
-                ->label('Approve & publish')
-                ->icon(Heroicon::OutlinedCheckCircle)
-                ->color('success')
-                ->authorize('review')
-                ->requiresConfirmation()
-                ->modalDescription('The CBT goes live and its results will be recorded automatically for every registered student who completes it.')
-                ->action(fn (CbtTest $record) => self::run(fn () => $record->approve(auth()->user()), 'CBT approved and live')),
-            Action::make('returnToLecturer')
-                ->label('Return to lecturer')
-                ->icon(Heroicon::OutlinedArrowUturnLeft)
-                ->color('danger')
-                ->authorize('review')
-                ->schema([
-                    Textarea::make('note')->label('What needs to change?')->required()->maxLength(1000),
-                ])
-                ->action(fn (CbtTest $record, array $data) => self::run(fn () => $record->returnToLecturer(auth()->user(), $data['note']), 'CBT returned to the lecturer')),
-        ];
-    }
-
-    /**
-     * The Admin's one-click shortcut: skips the separate submit-then-review
-     * dance and takes a draft straight to live in a single click.
-     */
-    public static function submitAndApprove(): Action
-    {
-        return Action::make('submitAndApprove')
-            ->label('Submit & approve')
+        return Action::make('publish')
+            ->label('Publish')
             ->icon(Heroicon::OutlinedCheckBadge)
             ->color('success')
-            ->authorize('submitAndApprove')
+            ->authorize('publish')
             ->requiresConfirmation()
-            ->modalDescription('Skips the separate review step: the CBT goes straight from draft to live, and its results will be recorded automatically for every registered student who completes it.')
-            ->action(fn (CbtTest $record) => self::run(fn () => $record->submitAndApprove(auth()->user()), 'CBT submitted and approved - now live'));
-    }
-
-    /**
-     * The lecturer sends a finished draft to the Exam Officer for review. Used
-     * on the CBT list and view page (the edit page saves the form first, then
-     * does the same). It refuses, and says why, if the questions are not ready.
-     */
-    public static function submitForReview(): Action
-    {
-        return Action::make('submitForReview')
-            ->label('Submit for review')
-            ->icon(Heroicon::OutlinedPaperAirplane)
-            ->color('success')
-            ->authorize('submit')
-            ->requiresConfirmation()
-            ->modalHeading('Submit for review?')
-            ->modalDescription('The CBT goes to the Exam Officer. You cannot edit it while it is being reviewed.')
-            ->action(function (CbtTest $record): void {
-                try {
-                    $record->submitForReview();
-                } catch (DomainException $exception) {
-                    Notification::make()->danger()->persistent()->title('This CBT is not ready to submit')->body($exception->getMessage())->send();
-
-                    return;
-                }
-
-                Notification::make()->success()->title('Submitted for review')->send();
-            });
+            ->modalDescription('The CBT goes live and its results will be recorded automatically for every registered student who completes it.')
+            ->action(fn (CbtTest $record) => self::run(fn () => $record->publish(auth()->user()), 'CBT published - now live'));
     }
 
     public static function close(): Action
@@ -162,7 +109,6 @@ class CbtTestActions
             ->label('Download question template')
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->color('gray')
-            ->visible(fn (): bool => auth()->user()->isAdmin() || auth()->user()->isLecturer())
             ->action(function () {
                 $path = app(GenerateCbtQuestionTemplateXlsx::class)->handle();
 
@@ -209,9 +155,8 @@ class CbtTestActions
     }
 
     /**
-     * The score sheet of a closed CBT, as PDF or Excel. Allowed for a lecturer
-     * assigned to the course and for the Exam Officer of the school; the
-     * scores are the official results stored by the system.
+     * The score sheet of a closed CBT, as PDF or Excel - the official results
+     * stored by the system, for the Admin or Exam Officer of the school.
      */
     public static function downloadScores(string $format): Action
     {
@@ -260,9 +205,9 @@ class CbtTestActions
     }
 
     /**
-     * Reopens a closed CBT. Only the Exam Officer of the CBT's school. The
-     * dialog says exactly what happens and asks for a new closing time, a
-     * reason and an explicit confirmation; nothing is deleted or overwritten.
+     * Reopens a closed CBT. Only the Admin or Exam Officer of the CBT's
+     * school. The dialog says exactly what happens and asks for a reason and
+     * an explicit confirmation; nothing is deleted or overwritten.
      */
     public static function reopen(): Action
     {
@@ -273,7 +218,7 @@ class CbtTestActions
             ->authorize('reopen')
             ->modalHeading('Reopen this CBT?')
             ->modalIcon(Heroicon::OutlinedExclamationTriangle)
-            ->modalDescription('Reopening makes this CBT live again, with no closing time: it stays open until you (or the lecturer) close it. Students who have not yet submitted an attempt will be able to take it. Students who already took it keep their attempt and result exactly as they are: nothing is deleted or overwritten, and they cannot take the CBT again (one attempt per student). The results stay official, but the CBT is open for new attempts until it is closed again. Reopening is recorded in the CBT history.')
+            ->modalDescription('Reopening makes this CBT live again, with no closing time: it stays open until it is closed again. Students who have not yet submitted an attempt will be able to take it. Students who already took it keep their attempt and result exactly as they are: nothing is deleted or overwritten, and they cannot take the CBT again (one attempt per student). The results stay official, but the CBT is open for new attempts until it is closed again. Reopening is recorded in the CBT history.')
             ->modalSubmitActionLabel('Yes, reopen the CBT')
             ->schema([
                 Textarea::make('reason')

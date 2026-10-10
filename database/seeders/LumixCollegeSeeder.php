@@ -11,10 +11,10 @@ use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Level;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,20 +29,19 @@ use RuntimeException;
  * What is removed: every school and everything that belongs to it (its
  * faculties, departments, levels, staff, students, sessions, courses,
  * registrations, CBTs, attempts, assessments and results). What is kept:
- * roles, permissions and the Super Admin account (it belongs to no school).
+ * the Super Admin account (it belongs to no school).
  *
  * What is created:
  *  - 2 faculties (Science: CSC, MTH, PHY; Engineering: CVE, EEE), 100-400 levels;
- *  - 1 Admin, 1 Exam Officer, 1 HOD per department, 3 lecturers per department;
+ *  - 1 Admin, 1 Exam Officer per school;
  *  - 5 students per department per level (100 in all);
  *  - sessions: two past semesters, the CURRENT first semester of 2026/2027,
  *    and its second semester (not current);
  *  - courses: 4 per level per department, faculty electives shared by a
- *    faculty's departments, 2 school-wide electives (via CourseSeeder), with
- *    lecturers assigned (via LecturerSeeder);
+ *    faculty's departments, 2 school-wide electives (via CourseSeeder);
  *  - course lists in every state (approved, submitted, rejected, draft, none),
  *    including carry-over courses, built through the real registration workflow;
- *  - lecturer-recorded assessments with a few marks;
+ *  - manually-recorded assessments with a few marks;
  *  - CBTs in every state and their attempts (LumixCollegeCbtSeeder).
  *
  * Everything uses the password "password". Run it with:
@@ -64,19 +63,6 @@ class LumixCollegeSeeder extends Seeder
     private const STRUCTURE = [
         'Faculty of Science' => ['Computer Science' => 'CSC', 'Mathematics' => 'MTH', 'Physics' => 'PHY'],
         'Faculty of Engineering' => ['Civil Engineering' => 'CVE', 'Electrical Engineering' => 'EEE'],
-    ];
-
-    /**
-     * Department code => [HOD, lecturers]; each person is [name, gender].
-     *
-     * @var array<string, array{hod: array{0: string, 1: string}, lecturers: array<int, array{0: string, 1: string}>}>
-     */
-    private const STAFF = [
-        'CSC' => ['hod' => ['Dr. Ibrahim Danladi', 'male'], 'lecturers' => [['Mr. Segun Afolabi', 'male'], ['Mrs. Ngozi Eze', 'female'], ['Dr. Yusuf Abdullahi', 'male']]],
-        'MTH' => ['hod' => ['Dr. Funmilayo Adebayo', 'female'], 'lecturers' => [['Mrs. Blessing Okafor', 'female'], ['Mr. Kelechi Nnamdi', 'male'], ['Dr. Aisha Mohammed', 'female']]],
-        'PHY' => ['hod' => ['Dr. Emmanuel Okoro', 'male'], 'lecturers' => [['Dr. Oluwaseun Ajayi', 'male'], ['Mr. Peter Ogunleye', 'male'], ['Mrs. Grace Effiong', 'female']]],
-        'CVE' => ['hod' => ['Engr. Dr. Halima Bello', 'female'], 'lecturers' => [['Engr. Musa Garba', 'male'], ['Mrs. Chiamaka Udeh', 'female'], ['Mr. David Ikenna', 'male']]],
-        'EEE' => ['hod' => ['Dr. Tunde Bakare', 'male'], 'lecturers' => [['Engr. Femi Olawale', 'male'], ['Dr. Rukayya Sani', 'female'], ['Mr. Victor Nwachukwu', 'male']]],
     ];
 
     /** @var array<int, string> */
@@ -110,31 +96,23 @@ class LumixCollegeSeeder extends Seeder
         }
 
         $this->removeExistingSchools();
-        $this->call(RolePermissionSeeder::class);
 
         $school = $this->createSchool();
-
-        $roles = collect(['Admin', 'HOD', 'Lecturer', 'Exam Officer'])
-            ->mapWithKeys(fn (string $name): array => [$name => Role::firstOrCreate(['name' => $name])])
-            ->all();
 
         $levels = $this->createLevels($school);
         $departments = $this->createStructure($school);
         $sessions = $this->createSessions($school);
         $session = $sessions['current'];
 
-        $this->createAdminAndExamOfficer($school, $roles);
-        $this->createDepartmentStaff($school, $departments, $roles);
+        [$admin, $examOfficer] = $this->createAdminAndExamOfficer($school);
         $students = $this->createStudents($school, $departments, $levels);
 
-        // courses (department, faculty-shared and school-wide) and their lecturers
+        // courses (department, faculty-shared and school-wide)
         $this->call(CourseSeeder::class);
         $this->makeSomeCoursesElective($school);
-        $this->call(LecturerSeeder::class);
-        $this->addSecondLecturerAcrossDepartments($school, $session);
 
-        $this->createCourseLists($departments, $students, $session);
-        $this->createLecturerAssessments($school, $session);
+        $this->createCourseLists($students, $session, $admin);
+        $this->createManualAssessments($school, $session, $examOfficer);
 
         $this->call(LumixCollegeCbtSeeder::class);
 
@@ -143,8 +121,8 @@ class LumixCollegeSeeder extends Seeder
 
     /**
      * Every school goes, and (through the database's cascading foreign keys)
-     * everything that belongs to one. Roles, permissions and the Super Admin
-     * have no school and are untouched.
+     * everything that belongs to one. The Super Admin has no school and is
+     * untouched.
      */
     private function removeExistingSchools(): void
     {
@@ -264,49 +242,27 @@ class LumixCollegeSeeder extends Seeder
     }
 
     /**
-     * @param  array<string, Role>  $roles
+     * @return array{0: User, 1: User} [Admin, Exam Officer]
      */
-    private function createAdminAndExamOfficer(School $school, array $roles): void
+    private function createAdminAndExamOfficer(School $school): array
     {
-        $this->staff($school, null, $roles['Admin'], 'Adaeze Nwosu', 'female', 'admin', 'LCT-ADM-001');
-        $this->staff($school, null, $roles['Exam Officer'], 'Chukwuemeka Obi', 'male', 'examofficer', 'LCT-EXO-001');
+        return [
+            $this->staff($school, null, UserRole::Admin, 'Adaeze Nwosu', 'female', 'admin', 'LCT-ADM-001'),
+            $this->staff($school, null, UserRole::ExamOfficer, 'Chukwuemeka Obi', 'male', 'examofficer', 'LCT-EXO-001'),
+        ];
     }
 
-    /**
-     * @param  array<string, Department>  $departments
-     * @param  array<string, Role>  $roles
-     */
-    private function createDepartmentStaff(School $school, array $departments, array $roles): void
+    private function staff(School $school, ?Department $department, UserRole $role, string $name, string $gender, string $emailLocal, string $staffId): User
     {
-        foreach (self::STAFF as $code => $people) {
-            $department = $departments[$code];
-            $slug = strtolower($code);
-
-            [$name, $gender] = $people['hod'];
-            $hod = $this->staff($school, $department, $roles['HOD'], $name, $gender, "hod.{$slug}", "LCT-HOD-{$code}");
-            $department->update(['hod_id' => $hod->id]);
-
-            foreach ($people['lecturers'] as $index => [$name, $gender]) {
-                $number = $index + 1;
-                $this->staff($school, $department, $roles['Lecturer'], $name, $gender, "lecturer.{$slug}.{$number}", "LCT-LEC-{$code}-{$number}");
-            }
-        }
-    }
-
-    private function staff(School $school, ?Department $department, Role $role, string $name, string $gender, string $emailLocal, string $staffId): User
-    {
-        $user = User::factory()->staff()->create([
+        return User::factory()->staff()->create([
             'school_id' => $school->id,
             'department_id' => $department?->id,
             'name' => $name,
             'gender' => $gender,
             'email' => $emailLocal.'@'.self::STAFF_DOMAIN,
             'staff_id' => $staffId,
+            'role' => $role,
         ]);
-
-        $user->roles()->attach($role->id);
-
-        return $user;
     }
 
     /**
@@ -361,52 +317,25 @@ class LumixCollegeSeeder extends Seeder
     }
 
     /**
-     * LecturerSeeder gives a second lecturer to every fourth department
-     * course; a few more courses get a second lecturer too, so co-teaching is
-     * easy to find (100 and 200 level cores).
-     */
-    private function addSecondLecturerAcrossDepartments(School $school, AcademicSession $session): void
-    {
-        Course::query()->where('school_id', $school->id)->whereNotNull('department_id')
-            ->where(fn ($query) => $query->where('code', 'like', '%101')->orWhere('code', 'like', '%201'))
-            ->get()
-            ->each(function (Course $course) use ($session): void {
-                $current = $course->lecturersForSession($session)->pluck('users.id');
-                $extra = User::query()
-                    ->where('department_id', $course->department_id)
-                    ->whereHas('roles', fn ($roles) => $roles->where('name', 'Lecturer'))
-                    ->whereNotIn('id', $current)
-                    ->orderBy('id')
-                    ->value('id');
-
-                if ($extra && $current->count() === 1) {
-                    $course->assignLecturers([...$current->all(), $extra]);
-                }
-            });
-    }
-
-    /**
      * Builds every student's course list for the current session through the
      * real registration workflow (allocation, adding courses, submitting,
-     * HOD approval or rejection):
+     * Admin approval or rejection):
      *
      *  - students 1-3 of each group: approved (200 and 300 level also get an elective);
-     *  - student 4: submitted, waiting for the HOD;
-     *  - student 5: 100 level = draft, 200 level = rejected by the HOD, 300 and 400 = nothing yet.
+     *  - student 4: submitted, waiting for the Admin;
+     *  - student 5: 100 level = draft, 200 level = rejected by the Admin, 300 and 400 = nothing yet.
      *
      * Carry-overs (a lower-level course on a higher-level student, whose own
      * level is unchanged): 200 level student 1 (approved) and student 4
      * (submitted) each carry a 100 level course; 300 level student 2 carries
      * a 200 level course.
      *
-     * @param  array<string, Department>  $departments
      * @param  Collection<string, Collection<int, Student>>  $students
      */
-    private function createCourseLists(array $departments, Collection $students, AcademicSession $session): void
+    private function createCourseLists(Collection $students, AcademicSession $session, User $admin): void
     {
         foreach ($students as $key => $group) {
-            [$code, $levelCode] = explode('|', $key);
-            $hod = User::query()->findOrFail($departments[$code]->hod_id);
+            [, $levelCode] = explode('|', $key);
 
             foreach ($group->values() as $index => $student) {
                 $seq = $index + 1;
@@ -440,11 +369,11 @@ class LumixCollegeSeeder extends Seeder
                 }
 
                 if ($status === 'approved') {
-                    $submission->approve($hod);
+                    $submission->approve($admin);
                 }
 
                 if ($status === 'rejected') {
-                    $submission->reject($hod, 'Your list is missing the required departmental electives. Please review your courses and resubmit.');
+                    $submission->reject($admin, 'Your list is missing the required departmental electives. Please review your courses and resubmit.');
                 }
             }
         }
@@ -483,24 +412,23 @@ class LumixCollegeSeeder extends Seeder
     }
 
     /**
-     * A few lecturer-recorded assessments (the results workflow's non-CBT
+     * A few manually-recorded assessments (the results workflow's non-CBT
      * side): an open CA with marks, a finalized CA with marks, and an open CA
-     * with no marks yet.
+     * with no marks yet. Recorded by the Exam Officer.
      */
-    private function createLecturerAssessments(School $school, AcademicSession $session): void
+    private function createManualAssessments(School $school, AcademicSession $session, User $examOfficer): void
     {
-        $this->assessment($school, $session, 'CSC101', 'CA 1', 20, false, [14, 17, 11]);
-        $this->assessment($school, $session, 'MTH201', 'CA 1', 20, true, [16, 12, 18]);
-        $this->assessment($school, $session, 'PHY101', 'CA 1', 20, false, []);
+        $this->assessment($school, $session, 'CSC101', 'CA 1', 20, false, [14, 17, 11], $examOfficer);
+        $this->assessment($school, $session, 'MTH201', 'CA 1', 20, true, [16, 12, 18], $examOfficer);
+        $this->assessment($school, $session, 'PHY101', 'CA 1', 20, false, [], $examOfficer);
     }
 
     /**
      * @param  array<int, int>  $scores  one per approved student, in matric order
      */
-    private function assessment(School $school, AcademicSession $session, string $courseCode, string $title, int $max, bool $finalized, array $scores): void
+    private function assessment(School $school, AcademicSession $session, string $courseCode, string $title, int $max, bool $finalized, array $scores, User $recordedBy): void
     {
         $course = Course::query()->where('school_id', $school->id)->where('code', $courseCode)->firstOrFail();
-        $lecturer = $course->lecturersForSession($session)->orderBy('users.id')->firstOrFail();
 
         $assessment = Assessment::create([
             'course_id' => $course->id,
@@ -509,7 +437,7 @@ class LumixCollegeSeeder extends Seeder
             'type' => Assessment::TYPE_TEST,
             'max_score' => $max,
             'status' => Assessment::STATUS_OPEN,
-            'created_by' => $lecturer->id,
+            'created_by' => $recordedBy->id,
         ]);
 
         $registrations = CourseRegistration::query()
@@ -536,7 +464,7 @@ class LumixCollegeSeeder extends Seeder
                 'academic_session_id' => $session->id,
                 'score' => $score,
                 'status' => AssessmentResult::RECORDED,
-                'recorded_by' => $lecturer->id,
+                'recorded_by' => $recordedBy->id,
                 'recorded_at' => now(),
             ]);
         }
@@ -556,8 +484,6 @@ class LumixCollegeSeeder extends Seeder
         $this->command->table(['Actor', 'Sign in at', 'Email'], [
             ['School Admin', '/admin', 'admin@'.self::STAFF_DOMAIN],
             ['Exam Officer', '/staff', 'examofficer@'.self::STAFF_DOMAIN],
-            ['HOD (per department)', '/staff', 'hod.csc@ hod.mth@ hod.phy@ hod.cve@ hod.eee@ '.self::STAFF_DOMAIN],
-            ['Lecturer (3 per department)', '/staff', 'lecturer.csc.1@ ... lecturer.eee.3@ '.self::STAFF_DOMAIN],
             ['Student', '/student', 'csc.200.01@ ... eee.400.05@ '.self::STUDENT_DOMAIN],
         ]);
     }

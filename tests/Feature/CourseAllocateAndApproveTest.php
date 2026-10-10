@@ -5,10 +5,10 @@ use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 
 /**
@@ -23,7 +23,7 @@ function allocateAndApproveScenario(): array
     LevelSeeder::seedSchool($school);
     $department = Department::factory()->create(['school_id' => $school->id]);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id]);
-    $admin = tap(User::factory()->create(['school_id' => $school->id]), fn (User $u) => $u->roles()->attach(Role::firstOrCreate(['name' => 'Admin'])));
+    $admin = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
 
     return compact('school', 'department', 'session', 'admin');
 }

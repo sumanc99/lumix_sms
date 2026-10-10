@@ -6,9 +6,9 @@ use App\Models\AcademicSession;
 use App\Models\CbtQuestion;
 use App\Models\CbtTest;
 use App\Models\Course;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,12 +23,10 @@ function cbtImportScenario(): array
     $school = School::factory()->create();
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id]);
     $course = Course::factory()->create(['school_id' => $school->id]);
-    $lecturer = User::factory()->create(['school_id' => $school->id]);
-    $lecturer->roles()->attach(Role::firstOrCreate(['name' => 'Lecturer']));
-    $course->assignLecturers([$lecturer->id]);
-    $cbt = CbtTest::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $lecturer->id, 'status' => 'draft']);
+    $officer = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::ExamOfficer]);
+    $cbt = CbtTest::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'created_by' => $officer->id, 'status' => 'draft']);
 
-    return compact('school', 'session', 'course', 'lecturer', 'cbt');
+    return compact('school', 'session', 'course', 'officer', 'cbt');
 }
 
 function csvFile(array $lines, string $name = 'questions.csv'): string
@@ -54,9 +52,9 @@ function xlsxFile(array $rows, string $name = 'questions.xlsx'): string
 }
 
 it('imports multiple-choice and true/false questions with options, correct answers and marks (CSV)', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
 
-    $summary = app(ImportCbtQuestions::class)->handle($cbt, $lecturer, csvFile([
+    $summary = app(ImportCbtQuestions::class)->handle($cbt, $officer, csvFile([
         CBT_HEADER,
         'What is 2 + 2?,mcq,2,3,4,5,6,,,B',
         'The sky is green.,true_false,1,,,,,,,False',
@@ -77,10 +75,10 @@ it('imports multiple-choice and true/false questions with options, correct answe
 });
 
 it('reads Excel files too, with flexible column headings, and continues after existing questions', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
     CbtQuestion::factory()->create(['cbt_test_id' => $cbt->id, 'order' => 7]);
 
-    $summary = app(ImportCbtQuestions::class)->handle($cbt, $lecturer, xlsxFile([
+    $summary = app(ImportCbtQuestions::class)->handle($cbt, $officer, xlsxFile([
         ['question text', 'question type', 'score', 'option_a', 'OPTION B', 'correct answer'],
         ['Is water wet?', 'TF', 3, '', '', 'yes'],
         ['Pick the odd one', 'multiple choice', '2', 'Cat', 'Dog', 'A'],
@@ -94,9 +92,9 @@ it('reads Excel files too, with flexible column headings, and continues after ex
 });
 
 it('reports each problem with its row number and imports only the valid rows', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
 
-    $summary = app(ImportCbtQuestions::class)->handle($cbt, $lecturer, csvFile([
+    $summary = app(ImportCbtQuestions::class)->handle($cbt, $officer, csvFile([
         CBT_HEADER,                                                   // row 1
         'Good question,mcq,1,A,B,,,,,A',                              // row 2  ok
         ',mcq,1,A,B,,,,,A',                                           // row 3  no question
@@ -127,9 +125,9 @@ it('reports each problem with its row number and imports only the valid rows', f
 });
 
 it('keeps row numbers right when the file has blank rows', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
 
-    $summary = app(ImportCbtQuestions::class)->handle($cbt, $lecturer, xlsxFile([
+    $summary = app(ImportCbtQuestions::class)->handle($cbt, $officer, xlsxFile([
         ['Question', 'Type', 'Marks', 'Option A', 'Option B', 'Correct Answer'],
         ['First', 'mcq', 1, 'A', 'B', 'A'],
         ['  '],   // looks blank to the reader but still occupies row 3
@@ -141,12 +139,12 @@ it('keeps row numbers right when the file has blank rows', function () {
 });
 
 it('skips questions already in the CBT and repeats within the file, so a corrected file can be uploaded again', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
     $importer = app(ImportCbtQuestions::class);
 
-    $importer->handle($cbt, $lecturer, csvFile([CBT_HEADER, 'What is 2 + 2?,mcq,1,3,4,,,,,B', 'Broken row,mcq,1,A,,,,,,A']));
+    $importer->handle($cbt, $officer, csvFile([CBT_HEADER, 'What is 2 + 2?,mcq,1,3,4,,,,,B', 'Broken row,mcq,1,A,,,,,,A']));
 
-    $summary = $importer->handle($cbt, $lecturer, csvFile([
+    $summary = $importer->handle($cbt, $officer, csvFile([
         CBT_HEADER,
         'what is 2+2?,mcq,1,3,4,,,,,B',            // already there (case and spacing ignored)
         'Broken row,mcq,1,A,B,,,,,A',              // now corrected
@@ -160,44 +158,40 @@ it('skips questions already in the CBT and repeats within the file, so a correct
 });
 
 it('rejects a file that cannot be used at all, changing nothing', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
     $importer = app(ImportCbtQuestions::class);
 
-    expect(fn () => $importer->handle($cbt, $lecturer, csvFile([CBT_HEADER])))->toThrow(DomainException::class, 'no question rows')
-        ->and(fn () => $importer->handle($cbt, $lecturer, csvFile(['Prompt,Right', 'Q?,A'])))->toThrow(DomainException::class, 'missing the "question" column')
-        ->and(fn () => $importer->handle($cbt, $lecturer, csvFile([CBT_HEADER, ...array_fill(0, 501, 'Q,mcq,1,A,B,,,,,A')])))->toThrow(DomainException::class, 'at most 500')
-        ->and(fn () => $importer->handle($cbt, $lecturer, 'cbt-imports/notes.txt'))->toThrow(DomainException::class, 'Excel (.xlsx) or CSV')
+    expect(fn () => $importer->handle($cbt, $officer, csvFile([CBT_HEADER])))->toThrow(DomainException::class, 'no question rows')
+        ->and(fn () => $importer->handle($cbt, $officer, csvFile(['Prompt,Right', 'Q?,A'])))->toThrow(DomainException::class, 'missing the "question" column')
+        ->and(fn () => $importer->handle($cbt, $officer, csvFile([CBT_HEADER, ...array_fill(0, 501, 'Q,mcq,1,A,B,,,,,A')])))->toThrow(DomainException::class, 'at most 500')
+        ->and(fn () => $importer->handle($cbt, $officer, 'cbt-imports/notes.txt'))->toThrow(DomainException::class, 'Excel (.xlsx) or CSV')
         ->and($cbt->questions()->count())->toBe(0);
 });
 
-it('only lets a lecturer assigned to the course import, and only while the CBT is a draft', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer, 'school' => $school, 'course' => $course] = cbtImportScenario();
+it('only lets the Admin or Exam Officer of the CBT\'s school import, and only while the CBT is a draft', function () {
+    ['cbt' => $cbt, 'officer' => $officer, 'school' => $school] = cbtImportScenario();
     $file = csvFile([CBT_HEADER, 'Q?,mcq,1,A,B,,,,,A']);
 
-    $stranger = User::factory()->create(['school_id' => $school->id]);
-    $stranger->roles()->attach(Role::firstWhere('name', 'Lecturer'));
-    $officer = User::factory()->create(['school_id' => $school->id]);
-    $officer->roles()->attach(Role::firstOrCreate(['name' => 'Exam Officer']));
+    $foreignOfficer = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::ExamOfficer]);
+    $admin = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
     $importer = app(ImportCbtQuestions::class);
 
-    expect(fn () => $importer->handle($cbt, $stranger, $file))->toThrow(AuthorizationException::class)
-        ->and(fn () => $importer->handle($cbt, $officer, $file))->toThrow(AuthorizationException::class);
+    expect(fn () => $importer->handle($cbt, $foreignOfficer, $file))->toThrow(AuthorizationException::class);
 
-    $course->assignLecturers([$lecturer->id, $stranger->id]);   // a co-lecturer may
-    expect($importer->handle($cbt, $stranger, $file)['imported'])->toBe(1);
+    expect($importer->handle($cbt, $admin, $file)['imported'])->toBe(1);
 
-    $cbt->update(['status' => 'pending_review']);
-    expect(fn () => $importer->handle($cbt, $lecturer, csvFile([CBT_HEADER, 'Another?,mcq,1,A,B,,,,,A'], 'b.csv')))->toThrow(AuthorizationException::class)
+    $cbt->update(['status' => 'live']);
+    expect(fn () => $importer->handle($cbt, $officer, csvFile([CBT_HEADER, 'Another?,mcq,1,A,B,,,,,A'], 'b.csv')))->toThrow(AuthorizationException::class)
         ->and($cbt->questions()->count())->toBe(1);
 });
 
 it('inserts a large file in a fixed number of queries', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
     $lines = [CBT_HEADER, ...array_map(fn (int $n) => "Question {$n},mcq,1,A,B,C,D,,,C", range(1, 300))];
     $file = csvFile($lines);
 
     DB::enableQueryLog();
-    $summary = app(ImportCbtQuestions::class)->handle($cbt, $lecturer, $file);
+    $summary = app(ImportCbtQuestions::class)->handle($cbt, $officer, $file);
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
 
@@ -206,7 +200,7 @@ it('inserts a large file in a fixed number of queries', function () {
 });
 
 it('provides a template whose heading row matches what the import expects', function () {
-    ['cbt' => $cbt, 'lecturer' => $lecturer] = cbtImportScenario();
+    ['cbt' => $cbt, 'officer' => $officer] = cbtImportScenario();
 
     $path = app(GenerateCbtQuestionTemplateXlsx::class)->handle();
     $zip = new ZipArchive;
@@ -219,5 +213,5 @@ it('provides a template whose heading row matches what the import expects', func
     expect($names)->toContain('Questions')->toContain('Instructions')
         ->and($sheet)->toContain('Correct Answer')->toContain('Option F')
         // a heading-only template has no rows to import
-        ->and(fn () => app(ImportCbtQuestions::class)->handle($cbt, $lecturer, xlsxFile([GenerateCbtQuestionTemplateXlsx::HEADINGS])))->toThrow(DomainException::class, 'no question rows');
+        ->and(fn () => app(ImportCbtQuestions::class)->handle($cbt, $officer, xlsxFile([GenerateCbtQuestionTemplateXlsx::HEADINGS])))->toThrow(DomainException::class, 'no question rows');
 });

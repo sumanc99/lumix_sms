@@ -14,9 +14,7 @@ class StudentForm
 {
     public static function configure(Schema $schema): Schema
     {
-        $user = auth()->user();
-        $schoolId = $user->school_id;
-        $isHod = $user->isHod();
+        $schoolId = auth()->user()->school_id;
 
         return $schema
             ->components([
@@ -24,16 +22,8 @@ class StudentForm
                     ->relationship(
                         'department',
                         'name',
-                        modifyQueryUsing: fn (Builder $query) => $query
-                            ->where('school_id', $schoolId)
-                            ->when($isHod, fn (Builder $query) => $query->where('id', $user->department_id)),
+                        modifyQueryUsing: fn (Builder $query) => $query->where('school_id', $schoolId),
                     )
-                    ->default(fn () => $isHod ? $user->department_id : null)
-                    // The real boundary is enforced server-side in
-                    // CreateStudent/EditStudent - this only keeps the field
-                    // from being edited in the UI.
-                    ->disabled($isHod)
-                    ->dehydrated()
                     ->required(),
                 TextInput::make('matric_number')
                     ->required()

@@ -32,9 +32,8 @@ class CbtTestForm
                     ->schema([
                         Select::make('course_id')
                             ->label('Course')
-                            ->options(fn (): array => (auth()->user()->isAdmin()
-                                ? Course::query()->where('school_id', auth()->user()->school_id)
-                                : auth()->user()->coursesTaught())
+                            ->options(fn (): array => Course::query()
+                                ->where('school_id', auth()->user()->school_id)
                                 ->orderBy('code')
                                 ->get()
                                 ->mapWithKeys(fn (Course $course): array => [$course->id => "{$course->code} — {$course->title}"])
@@ -42,7 +41,7 @@ class CbtTestForm
                             ->searchable()
                             ->required()
                             ->disabledOn('edit')
-                            ->helperText(fn (): string => auth()->user()->isAdmin() ? 'Every course of your school.' : 'Only courses you teach this semester.'),
+                            ->helperText('Every course of your school.'),
                         Select::make('type')
                             ->label('Type')
                             ->options([CbtTest::TYPE_TEST => 'Test / CA', CbtTest::TYPE_EXAM => 'Exam'])

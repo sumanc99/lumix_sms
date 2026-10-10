@@ -3,9 +3,9 @@
 use App\Filament\Lumix\Resources\Schools\Pages\CreateSchool;
 use App\Filament\Lumix\Resources\Schools\Pages\EditSchool;
 use App\Filament\Lumix\Resources\Schools\Pages\ListSchools;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -14,9 +14,7 @@ use function Pest\Laravel\assertDatabaseHas;
 beforeEach(function () {
     Filament::setCurrentPanel('lumix');
 
-    $role = Role::create(['name' => 'Super Admin']);
-    $user = User::factory()->create();
-    $user->roles()->attach($role);
+    $user = User::factory()->create(['role' => UserRole::SuperAdmin]);
 
     test()->actingAs($user);
 });

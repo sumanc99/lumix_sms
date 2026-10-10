@@ -1,25 +1,22 @@
 <?php
 
-use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LumixCollegeSeeder;
 
-it('sets up the roles, their permissions and the Super Admin', function () {
+it('creates the Super Admin', function () {
     $this->artisan('lumix:install', ['--name' => 'Platform Owner', '--email' => 'owner@lumix.example', '--password' => 'a-Strong-Password-1'])
         ->assertSuccessful();
-
-    expect(Role::pluck('name')->sort()->values()->all())->toBe(['Admin', 'Exam Officer', 'HOD', 'Lecturer', 'Student', 'Super Admin']);
 
     $owner = User::where('email', 'owner@lumix.example')->firstOrFail();
 
     expect($owner->isSuperAdmin())->toBeTrue()
+        ->and($owner->role)->toBe(UserRole::SuperAdmin)
         ->and($owner->school_id)->toBeNull()
         ->and($owner->is_active)->toBeTrue()
-        ->and(Hash::check('a-Strong-Password-1', $owner->password))->toBeTrue()
-        ->and($owner->hasPermissionTo('manage_schools'))->toBeTrue()
-        ->and(Role::where('name', 'Exam Officer')->firstOrFail()->permissions()->pluck('name')->sort()->values()->all())->toBe(['manage_students', 'view_courses']);
+        ->and(Hash::check('a-Strong-Password-1', $owner->password))->toBeTrue();
 });
 
 it('is safe to run again and does not create a second Super Admin', function () {
@@ -28,7 +25,7 @@ it('is safe to run again and does not create a second Super Admin', function () 
     $this->artisan('lumix:install', $options)->assertSuccessful();
     $this->artisan('lumix:install', ['--email' => 'second@lumix.example', '--password' => 'another-Password-2'] + $options)->assertSuccessful();
 
-    expect(User::count())->toBe(1)->and(Role::count())->toBe(6);
+    expect(User::count())->toBe(1);
 });
 
 it('refuses an invalid email or a weak password and creates nothing', function () {

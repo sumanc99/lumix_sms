@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Concerns\DrillDown;
 
-use App\Models\Department;
 use App\Models\Faculty;
 use App\Models\Level;
 use Filament\Tables\Columns\TextColumn;
@@ -11,8 +10,7 @@ use Filament\Tables\Table;
 /**
  * Shared behaviour of the Faculty electives and School-wide electives list
  * pages of a Courses resource. Both narrow the resource's already-scoped
- * query, so nothing outside the user's own school (or, for an HOD, the
- * electives open to their department) can appear.
+ * query, so nothing outside the user's own school can appear.
  */
 trait IsSharedElectiveList
 {
@@ -32,21 +30,11 @@ trait IsSharedElectiveList
     }
 
     /**
-     * A faculty of the user's school; an HOD may only open their own faculty.
+     * A faculty of the user's school.
      */
     protected function resolveElectiveFaculty(int|string $id): Faculty
     {
-        $faculty = Faculty::query()->where('school_id', auth()->user()->school_id)->findOrFail($id);
-
-        $fixedDepartmentId = static::drillDownSource()->fixedDepartmentId();
-
-        abort_unless(
-            $fixedDepartmentId === null
-                || Department::query()->whereKey($fixedDepartmentId)->value('faculty_id') === $faculty->getKey(),
-            404,
-        );
-
-        return $faculty;
+        return Faculty::query()->where('school_id', auth()->user()->school_id)->findOrFail($id);
     }
 
     /**
@@ -55,13 +43,6 @@ trait IsSharedElectiveList
     protected function electiveBreadcrumbs(?Faculty $faculty, string $current): array
     {
         $resource = static::getResource();
-        $fixedDepartmentId = static::drillDownSource()->fixedDepartmentId();
-
-        if ($fixedDepartmentId !== null) {
-            $department = Department::query()->findOrFail($fixedDepartmentId);
-
-            return [$resource::getUrl('levels', ['department' => $department->getKey()]) => $department->name, $current];
-        }
 
         return [
             $resource::getUrl('index') => $resource::getNavigationLabel(),

@@ -2,14 +2,12 @@
 
 namespace App\Filament\Resources\Courses\Pages;
 
-use App\Filament\Resources\Concerns\HandlesCourseLecturers;
 use App\Filament\Resources\Concerns\HandlesCourseScope;
 use App\Filament\Resources\Courses\CourseResource;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateCourse extends CreateRecord
 {
-    use HandlesCourseLecturers;
     use HandlesCourseScope;
 
     protected static string $resource = CourseResource::class;
@@ -20,7 +18,7 @@ class CreateCourse extends CreateRecord
         // client-controlled.
         $data['school_id'] = auth()->user()->school_id;
 
-        return $this->extractLecturers($this->extractScope($data));
+        return $this->extractScope($data);
     }
 
     protected function getRedirectUrl(): string
@@ -31,6 +29,5 @@ class CreateCourse extends CreateRecord
     protected function afterCreate(): void
     {
         $this->syncEligibleDepartments();
-        $this->syncLecturers();
     }
 }

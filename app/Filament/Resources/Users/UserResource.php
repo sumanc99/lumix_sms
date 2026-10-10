@@ -45,9 +45,9 @@ class UserResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
+        // Super Admin belongs to no school, so scoping by school_id already excludes them.
         return parent::getEloquentQuery()
-            ->where('school_id', auth()->user()->school_id)
-            ->whereDoesntHave('roles', fn (Builder $query) => $query->where('name', 'Super Admin'));
+            ->where('school_id', auth()->user()->school_id);
     }
 
     /**

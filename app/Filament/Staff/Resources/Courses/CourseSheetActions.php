@@ -23,9 +23,9 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The Lecturer's attendance and CA sheet actions for a course, as PDF (for
- * printing) and Excel (to fill in digitally). Shown only to a Lecturer
- * assigned to the course, and authorised again on the server when run.
+ * The attendance and CA sheet actions for a course, as PDF (for printing)
+ * and Excel (to fill in digitally). Shown to the Admin or Exam Officer of
+ * the course's school, and authorised again on the server when run.
  * Everything is generated in the request; the students always come from the
  * course's approved registrations for the current session.
  */
@@ -77,8 +77,8 @@ class CourseSheetActions
 
     /**
      * Downloads the marks sheet (one column per assessment, marks pre-filled)
-     * for the lecturer to fill in and upload. CA marks: the assigned lecturer;
-     * exam marks: the Exam Officer or the course's HOD.
+     * for the Admin or Exam Officer to fill in and upload - both own every
+     * kind of marks entry now.
      */
     protected static function exportMarks(string $name, string $label, string $type, ?Closure $pageCourse): Action
     {
@@ -164,12 +164,12 @@ class CourseSheetActions
      */
     protected static function download(string $kind, string $format, Course $course, array $data): ?StreamedResponse
     {
-        $lecturer = auth()->user();
+        $user = auth()->user();
 
-        abort_unless($lecturer->can('generateSheets', $course), 403);
+        abort_unless($user->can('generateSheets', $course), 403);
 
         try {
-            $sheet = app(BuildCourseSheet::class)->handle($course, $lecturer);
+            $sheet = app(BuildCourseSheet::class)->handle($course, $user);
         } catch (DomainException $exception) {
             Notification::make()->danger()->title($exception->getMessage())->send();
 

@@ -27,8 +27,8 @@ use OpenSpout\Writer\XLSX\Options\PaperSize;
 use OpenSpout\Writer\XLSX\Writer;
 
 /**
- * The Excel marks sheet a lecturer (or, for exams, the Exam Officer or HOD)
- * fills in and uploads back. One column per assessment of the course in the
+ * The Excel marks sheet the School Admin or Exam Officer fills in and uploads
+ * back. One column per assessment of the course in the
  * current session; existing marks are pre-filled, CBT and finalized columns
  * are read-only. A hidden, signed "meta" sheet records exactly which course,
  * session, assessments and students the sheet is for, so the upload can be
@@ -62,11 +62,11 @@ class GenerateMarksSheetXlsx
 
         $label = $type === Assessment::TYPE_TEST ? 'CA' : 'exam';
 
-        if ($assessments->where('source', Assessment::SOURCE_LECTURER)->isEmpty()) {
+        if ($assessments->where('source', Assessment::SOURCE_MANUAL)->isEmpty()) {
             throw new DomainException("Create the {$label} assessments for this course first, then download the sheet.");
         }
 
-        if ($assessments->where('source', Assessment::SOURCE_LECTURER)->where('status', Assessment::STATUS_OPEN)->isEmpty()) {
+        if ($assessments->where('source', Assessment::SOURCE_MANUAL)->where('status', Assessment::STATUS_OPEN)->isEmpty()) {
             throw new DomainException("Every {$label} assessment for this course has been finalized, so there is nothing to fill in.");
         }
 
@@ -107,7 +107,7 @@ class GenerateMarksSheetXlsx
         $columns = $assessments->values()->map(fn (Assessment $assessment, int $index): array => [
             'assessment' => $assessment,
             'column' => $firstMark + $index,
-            'editable' => $assessment->source === Assessment::SOURCE_LECTURER && $assessment->status === Assessment::STATUS_OPEN,
+            'editable' => $assessment->source === Assessment::SOURCE_MANUAL && $assessment->status === Assessment::STATUS_OPEN,
             'label' => self::columnLabel($assessment),
         ]);
 
@@ -150,7 +150,7 @@ class GenerateMarksSheetXlsx
 
         foreach ([
             ['Course Code', $course->code, 'Course Title', $course->title],
-            ['Lecturer/Officer', $user->name, 'Session', $session->name],
+            ['Recorded By', $user->name, 'Session', $session->name],
             ['Semester', $session->semester ? ucfirst($session->semester).' Semester' : '—', 'Level', $level],
             ['Faculty', $course->faculty?->name ?? '—', 'Department', $course->department?->name ?? ($course->scope === Course::SCOPE_FACULTY ? 'Faculty elective (shared)' : 'School-wide elective')],
         ] as [$a, $b, $c, $d]) {

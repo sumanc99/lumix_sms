@@ -47,8 +47,8 @@ class ListStudents extends ListRecords
     }
 
     /**
-     * The resource query already applies this user's role scope (school, own
-     * department, or taught courses); this only narrows it further.
+     * The resource query already scopes this to the user's school; this
+     * only narrows it further to one department and level.
      */
     protected function getTableQuery(): Builder
     {
@@ -72,7 +72,7 @@ class ListStudents extends ListRecords
         $levels = StudentResource::getUrl('levels', ['department' => $this->departmentId]);
 
         return [
-            ...(StudentResource::getFixedDepartmentId() !== null ? [] : [StudentResource::getUrl('index') => 'Students']),
+            StudentResource::getUrl('index') => 'Students',
             $levels => $department,
             $this->getLevelName(),
         ];

@@ -34,8 +34,6 @@ class DepartmentsTable
                         'diploma' => 'warning',
                         default => 'gray',
                     }),
-                TextColumn::make('hod.name')
-                    ->searchable(),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

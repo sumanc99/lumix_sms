@@ -5,7 +5,6 @@ namespace App\Filament\Widgets;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Database\Eloquent\Builder;
 
 class SchoolStatsOverview extends StatsOverviewWidget
 {
@@ -26,9 +25,7 @@ class SchoolStatsOverview extends StatsOverviewWidget
                 ->icon(Heroicon::OutlinedBuildingOffice2),
             Stat::make('Total Students', $school?->departmentStudents()->count() ?? 0)
                 ->icon(Heroicon::OutlinedUser),
-            Stat::make('Total Staff', $school?->users()
-                ->whereDoesntHave('roles', fn (Builder $query) => $query->where('name', 'Super Admin'))
-                ->count() ?? 0)
+            Stat::make('Total Staff', $school?->users()->count() ?? 0)
                 ->icon(Heroicon::OutlinedUserGroup),
         ];
     }

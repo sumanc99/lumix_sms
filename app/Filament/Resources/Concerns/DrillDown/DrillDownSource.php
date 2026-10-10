@@ -21,14 +21,8 @@ abstract class DrillDownSource
 
     /**
      * @param  Builder<*>  $scope  the resource's visibility-scoped query (no extra selects or joins)
-     * @param  int|null  $fixedDepartmentId  set for users who work in one department (an HOD) so the Faculty and Department steps are skipped
      */
-    public function __construct(protected Builder $scope, protected ?int $fixedDepartmentId = null) {}
-
-    public function fixedDepartmentId(): ?int
-    {
-        return $this->fixedDepartmentId;
-    }
+    public function __construct(protected Builder $scope) {}
 
     /**
      * SQL expressions for a record's faculty, department and level. They are
@@ -133,26 +127,19 @@ abstract class DrillDownSource
     {
         $faculty = Faculty::query()->where('school_id', $this->schoolId())->findOrFail($id);
 
-        $ownFaculty = $this->fixedDepartmentId !== null
-            && Department::query()->whereKey($this->fixedDepartmentId)->value('faculty_id') === $faculty->getKey();
-
-        abort_unless($ownFaculty || $this->grouped($this->facultyKey())->has($faculty->getKey()), 404);
+        abort_unless($this->grouped($this->facultyKey())->has($faculty->getKey()), 404);
 
         return $faculty;
     }
 
     /**
-     * A department of the user's school that has records they may see (an
-     * HOD's own department is always allowed), else a 404.
+     * A department of the user's school that has records they may see, else a 404.
      */
     public function resolveDepartment(int|string $id): Department
     {
         $department = Department::query()->where('school_id', $this->schoolId())->findOrFail($id);
 
-        abort_unless(
-            $department->getKey() === $this->fixedDepartmentId || $this->grouped($this->departmentKey())->has($department->getKey()),
-            404,
-        );
+        abort_unless($this->grouped($this->departmentKey())->has($department->getKey()), 404);
 
         return $department;
     }

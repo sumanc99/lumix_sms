@@ -18,26 +18,20 @@ trait HasDrillDownContext
 
     /**
      * The deepest item passed in is the current page, so it is the last
-     * crumb and not a link. An HOD (fixed department) has no Faculty or
-     * Department picker to go back to, so those crumbs are left out. Pass a
-     * level URL and a current label when the page sits below the level (a record).
+     * crumb and not a link. Pass a level URL and a current label when the
+     * page sits below the level (a record).
      *
      * @return array<int|string, string>
      */
     protected function contextBreadcrumbs(?Faculty $faculty = null, ?Department $department = null, ?string $levelName = null, ?string $levelUrl = null, ?string $current = null): array
     {
         $resource = static::getResource();
-        $fixed = static::drillDownSource()->fixedDepartmentId() !== null;
 
         /** @var array<int, array{0: string, 1: string|null}> $trail */
-        $trail = [];
+        $trail = [[$resource::getNavigationLabel(), $resource::getUrl('index')]];
 
-        if (! $fixed) {
-            $trail[] = [$resource::getNavigationLabel(), $resource::getUrl('index')];
-
-            if ($faculty) {
-                $trail[] = [$faculty->name, $resource::getUrl('departments', ['faculty' => $faculty->getKey()])];
-            }
+        if ($faculty) {
+            $trail[] = [$faculty->name, $resource::getUrl('departments', ['faculty' => $faculty->getKey()])];
         }
 
         if ($department) {

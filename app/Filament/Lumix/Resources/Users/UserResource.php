@@ -8,6 +8,7 @@ use App\Filament\Lumix\Resources\Users\Pages\ListUsers;
 use App\Filament\Lumix\Resources\Users\Schemas\UserForm;
 use App\Filament\Lumix\Resources\Users\Tables\UsersTable;
 use App\Models\User;
+use App\Models\UserRole;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -34,10 +35,9 @@ class UserResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         // The Lumix panel is Super Admin only, and it exists to manage school
-        // Admins specifically - staff with other roles (HOD, Lecturer, etc.)
-        // are managed elsewhere and should not show up here.
-        return parent::getEloquentQuery()
-            ->whereHas('roles', fn (Builder $query) => $query->where('name', 'Admin'));
+        // Admins specifically - the Exam Officer is managed elsewhere and
+        // should not show up here.
+        return parent::getEloquentQuery()->where('role', UserRole::Admin);
     }
 
     public static function form(Schema $schema): Schema

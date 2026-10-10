@@ -44,18 +44,9 @@ class UserForm
                         'male' => 'Male',
                         'female' => 'Female',
                     ]),
-                Select::make('roles')
+                Select::make('role')
                     ->label('Role')
-                    ->relationship(
-                        'roles',
-                        'name',
-                        modifyQueryUsing: fn (Builder $query) => $query->whereIn('name', [
-                            'HOD', 'Lecturer', 'Exam Officer',
-                        ]),
-                    )
-                    ->multiple()
-                    ->preload()
-                    ->searchable()
+                    ->options(['Exam Officer' => 'Exam Officer'])
                     ->required(),
                 Toggle::make('is_active')
                     ->required()

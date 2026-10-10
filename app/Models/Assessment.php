@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One thing that is marked for a course in a session (semester): a CA test or
- * an exam, recorded either by a lecturer (uploaded marks) or by a CBT. Its
- * `type` (test | exam) and `source` (lecturer | cbt) are what the Result
+ * an exam, recorded either manually (uploaded marks) or by a CBT. Its
+ * `type` (test | exam) and `source` (manual | cbt) are what the Result
  * Compiler uses to tell CA, exam and CBT marks apart. Semester comes from the
  * session and level from the course.
  */
@@ -23,7 +23,7 @@ class Assessment extends Model
 
     public const TYPE_EXAM = 'exam';
 
-    public const SOURCE_LECTURER = 'lecturer';
+    public const SOURCE_MANUAL = 'manual';
 
     public const SOURCE_CBT = 'cbt';
 
@@ -46,12 +46,12 @@ class Assessment extends Model
         static::saving(function (Assessment $assessment): void {
             $assessment->school_id ??= Course::query()->whereKey($assessment->course_id)->value('school_id');
 
-            // a CBT assessment always mirrors its CBT; anything else is lecturer-recorded
+            // a CBT assessment always mirrors its CBT; anything else is manually recorded
             if ($assessment->cbt_test_id !== null) {
                 $assessment->source = self::SOURCE_CBT;
                 $assessment->type = CbtTest::query()->whereKey($assessment->cbt_test_id)->value('type');
             } else {
-                $assessment->source = self::SOURCE_LECTURER;
+                $assessment->source = self::SOURCE_MANUAL;
             }
         });
     }
@@ -105,9 +105,9 @@ class Assessment extends Model
     /**
      * @param  Builder<Assessment>  $query
      */
-    public function scopeLecturerRecorded(Builder $query): void
+    public function scopeManuallyRecorded(Builder $query): void
     {
-        $query->where('source', self::SOURCE_LECTURER);
+        $query->where('source', self::SOURCE_MANUAL);
     }
 
     /**

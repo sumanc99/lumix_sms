@@ -161,52 +161,6 @@ class Course extends Model
         return $this->belongsTo(Department::class);
     }
 
-    /**
-     * The lecturers of the school's current session. Assignments are kept per
-     * session, so older sessions still show who taught them (see
-     * lecturersForSession()).
-     */
-    public function lecturers(): BelongsToMany
-    {
-        return $this->belongsToMany(User::class, 'course_user')
-            ->withTimestamps()
-            ->wherePivotIn('academic_session_id', AcademicSession::query()->where('is_current', true)->select('id'));
-    }
-
-    /**
-     * The lecturers of one specific session; attach/sync on it stamps that session.
-     */
-    public function lecturersForSession(AcademicSession $session): BelongsToMany
-    {
-        return $this->belongsToMany(User::class, 'course_user')
-            ->withTimestamps()
-            ->withPivotValue('academic_session_id', $session->id);
-    }
-
-    /**
-     * Replaces the current session's lecturers. Only Lecturers of this
-     * course's own school are accepted; anything else is ignored.
-     *
-     * @param  array<int, int|string>  $userIds
-     */
-    public function assignLecturers(array $userIds): void
-    {
-        $session = AcademicSession::currentFor($this->school_id);
-
-        if (! $session) {
-            throw new DomainException('There is no current academic session. Mark a session as current first.');
-        }
-
-        $validIds = User::query()
-            ->where('school_id', $this->school_id)
-            ->whereIn('id', $userIds)
-            ->whereHas('roles', fn (Builder $roles) => $roles->where('name', 'Lecturer'))
-            ->pluck('id')
-            ->all();
-
-        $this->lecturersForSession($session)->sync($validIds);
-    }
-
     public function assessments(): HasMany
     {
         return $this->hasMany(Assessment::class);

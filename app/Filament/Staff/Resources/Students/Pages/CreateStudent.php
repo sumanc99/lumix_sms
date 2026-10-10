@@ -16,15 +16,9 @@ class CreateStudent extends CreateRecord
 
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $user = auth()->user();
-
-        // Not form fields - always the acting staff member's own school
-        // (and, for an HOD, their own department), never client-controlled.
-        $data['school_id'] = $user->school_id;
-
-        if ($user->isHod()) {
-            $data['department_id'] = $user->department_id;
-        }
+        // Not a form field - always the acting staff member's own school,
+        // never client-controlled.
+        $data['school_id'] = auth()->user()->school_id;
 
         return $data;
     }

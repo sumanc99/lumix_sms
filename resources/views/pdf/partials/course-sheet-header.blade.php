@@ -19,7 +19,7 @@
         <th>Course Title</th><td>{{ $courseTitle }}</td>
     </tr>
     <tr>
-        <th>Lecturer</th><td>{{ $lecturerName }}</td>
+        <th>Prepared By</th><td>{{ $preparedByName }}</td>
         <th>Session</th><td>{{ $session }}</td>
     </tr>
     <tr>

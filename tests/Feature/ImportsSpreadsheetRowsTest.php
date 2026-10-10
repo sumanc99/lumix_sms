@@ -29,11 +29,11 @@ function parseCsv(string $contents): array
 }
 
 it('normalizes a spaced header to the same key as its underscored form', function () {
-    $spaced = parseCsv("Name,Matric Number,HOD Email\nAda,LCT/001,hod@example.test\n");
-    $underscored = parseCsv("name,matric_number,hod_email\nAda,LCT/001,hod@example.test\n");
+    $spaced = parseCsv("Name,Matric Number,Guardian Email\nAda,LCT/001,guardian@example.test\n");
+    $underscored = parseCsv("name,matric_number,guardian_email\nAda,LCT/001,guardian@example.test\n");
 
     expect($spaced)->toBe($underscored)
-        ->and($spaced[0])->toBe(['name' => 'Ada', 'matric_number' => 'LCT/001', 'hod_email' => 'hod@example.test']);
+        ->and($spaced[0])->toBe(['name' => 'Ada', 'matric_number' => 'LCT/001', 'guardian_email' => 'guardian@example.test']);
 });
 
 it('collapses multiple spaces in a header into one underscore', function () {

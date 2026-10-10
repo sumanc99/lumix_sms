@@ -1,8 +1,8 @@
 <?php
 
-use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Models\UserRole;
 
 it('renders light unless the user chose dark, ignoring an old "system" choice', function (?string $cookie, bool $dark) {
     $request = $cookie === null ? $this : $this->withUnencryptedCookie('appearance', $cookie);
@@ -18,8 +18,7 @@ it('renders light unless the user chose dark, ignoring an old "system" choice', 
 
 it('treats a stored "system" theme as light in the panels and hides the follow-the-system button', function () {
     $school = School::factory()->create();
-    $admin = User::factory()->staff()->create(['school_id' => $school->id]);
-    $admin->roles()->attach(Role::firstOrCreate(['name' => 'Admin']));
+    $admin = User::factory()->staff()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
 
     $html = $this->actingAs($admin)->get('/admin')->assertOk()->getContent();
 

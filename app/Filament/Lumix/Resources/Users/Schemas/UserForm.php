@@ -47,13 +47,6 @@ class UserForm
                 Toggle::make('is_active')
                     // ->required()
                     ->default(true),
-                Select::make('permissions')
-                    ->label('Direct permissions')
-                    ->helperText('Extra permissions granted to this user on top of their Admin role.')
-                    ->relationship('permissions', 'name')
-                    ->multiple()
-                    ->preload()
-                    ->searchable(),
             ]);
     }
 }

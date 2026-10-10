@@ -21,7 +21,7 @@ class Department extends Model
         'diploma' => 'Diploma',
     ];
 
-    protected $fillable = ['school_id', 'faculty_id', 'name', 'code', 'programme_type', 'hod_id'];
+    protected $fillable = ['school_id', 'faculty_id', 'name', 'code', 'programme_type'];
 
     /**
      * A department's name only has to be unique within its own school and
@@ -53,12 +53,6 @@ class Department extends Model
     public function faculty(): BelongsTo
     {
         return $this->belongsTo(Faculty::class);
-    }
-
-    // Head of Department — belongs to a User
-    public function hod(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'hod_id');
     }
 
     // staffs

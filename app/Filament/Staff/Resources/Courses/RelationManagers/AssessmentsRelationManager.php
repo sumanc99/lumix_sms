@@ -20,10 +20,10 @@ use Illuminate\Validation\Rules\Unique;
 
 /**
  * The assessments (CA tests and exams) of a course in the current session:
- * the columns the marks sheets are built from. A Lecturer creates the CA
- * tests of a course they teach; the Exam Officer or the course's HOD creates
- * exams. CBT assessments appear here too (created automatically when a CBT
- * goes live) but are read-only.
+ * the columns the marks sheets are built from. The Admin or Exam Officer of
+ * the course's school creates both CA tests and exams. CBT assessments
+ * appear here too (created automatically when a CBT goes live) but are
+ * read-only.
  */
 class AssessmentsRelationManager extends RelationManager
 {
@@ -65,7 +65,7 @@ class AssessmentsRelationManager extends RelationManager
                 TextColumn::make('source')
                     ->badge()
                     ->color(fn (string $state): string => $state === Assessment::SOURCE_CBT ? 'info' : 'gray')
-                    ->formatStateUsing(fn (string $state): string => $state === Assessment::SOURCE_CBT ? 'CBT (automatic)' : 'Lecturer'),
+                    ->formatStateUsing(fn (string $state): string => $state === Assessment::SOURCE_CBT ? 'CBT (automatic)' : 'Manual'),
                 TextColumn::make('max_score')
                     ->label('Out of')
                     ->numeric(decimalPlaces: 0),

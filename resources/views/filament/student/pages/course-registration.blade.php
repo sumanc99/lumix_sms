@@ -24,7 +24,7 @@
             </div>
 
             @if ($submission->status === 'rejected' && $submission->rejection_reason)
-                <p style="margin-top: 0.75rem;"><strong>Your HOD said:</strong> {{ $submission->rejection_reason }}</p>
+                <p style="margin-top: 0.75rem;"><strong>The school said:</strong> {{ $submission->rejection_reason }}</p>
             @endif
         </x-filament::section>
 

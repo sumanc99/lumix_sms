@@ -2,24 +2,21 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\HasRolesAndPermissions;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable implements FilamentUser
 {
-    use HasFactory, HasRolesAndPermissions, Notifiable;
+    use HasFactory, Notifiable;
 
     protected $fillable = [
         'school_id', 'department_id', 'staff_id', 'name', 'email',
-        'password', 'gender', 'is_active',
+        'password', 'gender', 'is_active', 'role',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -28,6 +25,7 @@ class User extends Authenticatable implements FilamentUser
         'email_verified_at' => 'datetime',
         'is_active' => 'boolean',
         'password' => 'hashed',
+        'role' => UserRole::class,
     ];
 
     public function school(): BelongsTo
@@ -38,20 +36,6 @@ class User extends Authenticatable implements FilamentUser
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
-    }
-
-    // The department this user heads, if any (inverse of Department::hod)
-    public function headedDepartment(): HasOne
-    {
-        return $this->hasOne(Department::class, 'hod_id');
-    }
-
-    // courses this user lectures in the current session (course_user pivot)
-    public function coursesTaught(): BelongsToMany
-    {
-        return $this->belongsToMany(Course::class, 'course_user')
-            ->withTimestamps()
-            ->wherePivotIn('academic_session_id', AcademicSession::query()->where('is_current', true)->select('id'));
     }
 
     public function cbtTestsCreated(): HasMany
@@ -92,47 +76,24 @@ class User extends Authenticatable implements FilamentUser
         if ($panel->getId() === 'staff') {
             // Admin can also work the staff panel's CBTs and course registrations
             // (see CbtTestPolicy and CourseRegistrationSubmissionPolicy).
-            return $this->isAdmin() || $this->isHod() || $this->isLecturer() || $this->isExamOfficer();
+            return $this->isAdmin() || $this->isExamOfficer();
         }
 
         return false;
     }
 
-    /**
-     * The one department an HOD works in, or null for staff who span
-     * departments (Exam Officer, Lecturer, Admin).
-     */
-    public function getSingleDepartmentId(): ?int
-    {
-        if ($this->isHod() && ! $this->isExamOfficer() && ! $this->isLecturer()) {
-            return $this->department_id;
-        }
-
-        return null;
-    }
-
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole('Super Admin');
+        return $this->role === UserRole::SuperAdmin;
     }
 
     public function isAdmin(): bool
     {
-        return $this->hasRole('Admin');
-    }
-
-    public function isHod(): bool
-    {
-        return $this->hasRole('HOD');
-    }
-
-    public function isLecturer(): bool
-    {
-        return $this->hasRole('Lecturer');
+        return $this->role === UserRole::Admin;
     }
 
     public function isExamOfficer(): bool
     {
-        return $this->hasRole('Exam Officer');
+        return $this->role === UserRole::ExamOfficer;
     }
 }

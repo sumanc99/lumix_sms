@@ -36,10 +36,7 @@ class CbtTestEvent extends Model
     {
         return match ($this->event) {
             'created' => 'CBT created',
-            'submitted' => 'Submitted for review',
-            'returned' => 'Returned to lecturer',
-            'approved' => 'CBT approved',
-            'live' => 'CBT opened (live)',
+            'published' => 'CBT published',
             'closed' => 'CBT closed',
             'finalized' => 'Results finalized',
             'reopened' => 'CBT reopened',

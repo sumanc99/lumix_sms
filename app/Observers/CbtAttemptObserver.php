@@ -8,8 +8,8 @@ use App\Models\CourseRegistration;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Turns a finalized CBT attempt into the student's official result. No
- * lecturer copies anything: as soon as an attempt is submitted (or auto-
+ * Turns a finalized CBT attempt into the student's official result. Nobody
+ * copies anything by hand: as soon as an attempt is submitted (or auto-
  * submitted) with a score, the mark is recorded against the student's approved
  * registration for the CBT's course and session. Running it again for the
  * same attempt changes nothing, so there are never duplicate results.

@@ -2,14 +2,14 @@
 
 use App\Models\Faculty;
 use App\Models\School;
-use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 it('creates the departments table with expected columns', function () {
     expect(Schema::hasTable('departments'))->toBeTrue();
 
-    foreach (['school_id', 'faculty_id', 'name', 'code', 'hod_id'] as $column) {
+    foreach (['school_id', 'faculty_id', 'name', 'code'] as $column) {
         expect(Schema::hasColumn('departments', $column))->toBeTrue("Missing column: {$column}");
     }
 });
@@ -57,7 +57,7 @@ it('prevents duplicate department names within the same school', function () {
         'name' => 'Computer Science',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
 });
 
 it('deletes departments when the parent school is deleted', function () {
@@ -92,23 +92,4 @@ it('deletes departments when the parent faculty is deleted', function () {
     $faculty->delete();
 
     expect(DB::table('departments')->where('faculty_id', $faculty->id)->count())->toBe(0);
-});
-
-it('sets hod_id to null when the HOD user is deleted', function () {
-    $school = School::factory()->create();
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $hod = User::factory()->create();
-
-    $departmentId = DB::table('departments')->insertGetId([
-        'school_id' => $school->id,
-        'faculty_id' => $faculty->id,
-        'name' => 'Computer Science',
-        'hod_id' => $hod->id,
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
-
-    $hod->delete();
-
-    expect(DB::table('departments')->where('id', $departmentId)->value('hod_id'))->toBeNull();
 });

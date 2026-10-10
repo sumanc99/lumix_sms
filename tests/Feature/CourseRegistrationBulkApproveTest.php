@@ -5,10 +5,10 @@ use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
-use App\Models\Role;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -19,8 +19,7 @@ function bulkApproveScenario(): array
     $department = Department::factory()->create(['school_id' => $school->id]);
     $otherDepartment = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $department->faculty_id]);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id]);
-    $hod = User::factory()->create(['school_id' => $school->id, 'department_id' => $department->id]);
-    $hod->roles()->attach(Role::firstOrCreate(['name' => 'HOD']));
+    $admin = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
 
     $course = fn (Department $d, string $level = '200L') => Course::factory()->create([
         'school_id' => $school->id, 'department_id' => $d->id, 'level_code' => $level,
@@ -40,11 +39,11 @@ function bulkApproveScenario(): array
         return $student;
     };
 
-    return compact('school', 'department', 'otherDepartment', 'session', 'hod', 'course', 'student');
+    return compact('school', 'department', 'otherDepartment', 'session', 'admin', 'course', 'student');
 }
 
 it('approves only pending registrations of submitted lists in this department, level, session and school', function () {
-    ['school' => $school, 'department' => $d, 'otherDepartment' => $od, 'session' => $session, 'hod' => $hod, 'course' => $course, 'student' => $student] = bulkApproveScenario();
+    ['school' => $school, 'department' => $d, 'otherDepartment' => $od, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
     $c1 = $course($d);
     $c2 = $course($d);
 
@@ -60,7 +59,7 @@ it('approves only pending registrations of submitted lists in this department, l
     CourseRegistration::factory()->create(['student_id' => $foreignStudent->id, 'course_id' => $c1->id, 'academic_session_id' => $session->id, 'status' => 'pending']);
     CourseRegistrationSubmission::factory()->create(['student_id' => $foreignStudent->id, 'academic_session_id' => $session->id, 'status' => 'submitted']);
 
-    $result = CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session);
+    $result = CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session);
 
     expect($result)->toBe(['registrations' => 2, 'students' => 1, 'completed' => 1]);
 
@@ -68,7 +67,7 @@ it('approves only pending registrations of submitted lists in this department, l
         expect(CourseRegistration::where('student_id', $untouched->id)->where('status', '!=', 'pending')->exists())->toBeFalse();
     }
 
-    expect(CourseRegistration::where('student_id', $target->id)->where('status', 'approved')->where('approved_by', $hod->id)->count())->toBe(2)
+    expect(CourseRegistration::where('student_id', $target->id)->where('status', 'approved')->where('approved_by', $admin->id)->count())->toBe(2)
         ->and(CourseRegistrationSubmission::where('student_id', $target->id)->value('status'))->toBe('approved')
         ->and(CourseRegistrationSubmission::where('student_id', $draft->id)->value('status'))->toBe('draft')
         ->and(CourseRegistrationSubmission::where('student_id', $rejected->id)->value('status'))->toBe('rejected')
@@ -76,7 +75,7 @@ it('approves only pending registrations of submitted lists in this department, l
 });
 
 it('approves only the selected courses and keeps partly approved lists submitted', function () {
-    ['department' => $d, 'session' => $session, 'hod' => $hod, 'course' => $course, 'student' => $student] = bulkApproveScenario();
+    ['department' => $d, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
     $c1 = $course($d);
     $c2 = $course($d);
     $c3 = $course($d);
@@ -84,7 +83,7 @@ it('approves only the selected courses and keeps partly approved lists submitted
     $both = $student($d, '200L', [$c1, $c2]);
     $onlyOne = $student($d, '200L', [$c1]);
 
-    $result = CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session, [$c1->id]);
+    $result = CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session, [$c1->id]);
 
     expect($result)->toBe(['registrations' => 2, 'students' => 2, 'completed' => 1])
         ->and(CourseRegistration::where('student_id', $both->id)->where('course_id', $c1->id)->value('status'))->toBe('approved')
@@ -93,14 +92,14 @@ it('approves only the selected courses and keeps partly approved lists submitted
         ->and(CourseRegistrationSubmission::where('student_id', $onlyOne->id)->value('status'))->toBe('approved');
 
     // approving the rest completes the partly approved list; a course nobody registered changes nothing
-    expect(CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session, [$c3->id])['registrations'])->toBe(0);
-    CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session);
+    expect(CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session, [$c3->id])['registrations'])->toBe(0);
+    CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session);
 
     expect(CourseRegistrationSubmission::where('student_id', $both->id)->value('status'))->toBe('approved');
 });
 
 it('never changes rows that are already approved or rejected', function () {
-    ['department' => $d, 'session' => $session, 'hod' => $hod, 'course' => $course, 'student' => $student] = bulkApproveScenario();
+    ['department' => $d, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
     $c1 = $course($d);
     $c2 = $course($d);
     $c3 = $course($d);
@@ -110,16 +109,16 @@ it('never changes rows that are already approved or rejected', function () {
     CourseRegistration::where('student_id', $s->id)->where('course_id', $c1->id)->update(['status' => 'approved', 'approved_by' => $earlier->id, 'approved_at' => now()->subDay()]);
     CourseRegistration::where('student_id', $s->id)->where('course_id', $c2->id)->update(['status' => 'rejected']);
 
-    $result = CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session);
+    $result = CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session);
 
     expect($result['registrations'])->toBe(1)
         ->and(CourseRegistration::where('student_id', $s->id)->where('course_id', $c1->id)->value('approved_by'))->toBe($earlier->id)
         ->and(CourseRegistration::where('student_id', $s->id)->where('course_id', $c2->id)->value('status'))->toBe('rejected')
-        ->and(CourseRegistration::where('student_id', $s->id)->where('course_id', $c3->id)->value('approved_by'))->toBe($hod->id);
+        ->and(CourseRegistration::where('student_id', $s->id)->where('course_id', $c3->id)->value('approved_by'))->toBe($admin->id);
 });
 
 it('uses a fixed number of queries however many students there are', function () {
-    ['department' => $d, 'session' => $session, 'hod' => $hod, 'course' => $course, 'student' => $student] = bulkApproveScenario();
+    ['department' => $d, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
     $courses = [$course($d), $course($d), $course($d)];
 
     foreach (range(1, 40) as $ignored) {
@@ -127,7 +126,7 @@ it('uses a fixed number of queries however many students there are', function ()
     }
 
     DB::enableQueryLog();
-    $result = CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session);
+    $result = CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session);
     $queries = count(DB::getQueryLog());
     DB::disableQueryLog();
 
@@ -136,39 +135,31 @@ it('uses a fixed number of queries however many students there are', function ()
 });
 
 it('refuses a session from another school', function () {
-    ['department' => $d, 'hod' => $hod] = bulkApproveScenario();
+    ['department' => $d, 'admin' => $admin] = bulkApproveScenario();
     $foreign = AcademicSession::factory()->current()->create();
 
-    expect(fn () => CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $foreign))->toThrow(DomainException::class);
+    expect(fn () => CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $foreign))->toThrow(DomainException::class);
 });
 
-it('lets the HOD of the department, or the Admin of its school, bulk approve it', function () {
-    ['school' => $school, 'department' => $d, 'otherDepartment' => $od, 'hod' => $hod] = bulkApproveScenario();
-    $admin = User::factory()->create(['school_id' => $school->id]);
-    $admin->roles()->attach(Role::firstOrCreate(['name' => 'Admin']));
-    $foreignAdmin = User::factory()->create(['school_id' => School::factory()->create()->id]);
-    $foreignAdmin->roles()->attach(Role::firstWhere('name', 'Admin'));
-    $foreignHod = User::factory()->create(['school_id' => School::factory()->create()->id, 'department_id' => $d->id]);
-    $foreignHod->roles()->attach(Role::firstWhere('name', 'HOD'));
+it('lets the Admin of the department\'s school bulk approve it, not an Admin of another school', function () {
+    ['department' => $d, 'otherDepartment' => $od, 'admin' => $admin] = bulkApproveScenario();
+    $foreignAdmin = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::Admin]);
 
     $can = fn (User $u, Department $dept) => $u->can('bulkApprove', [CourseRegistrationSubmission::class, $dept]);
 
-    expect($can($hod, $d))->toBeTrue()
-        ->and($can($hod, $od))->toBeFalse()
-        ->and($can($admin, $d))->toBeTrue()
+    expect($can($admin, $d))->toBeTrue()
         ->and($can($admin, $od))->toBeTrue()
-        ->and($can($foreignAdmin, $d))->toBeFalse()
-        ->and($can($foreignHod, $d))->toBeFalse();
+        ->and($can($foreignAdmin, $d))->toBeFalse();
 });
 
 it('does not let a student remove a course that has already been approved', function () {
-    ['department' => $d, 'session' => $session, 'hod' => $hod, 'course' => $course, 'student' => $student] = bulkApproveScenario();
+    ['department' => $d, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
     $c = $course($d);
     $s = $student($d, '200L', [$c]);
     CourseRegistration::where('student_id', $s->id)->update(['source' => 'self']);
     $submission = CourseRegistrationSubmission::where('student_id', $s->id)->first();
 
-    CourseRegistrationSubmission::bulkApprove($hod, $d, '200L', $session);
+    CourseRegistrationSubmission::bulkApprove($admin, $d, '200L', $session);
     $submission->update(['status' => 'rejected']);
 
     expect(fn () => $submission->fresh()->removeCourse(CourseRegistration::where('student_id', $s->id)->first()))->toThrow(DomainException::class);
