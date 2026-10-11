@@ -12,8 +12,8 @@ function studentListSetup(array $schoolAttributes = []): array
 {
     $school = School::factory()->create($schoolAttributes + ['name' => 'Crestwood University']);
     LevelSeeder::seedSchool($school);
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science']);
+    $faculty = Faculty::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
+    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science', 'programme_type' => 'degree']);
 
     return compact('school', 'department');
 }
@@ -87,5 +87,5 @@ it('only prints the students it is given, so a scoped query cannot be widened', 
 it('names the file after the department and level', function () {
     ['department' => $department] = studentListSetup();
 
-    expect(GenerateStudentListPdf::fileName($department, '200 Level'))->toBe('student-list-computer-science-200-level.pdf');
+    expect(GenerateStudentListPdf::fileName($department, '200 Level'))->toBe('student-list-computer-science-degree-200-level.pdf');
 });

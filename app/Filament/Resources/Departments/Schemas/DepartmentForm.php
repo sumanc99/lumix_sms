@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Departments\Schemas;
 
 use App\Models\Department;
+use App\Models\Faculty;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
@@ -22,19 +23,24 @@ class DepartmentForm
                         'name',
                         modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
                     )
-                    ->required(),
-                Select::make('programme_type')
-                    ->label('Programme')
-                    ->options(Department::PROGRAMME_TYPES)
+                    // the faculty's label shows its programme, since the
+                    // department's programme is no longer picked separately -
+                    // it's taken from whichever faculty is chosen here
+                    ->getOptionLabelFromRecordUsing(fn (Faculty $record): string => $record->labelWithProgramme())
                     ->required()
-                    ->helperText('A department teaches one programme only.'),
+                    ->live()
+                    ->helperText('The department teaches whichever programme this faculty is for.'),
                 TextInput::make('name')
                     ->required()
                     ->maxLength(255)
                     // departments are unique per school and programme, not globally
                     ->unique(
                         ignoreRecord: true,
-                        modifyRuleUsing: fn (Unique $rule, Get $get) => Department::scopeNameUniqueRule($rule, auth()->user()->school_id, $get('programme_type')),
+                        modifyRuleUsing: fn (Unique $rule, Get $get) => Department::scopeNameUniqueRule(
+                            $rule,
+                            auth()->user()->school_id,
+                            Faculty::find($get('faculty_id'))?->programme_type,
+                        ),
                     )
                     ->validationMessages([
                         'unique' => 'A department with this name already exists for this programme.',

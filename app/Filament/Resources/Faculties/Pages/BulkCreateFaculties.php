@@ -9,6 +9,7 @@ use App\Models\Faculty;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
@@ -58,10 +59,14 @@ class BulkCreateFaculties extends Page
                             ->label('Faculty name')
                             ->required()
                             ->maxLength(255),
+                        Select::make('programme_type')
+                            ->label('Programme')
+                            ->options(Faculty::PROGRAMME_TYPES)
+                            ->required(),
                     ])
                     ->addActionLabel('Add another faculty')
                     ->defaultItems(1)
-                    ->columns(1),
+                    ->columns(2),
             ])
             ->statePath('data');
     }
@@ -74,10 +79,11 @@ class BulkCreateFaculties extends Page
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('gray')
                 ->action(function () {
-                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle('Faculties', ['Name'], [
+                    $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle('Faculties', ['Name', 'Programme'], [
                         'How to fill in the Faculties sheet',
-                        'One faculty per row, starting on row 2. Do not change the column heading.',
-                        'Name: required. Must not already exist for this school.',
+                        'One faculty per row, starting on row 2. Do not change the column headings.',
+                        'Name: required. Must not already exist for this school and programme.',
+                        'Programme: required. Either "Degree" or "Diploma" (not case-sensitive).',
                     ]);
 
                     return response()->streamDownload(
@@ -94,7 +100,7 @@ class BulkCreateFaculties extends Page
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Column required: name')
+                        ->helperText('Columns: name, programme (degree/diploma)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -112,7 +118,10 @@ class BulkCreateFaculties extends Page
                     Storage::disk('local')->delete($data['file']);
 
                     $this->createFaculties(array_map(
-                        fn (array $row): array => ['name' => $row['name'] ?? ''],
+                        fn (array $row): array => [
+                            'name' => $row['name'] ?? '',
+                            'programme_type' => Str::lower(trim((string) ($row['programme'] ?? ''))),
+                        ],
                         $rows,
                     ));
                 }),
@@ -132,7 +141,7 @@ class BulkCreateFaculties extends Page
     }
 
     /**
-     * @param  array<int, array{name?: string}>  $rows
+     * @param  array<int, array{name?: string, programme_type?: string}>  $rows
      */
     protected function createFaculties(array $rows): void
     {
@@ -140,26 +149,35 @@ class BulkCreateFaculties extends Page
 
         $created = [];
         $failed = [];
-        $seenNames = [];
+        $seenKeys = [];
 
         foreach ($rows as $index => $row) {
             $rowNumber = $index + 1;
             $name = trim((string) ($row['name'] ?? ''));
+            $programmeType = Str::lower(trim((string) ($row['programme_type'] ?? '')));
 
-            if ($name === '') {
-                $failed[] = "Row {$rowNumber}: name is required.";
+            if ($name === '' || $programmeType === '') {
+                $failed[] = "Row {$rowNumber}: name and programme are required.";
 
                 continue;
             }
 
-            if (in_array(Str::lower($name), $seenNames, true)) {
+            if (! array_key_exists($programmeType, Faculty::PROGRAMME_TYPES)) {
+                $failed[] = "Row {$rowNumber} ({$name}): programme must be Degree or Diploma.";
+
+                continue;
+            }
+
+            $key = Str::lower($name).'|'.$programmeType;
+
+            if (in_array($key, $seenKeys, true)) {
                 $failed[] = "Row {$rowNumber} ({$name}): duplicate in this list.";
 
                 continue;
             }
 
-            if (Faculty::query()->where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [Str::lower($name)])->exists()) {
-                $failed[] = "Row {$rowNumber} ({$name}): already exists.";
+            if (Faculty::query()->where('school_id', $schoolId)->whereRaw('LOWER(name) = ?', [Str::lower($name)])->where('programme_type', $programmeType)->exists()) {
+                $failed[] = "Row {$rowNumber} ({$name}): already exists for this programme.";
 
                 continue;
             }
@@ -168,6 +186,7 @@ class BulkCreateFaculties extends Page
                 Faculty::create([
                     'school_id' => $schoolId,
                     'name' => $name,
+                    'programme_type' => $programmeType,
                 ]);
             } catch (Throwable) {
                 $failed[] = "Row {$rowNumber} ({$name}): could not be created.";
@@ -175,7 +194,7 @@ class BulkCreateFaculties extends Page
                 continue;
             }
 
-            $seenNames[] = Str::lower($name);
+            $seenKeys[] = $key;
             $created[] = $name;
         }
 

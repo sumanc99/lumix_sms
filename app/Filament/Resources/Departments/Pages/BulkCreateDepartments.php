@@ -60,11 +60,12 @@ class BulkCreateDepartments extends Page
                     ->schema([
                         Select::make('faculty_id')
                             ->label('Faculty')
-                            ->options(fn () => Faculty::query()->where('school_id', $schoolId)->pluck('name', 'id'))
-                            ->required(),
-                        Select::make('programme_type')
-                            ->label('Programme')
-                            ->options(Department::PROGRAMME_TYPES)
+                            // the label shows the programme, since the
+                            // department's programme is taken from whichever
+                            // faculty is picked here, not chosen separately
+                            ->options(fn () => Faculty::query()->where('school_id', $schoolId)->get()->mapWithKeys(
+                                fn (Faculty $faculty) => [$faculty->id => $faculty->labelWithProgramme()],
+                            ))
                             ->required(),
                         TextInput::make('name')
                             ->required()
@@ -93,7 +94,7 @@ class BulkCreateDepartments extends Page
                         'Name: required.',
                         'Code: optional.',
                         'Faculty: required. Must match an existing faculty\'s name exactly (not case-sensitive).',
-                        'Programme: required. Either "Degree" or "Diploma" (not case-sensitive).',
+                        'Programme: required. Either "Degree" or "Diploma" (not case-sensitive) - a school can have two faculties with the same name, one per programme, so both columns together identify the faculty. The department\'s own programme is then taken from that faculty, not entered separately.',
                     ]);
 
                     return response()->streamDownload(
@@ -129,15 +130,20 @@ class BulkCreateDepartments extends Page
 
                     $schoolId = auth()->user()->school_id;
 
-                    $facultiesByName = Faculty::query()
+                    // keyed by name+programme, since a school can have two
+                    // same-named faculties (one per programme)
+                    $facultyIdsByNameAndProgramme = Faculty::query()
                         ->where('school_id', $schoolId)
-                        ->pluck('id', 'name')
-                        ->mapWithKeys(fn ($id, $name) => [Str::lower($name) => $id]);
+                        ->get()
+                        ->mapWithKeys(fn (Faculty $faculty) => [
+                            Str::lower($faculty->name).'|'.Str::lower((string) $faculty->programme_type) => $faculty->id,
+                        ]);
 
-                    $this->createDepartments(array_map(function (array $row) use ($facultiesByName): array {
+                    $this->createDepartments(array_map(function (array $row) use ($facultyIdsByNameAndProgramme): array {
+                        $key = Str::lower(trim((string) ($row['faculty'] ?? ''))).'|'.Str::lower(trim((string) ($row['programme'] ?? '')));
+
                         return [
-                            'faculty_id' => $facultiesByName[Str::lower(trim((string) ($row['faculty'] ?? '')))] ?? null,
-                            'programme_type' => Str::lower(trim((string) ($row['programme'] ?? ''))),
+                            'faculty_id' => $facultyIdsByNameAndProgramme[$key] ?? null,
                             'name' => $row['name'] ?? '',
                             'code' => $row['code'] ?? null,
                         ];
@@ -159,12 +165,12 @@ class BulkCreateDepartments extends Page
     }
 
     /**
-     * @param  array<int, array{faculty_id?: int|string|null, programme_type?: string|null, name?: string, code?: string|null}>  $rows
+     * @param  array<int, array{faculty_id?: int|string|null, name?: string, code?: string|null}>  $rows
      */
     protected function createDepartments(array $rows): void
     {
         $schoolId = auth()->user()->school_id;
-        $facultyIds = Faculty::query()->where('school_id', $schoolId)->pluck('id')->all();
+        $programmeTypesByFacultyId = Faculty::query()->where('school_id', $schoolId)->pluck('programme_type', 'id');
 
         $created = [];
         $failed = [];
@@ -174,22 +180,23 @@ class BulkCreateDepartments extends Page
             $rowNumber = $index + 1;
             $name = trim((string) ($row['name'] ?? ''));
             $facultyId = $row['faculty_id'] ?? null;
-            $programmeType = Str::lower(trim((string) ($row['programme_type'] ?? '')));
 
-            if ($name === '' || $facultyId === null || $programmeType === '') {
-                $failed[] = "Row {$rowNumber}: faculty, programme and name are required.";
+            if ($name === '' || $facultyId === null) {
+                $failed[] = "Row {$rowNumber}: faculty and name are required.";
 
                 continue;
             }
 
-            if (! in_array((int) $facultyId, $facultyIds, true)) {
+            if (! $programmeTypesByFacultyId->has((int) $facultyId)) {
                 $failed[] = "Row {$rowNumber} ({$name}): invalid faculty.";
 
                 continue;
             }
 
-            if (! array_key_exists($programmeType, Department::PROGRAMME_TYPES)) {
-                $failed[] = "Row {$rowNumber} ({$name}): programme must be Degree or Diploma.";
+            $programmeType = $programmeTypesByFacultyId[(int) $facultyId];
+
+            if ($programmeType === null) {
+                $failed[] = "Row {$rowNumber} ({$name}): this faculty has no programme set yet - edit it first.";
 
                 continue;
             }

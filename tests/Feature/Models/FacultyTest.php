@@ -1,13 +1,14 @@
 <?php
 
 use App\Models\School;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 it('creates the faculties table with expected columns', function () {
     expect(Schema::hasTable('faculties'))->toBeTrue();
 
-    foreach (['school_id', 'name'] as $column) {
+    foreach (['school_id', 'name', 'programme_type'] as $column) {
         expect(Schema::hasColumn('faculties', $column))->toBeTrue("Missing column: {$column}");
     }
 });
@@ -34,12 +35,13 @@ it('allows the same faculty name in different schools', function () {
     expect(DB::table('faculties')->where('name', 'Faculty of Computing')->count())->toBe(2);
 });
 
-it('prevents duplicate faculty names within the same school', function () {
+it('prevents duplicate faculty names within the same school and programme', function () {
     $school = School::factory()->create();
 
     DB::table('faculties')->insert([
         'school_id' => $school->id,
         'name' => 'Faculty of Computing',
+        'programme_type' => 'degree',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -47,9 +49,32 @@ it('prevents duplicate faculty names within the same school', function () {
     expect(fn () => DB::table('faculties')->insert([
         'school_id' => $school->id,
         'name' => 'Faculty of Computing',
+        'programme_type' => 'degree',
         'created_at' => now(),
         'updated_at' => now(),
-    ]))->toThrow(Illuminate\Database\QueryException::class);
+    ]))->toThrow(QueryException::class);
+});
+
+it('allows the same faculty name for different programmes within the same school', function () {
+    $school = School::factory()->create();
+
+    DB::table('faculties')->insert([
+        'school_id' => $school->id,
+        'name' => 'Faculty of Computing',
+        'programme_type' => 'degree',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    DB::table('faculties')->insert([
+        'school_id' => $school->id,
+        'name' => 'Faculty of Computing',
+        'programme_type' => 'diploma',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    expect(DB::table('faculties')->where('school_id', $school->id)->where('name', 'Faculty of Computing')->count())->toBe(2);
 });
 
 it('deletes faculties when the parent school is deleted', function () {
