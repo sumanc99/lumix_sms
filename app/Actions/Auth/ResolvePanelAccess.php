@@ -130,10 +130,7 @@ class ResolvePanelAccess
             'id' => $panel->getId(),
             'label' => $known['label'] ?? str($panel->getId())->headline()->toString(),
             'description' => $known['description'] ?? '',
-            // a student's destination is the CBT screens directly, not the (mostly empty) panel
-            // shell around them; "path" stays the panel's own, so /student/profile etc. still
-            // count as visitable in mayVisit() below.
-            'url' => $panel->getId() === 'student' ? route('student.cbt.index') : url($panel->getPath()),
+            'url' => url($panel->getPath()),
             'path' => trim($panel->getPath(), '/'),
         ];
     }

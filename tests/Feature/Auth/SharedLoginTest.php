@@ -50,10 +50,10 @@ it('sends each kind of account to its own panel', function (UserRole $role, stri
     'Exam Officer' => [UserRole::ExamOfficer, 'staff'],
 ]);
 
-it('signs a student in on the student guard and sends them straight to the CBT screens', function () {
+it('signs a student in on the student guard and sends them to the student panel', function () {
     $student = studentAccount();
 
-    signIn($this, $student->email)->assertRedirect(route('student.cbt.index'));
+    signIn($this, $student->email)->assertRedirect(url('student'));
 
     $this->assertAuthenticatedAs($student, 'student');
     $this->assertGuest('web');

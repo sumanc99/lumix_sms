@@ -21,7 +21,9 @@ function approvedCoursesScenario(array $schoolAttributes = []): array
     $faculty = Faculty::factory()->create(['school_id' => $school->id, 'name' => 'Faculty of Science']);
     $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science']);
     $admin = User::factory()->create(['school_id' => $school->id, 'name' => 'Dr. Grace Okafor', 'role' => UserRole::Admin]);
-    $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'name' => '2026/2027 - First Semester', 'semester' => 'first']);
+    $session = AcademicSession::factory()->current()->create([
+        'school_id' => $school->id, 'name' => '2026/2027 - First Semester', 'academic_year' => '2026/2027', 'semester' => 'first',
+    ]);
     $student = Student::factory()->create([
         'school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L', 'name' => 'Gay Hahn', 'matric_number' => 'CSC/1/003',
     ]);
@@ -44,16 +46,16 @@ function approvedCoursesScenario(array $schoolAttributes = []): array
     return compact('school', 'faculty', 'department', 'session', 'student', 'submission', 'register', 'admin');
 }
 
-it('builds a real A4 PDF for an approved course list', function () {
-    ['submission' => $submission, 'register' => $register] = approvedCoursesScenario();
-    $register($submission->student, 'CSC201');
+it('builds a real A4 PDF', function () {
+    ['student' => $student, 'session' => $session, 'register' => $register] = approvedCoursesScenario();
+    $register($student, 'CSC201');
 
-    $pdf = app(GenerateApprovedCoursesPdf::class)->handle($submission);
+    $pdf = app(GenerateApprovedCoursesPdf::class)->handle($student, $session);
 
     expect($pdf->output())->toStartWith('%PDF');
 });
 
-it('prints only this student\'s approved courses for the session, never pending, rejected or others\'', function () {
+it('prints only this student\'s approved courses for the semester, never pending, rejected or others\'', function () {
     ['submission' => $submission, 'student' => $student, 'session' => $session, 'department' => $department, 'register' => $register] = approvedCoursesScenario();
 
     $register($student, 'CSC202');
@@ -64,19 +66,20 @@ it('prints only this student\'s approved courses for the session, never pending,
     $other = Student::factory()->create(['school_id' => $student->school_id, 'department_id' => $department->id, 'level' => '200L']);
     $register($other, 'CSC401');
 
-    $courses = app(GenerateApprovedCoursesPdf::class)->viewData($submission)['courses'];
+    $courses = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session)['semesters']->first()['courses'];
 
     expect($courses->pluck('code')->all())->toBe(['CSC201', 'CSC202']);
 });
 
-it('only prints once the whole registration is approved', function () {
-    ['submission' => $submission, 'register' => $register, 'school' => $school, 'student' => $student] = approvedCoursesScenario();
-    $generator = app(GenerateApprovedCoursesPdf::class);
+it('shows a "not yet approved" semester instead of throwing, and picks it up once approved', function () {
+    ['submission' => $submission, 'register' => $register, 'school' => $school, 'student' => $student, 'session' => $session] = approvedCoursesScenario();
 
     foreach ([CourseRegistrationSubmission::DRAFT, CourseRegistrationSubmission::SUBMITTED, CourseRegistrationSubmission::REJECTED] as $status) {
         $submission->update(['status' => $status]);
 
-        expect(fn () => $generator->viewData($submission->fresh()))->toThrow(DomainException::class);
+        $semester = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session)['semesters']->first();
+
+        expect($semester['approved'])->toBeFalse()->and($semester['courses'])->toBeEmpty();
     }
 
     $approver = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin]);
@@ -84,66 +87,94 @@ it('only prints once the whole registration is approved', function () {
     $submission->update(['status' => CourseRegistrationSubmission::SUBMITTED]);
     $submission->fresh()->approve($approver);
 
-    expect($generator->viewData($submission->fresh())['courses']->pluck('code')->all())->toBe(['CSC201']);
+    $semester = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session)['semesters']->first();
+
+    expect($semester['approved'])->toBeTrue()->and($semester['courses']->pluck('code')->all())->toBe(['CSC201']);
+});
+
+it('adds a second section for the sibling semester, approved independently', function () {
+    ['student' => $student, 'session' => $session, 'school' => $school, 'admin' => $admin, 'register' => $register] = approvedCoursesScenario();
+    $register($student, 'CSC201', 'approved', null, ['title' => 'Data Structures']);
+
+    $second = AcademicSession::factory()->create([
+        'school_id' => $school->id, 'name' => '2026/2027 - Second Semester', 'academic_year' => '2026/2027', 'semester' => 'second',
+    ]);
+    $secondCourse = Course::factory()->create(['school_id' => $school->id, 'department_id' => $student->department_id, 'level_code' => '200L', 'code' => 'CSC210', 'title' => 'Algorithms']);
+    $secondSubmission = CourseRegistrationSubmission::factory()->create(['student_id' => $student->id, 'academic_session_id' => $second->id, 'status' => 'approved', 'reviewed_by' => $admin->id]);
+    CourseRegistration::factory()->create(['student_id' => $student->id, 'academic_session_id' => $second->id, 'course_id' => $secondCourse->id, 'status' => 'approved']);
+
+    $data = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session);
+
+    expect($data['semesters'])->toHaveCount(2)
+        ->and($data['semesters'][0]['label'])->toBe('First Semester')
+        ->and($data['semesters'][0]['courses']->pluck('code')->all())->toBe(['CSC201'])
+        ->and($data['semesters'][1]['label'])->toBe('Second Semester')
+        ->and($data['semesters'][1]['approved'])->toBeTrue()
+        ->and($data['semesters'][1]['courses']->pluck('code')->all())->toBe(['CSC210']);
+
+    $html = view('pdf.approved-courses', $data)->render();
+
+    expect($html)->toContain('First Semester')->toContain('Second Semester')
+        ->toContain('Data Structures')->toContain('Algorithms');
+});
+
+it('has only one section when the session has no sibling semester', function () {
+    ['student' => $student, 'session' => $session] = approvedCoursesScenario();
+
+    expect(app(GenerateApprovedCoursesPdf::class)->viewData($student, $session)['semesters'])->toHaveCount(1);
 });
 
 it('shows the student, session, semester, course details and total units', function () {
-    ['submission' => $submission, 'register' => $register, 'student' => $student] = approvedCoursesScenario();
+    ['student' => $student, 'session' => $session, 'register' => $register] = approvedCoursesScenario();
     $register($student, 'CSC201', 'approved', null, ['title' => 'Data Structures', 'credit_units' => 3]);
     $register($student, 'GST208', 'approved', null, ['title' => 'Entrepreneurship', 'credit_units' => 2, 'department_id' => null, 'is_elective' => true]);
     $register($student, 'CSC101', 'approved', null, ['title' => 'Intro to Computing', 'credit_units' => 3], ['is_carryover' => true]);
 
-    $data = app(GenerateApprovedCoursesPdf::class)->viewData($submission);
+    $data = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session);
+    $semester = $data['semesters']->first();
     $html = view('pdf.approved-courses', $data)->render();
 
-    expect($data['totalUnits'])->toBe(8)
-        ->and($data['courses']->pluck('type', 'code')->all())->toBe(['CSC101' => 'Carryover', 'CSC201' => 'Core', 'GST208' => 'Elective'])
+    expect($semester['totalUnits'])->toBe(8)
+        ->and($semester['courses']->pluck('type', 'code')->all())->toBe(['CSC101' => 'Carryover', 'CSC201' => 'Core', 'GST208' => 'Elective'])
         ->and($html)->toContain('Crestwood University')->toContain('Gay Hahn')->toContain('CSC/1/003')
         ->toContain('Faculty of Science')->toContain('Computer Science')->toContain('200 Level')
-        ->toContain('2026/2027 - First Semester')->toContain('First Semester')
+        ->toContain('2026/2027')->toContain('First Semester')
         ->toContain('S/N')->toContain('Course Code')->toContain('Course Title')->toContain('Credit Unit')
-        ->toContain('Data Structures')->toContain('Total Credit Units')->toContain('Approved By');
+        ->toContain('Data Structures')->toContain('Total Credit Units');
 });
 
 it('takes the school name and logo from the school record', function () {
     Storage::fake('public');
     Storage::disk('public')->put('school-logos/logo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
-    ['submission' => $submission] = approvedCoursesScenario(['name' => 'Lakeside College', 'logo_path' => 'school-logos/logo.png']);
+    ['student' => $student, 'session' => $session] = approvedCoursesScenario(['name' => 'Lakeside College', 'logo_path' => 'school-logos/logo.png']);
 
-    $data = app(GenerateApprovedCoursesPdf::class)->viewData($submission);
+    $data = app(GenerateApprovedCoursesPdf::class)->viewData($student, $session);
 
     expect($data['schoolName'])->toBe('Lakeside College')
         ->and($data['logo'])->toStartWith('data:image/png;base64,')
-        ->and(app(GenerateApprovedCoursesPdf::class)->handle($submission)->output())->toStartWith('%PDF');
+        ->and(app(GenerateApprovedCoursesPdf::class)->handle($student, $session)->output())->toStartWith('%PDF');
 });
 
-it('leaves the signature space blank for now, and shows a stored signature image when one is supplied', function () {
-    ['submission' => $submission, 'admin' => $admin] = approvedCoursesScenario();
+it('prints exactly one blank signature space for the HOD, not one per semester', function () {
+    ['student' => $student, 'session' => $session, 'school' => $school, 'admin' => $admin, 'register' => $register] = approvedCoursesScenario();
+    $register($student, 'CSC201');
 
-    $blank = app(GenerateApprovedCoursesPdf::class)->viewData($submission);
-    $blankHtml = view('pdf.approved-courses', $blank)->render();
+    $second = AcademicSession::factory()->create([
+        'school_id' => $school->id, 'name' => '2026/2027 - Second Semester', 'academic_year' => '2026/2027', 'semester' => 'second',
+    ]);
+    $secondCourse = Course::factory()->create(['school_id' => $school->id, 'department_id' => $student->department_id, 'level_code' => '200L', 'code' => 'CSC210']);
+    CourseRegistrationSubmission::factory()->create(['student_id' => $student->id, 'academic_session_id' => $second->id, 'status' => 'approved', 'reviewed_by' => $admin->id]);
+    CourseRegistration::factory()->create(['student_id' => $student->id, 'academic_session_id' => $second->id, 'course_id' => $secondCourse->id, 'status' => 'approved']);
 
-    expect($blank['signatureImage'])->toBeNull()
-        ->and($blank['approverName'])->toBe($admin->name)
-        ->and($blankHtml)->toContain('signature-space')->not->toContain('class="signature-space"><img')
-        ->and(substr_count($blankHtml, '<img'))->toBe(0);
+    $html = view('pdf.approved-courses', app(GenerateApprovedCoursesPdf::class)->viewData($student, $session))->render();
 
-    // the future feature only has to return an image from this one method
-    $withSignature = new class extends GenerateApprovedCoursesPdf
-    {
-        protected function approverSignatureFor(?User $approver): ?string
-        {
-            return 'data:image/png;base64,AAAA';
-        }
-    };
-
-    $html = view('pdf.approved-courses', $withSignature->viewData($submission))->render();
-
-    expect($html)->toContain('<img src="data:image/png;base64,AAAA"');
+    expect(substr_count($html, 'Head of Department'))->toBe(1)
+        ->and(substr_count($html, 'class="signature-line"'))->toBe(2)
+        ->and($html)->toContain('Date');
 });
 
-it('names the file after the student and session', function () {
-    ['submission' => $submission] = approvedCoursesScenario();
+it('names the file after the student and academic year', function () {
+    ['student' => $student, 'session' => $session] = approvedCoursesScenario();
 
-    expect(GenerateApprovedCoursesPdf::fileName($submission))->toBe('approved-courses-csc1003-20262027-first-semester.pdf');
+    expect(GenerateApprovedCoursesPdf::fileName($student, $session))->toBe('approved-courses-csc1003-20262027.pdf');
 });

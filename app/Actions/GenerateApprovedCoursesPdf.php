@@ -2,26 +2,28 @@
 
 namespace App\Actions;
 
+use App\Models\AcademicSession;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Level;
-use App\Models\User;
+use App\Models\Student;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
-use DomainException;
 
 /**
- * Builds a student's official record of their approved courses for one
- * session (semester). The student, session and courses all come from the
- * student's own course list, so it can only ever describe that student, and
- * only courses whose registration has been approved (by the Admin).
- * The school's name and logo come from its record.
+ * Builds a student's official record of approved courses for one academic
+ * year - one section per semester (First, and Second if the given session
+ * has one linked by academic_year). A semester with no approved list yet
+ * still gets a section, just with a "not yet approved" note instead of a
+ * course table. The school's name and logo come from its record. One
+ * signature space is printed at the end, for the department's HOD to sign
+ * by hand - not tied to whoever approved the list in the system.
  */
 class GenerateApprovedCoursesPdf
 {
-    public function handle(CourseRegistrationSubmission $submission): DomPdf
+    public function handle(Student $student, AcademicSession $session): DomPdf
     {
-        return Pdf::loadView('pdf.approved-courses', $this->viewData($submission))
+        return Pdf::loadView('pdf.approved-courses', $this->viewData($student, $session))
             ->setPaper('a4')
             ->setOption(['defaultFont' => 'DejaVu Sans', 'isRemoteEnabled' => false]);
     }
@@ -29,35 +31,18 @@ class GenerateApprovedCoursesPdf
     /**
      * @return array<string, mixed>
      */
-    public function viewData(CourseRegistrationSubmission $submission): array
+    public function viewData(Student $student, AcademicSession $session): array
     {
-        if ($submission->status !== CourseRegistrationSubmission::APPROVED) {
-            throw new DomainException('Only an approved course registration can be printed.');
-        }
-
-        $student = $submission->student->loadMissing(['school', 'faculty', 'department']);
-        $session = $submission->academicSession;
+        $student->loadMissing(['school', 'faculty', 'department']);
         $school = $student->school;
         $levelName = Level::optionsForSchool($student->school_id)[$student->level] ?? ($student->level ?: '—');
 
-        $courses = $submission->registrations()
-            ->where('status', 'approved')
-            ->with('course')
-            ->get()
-            ->sortBy(fn (CourseRegistration $registration): string => $registration->course->code)
-            ->values()
-            ->map(fn (CourseRegistration $registration): array => [
-                'code' => $registration->course->code,
-                'title' => $registration->course->title,
-                'units' => (int) $registration->course->credit_units,
-                'type' => match (true) {
-                    $registration->is_carryover => 'Carryover',
-                    (bool) $registration->course->is_elective => 'Elective',
-                    default => 'Core',
-                },
-            ]);
+        $sessions = collect([$session, $session->siblingSemester()])
+            ->filter()
+            ->sortBy('semester')
+            ->values();
 
-        $approver = $submission->reviewer;
+        $semesters = $sessions->map(fn (AcademicSession $s) => $this->semesterData($student, $s));
 
         return [
             'schoolName' => $school->name,
@@ -67,31 +52,56 @@ class GenerateApprovedCoursesPdf
             'faculty' => $student->faculty?->name ?? '—',
             'department' => $student->department?->labelWithProgramme() ?? '—',
             'level' => $levelName,
-            'session' => $session->name,
-            'semester' => $session->semester ? ucfirst($session->semester).' Semester' : '—',
-            'courses' => $courses,
-            'totalUnits' => $courses->sum('units'),
-            'approvedOn' => ($submission->reviewed_at ?? now())->format('j F Y'),
+            'academicYear' => $session->academic_year ?? $session->name,
+            'semesters' => $semesters,
             'printedOn' => now()->format('j F Y'),
-            'approverName' => $approver?->name,
-            'signatureImage' => $this->approverSignatureFor($approver),
         ];
     }
 
     /**
-     * The approving Admin's signature as an inline image for the signature
-     * area, or null to leave the space blank for signing by hand. The
-     * document already shows an image here when one is returned, so storing
-     * signatures on users later only means returning them from this method
-     * (as a data URI, like the school logo) - the layout does not change.
+     * @return array<string, mixed>
      */
-    protected function approverSignatureFor(?User $approver): ?string
+    protected function semesterData(Student $student, AcademicSession $session): array
     {
-        return null;
+        $submission = CourseRegistrationSubmission::query()
+            ->where('student_id', $student->id)
+            ->where('academic_session_id', $session->id)
+            ->first();
+
+        $approved = $submission?->status === CourseRegistrationSubmission::APPROVED;
+
+        $courses = $approved
+            ? $submission->registrations()
+                ->where('status', 'approved')
+                ->with('course')
+                ->get()
+                ->sortBy(fn (CourseRegistration $registration): string => $registration->course->code)
+                ->values()
+                ->map(fn (CourseRegistration $registration): array => [
+                    'code' => $registration->course->code,
+                    'title' => $registration->course->title,
+                    'units' => (int) $registration->course->credit_units,
+                    'type' => match (true) {
+                        $registration->is_carryover => 'Carryover',
+                        (bool) $registration->course->is_elective => 'Elective',
+                        default => 'Core',
+                    },
+                ])
+            : collect();
+
+        return [
+            'label' => $session->semester ? ucfirst($session->semester).' Semester' : $session->name,
+            'sessionName' => $session->name,
+            'approved' => $approved,
+            'courses' => $courses,
+            'totalUnits' => $courses->sum('units'),
+        ];
     }
 
-    public static function fileName(CourseRegistrationSubmission $submission): string
+    public static function fileName(Student $student, AcademicSession $session): string
     {
-        return str("approved-courses {$submission->student->matric_number} {$submission->academicSession->name}")->slug()->append('.pdf')->toString();
+        $year = $session->academic_year ?? $session->name;
+
+        return str("approved-courses {$student->matric_number} {$year}")->slug()->append('.pdf')->toString();
     }
 }

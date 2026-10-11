@@ -6,6 +6,7 @@ use App\Models\Course;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 
 class CoursesTable
@@ -13,6 +14,13 @@ class CoursesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->defaultGroup('semester')
+            ->groups([
+                Group::make('semester')
+                    ->getTitleFromRecordUsing(fn (Course $record): string => $record->semester ? ucfirst($record->semester).' Semester' : 'No semester set')
+                    ->titlePrefixedWithLabel(false)
+                    ->collapsible(false),
+            ])
             ->columns([
                 TextColumn::make('code')
                     ->searchable()
@@ -24,9 +32,6 @@ class CoursesTable
                     ->label('Department')
                     ->formatStateUsing(fn (Course $record): ?string => $record->department?->labelWithProgramme())
                     ->sortable(),
-                TextColumn::make('semester')
-                    ->badge()
-                    ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),
                 TextColumn::make('credit_units')
                     ->label('Units')
                     ->sortable(),
