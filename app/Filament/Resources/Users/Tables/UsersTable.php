@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Models\UserRole;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -20,8 +21,9 @@ class UsersTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
-                TextColumn::make('roles.name')
+                TextColumn::make('role')
                     ->label('Role')
+                    ->formatStateUsing(fn (?UserRole $state): ?string => $state?->value)
                     ->badge(),
                 // TextColumn::make('staff_id')
                 //     ->searchable(),

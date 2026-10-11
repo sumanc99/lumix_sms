@@ -6,7 +6,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Schema;
-use Illuminate\Database\Eloquent\Builder;
 
 class UserForm
 {
@@ -14,13 +13,6 @@ class UserForm
     {
         return $schema
             ->components([
-                Select::make('department_id')
-                    ->relationship(
-                        'department',
-                        'name',
-                        modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
-                    )
-                    ->required(),
                 TextInput::make('name')
                     ->required()
                     ->maxLength(255),
@@ -44,10 +36,6 @@ class UserForm
                         'male' => 'Male',
                         'female' => 'Female',
                     ]),
-                Select::make('role')
-                    ->label('Role')
-                    ->options(['Exam Officer' => 'Exam Officer'])
-                    ->required(),
                 Toggle::make('is_active')
                     ->required()
                     ->default(true),

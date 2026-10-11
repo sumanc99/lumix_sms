@@ -5,8 +5,8 @@ namespace App\Filament\Resources\Users\Pages;
 use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Users\UserResource;
-use App\Models\Department;
 use App\Models\User;
+use App\Models\UserRole;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -27,8 +27,6 @@ class BulkCreateUsers extends Page
     protected static string $resource = UserResource::class;
 
     protected string $view = 'filament.resources.users.pages.bulk-create-users';
-
-    private const ASSIGNABLE_ROLES = ['Exam Officer'];
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
@@ -53,18 +51,11 @@ class BulkCreateUsers extends Page
 
     public function form(Schema $schema): Schema
     {
-        $schoolId = auth()->user()->school_id;
-
         return $schema
             ->components([
                 Repeater::make('rows')
                     ->label('Users')
                     ->schema([
-                        Select::make('department_id')
-                            ->label('Department')
-                            ->options(fn () => Department::query()->where('school_id', $schoolId)->get()
-                                ->mapWithKeys(fn (Department $department): array => [$department->id => $department->labelWithProgramme()]))
-                            ->required(),
                         TextInput::make('name')
                             ->required()
                             ->maxLength(255),
@@ -84,10 +75,6 @@ class BulkCreateUsers extends Page
                                 'male' => 'Male',
                                 'female' => 'Female',
                             ]),
-                        Select::make('role')
-                            ->label('Role')
-                            ->options(array_combine(self::ASSIGNABLE_ROLES, self::ASSIGNABLE_ROLES))
-                            ->required(),
                     ])
                     ->addActionLabel('Add another user')
                     ->defaultItems(1)
@@ -106,15 +93,14 @@ class BulkCreateUsers extends Page
                 ->action(function () {
                     $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle(
                         'Users',
-                        ['Name', 'Email', 'Password', 'Department', 'Staff ID', 'Gender', 'Role'],
+                        ['Name', 'Email', 'Password', 'Staff ID', 'Gender'],
                         [
                             'How to fill in the Users sheet',
                             'One staff member per row, starting on row 2. Do not change the column headings.',
-                            'Name, Email, Password, Department and Role are required.',
-                            'Department: must match an existing department\'s name exactly (not case-sensitive).',
+                            'Name, Email and Password are required.',
                             'Staff ID: optional.',
                             'Gender: optional, male or female.',
-                            'Role: Exam Officer.',
+                            'Every staff member created here is an Exam Officer - the only staff role.',
                         ],
                     );
 
@@ -132,7 +118,7 @@ class BulkCreateUsers extends Page
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: name, email, password, department, staff_id (optional), gender (optional), role (Exam Officer)')
+                        ->helperText('Columns: name, email, password, staff_id (optional), gender (optional)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -149,26 +135,13 @@ class BulkCreateUsers extends Page
 
                     Storage::disk('local')->delete($data['file']);
 
-                    $schoolId = auth()->user()->school_id;
-
-                    $departmentsByName = Department::query()
-                        ->where('school_id', $schoolId)
-                        ->pluck('id', 'name')
-                        ->mapWithKeys(fn ($id, $name) => [Str::lower($name) => $id]);
-
-                    $assignableRolesByName = collect(self::ASSIGNABLE_ROLES)->mapWithKeys(fn (string $role) => [Str::lower($role) => $role]);
-
-                    $this->createUsers(array_map(function (array $row) use ($departmentsByName, $assignableRolesByName): array {
-                        return [
-                            'department_id' => $departmentsByName[Str::lower(trim((string) ($row['department'] ?? '')))] ?? null,
-                            'name' => $row['name'] ?? '',
-                            'email' => $row['email'] ?? '',
-                            'password' => $row['password'] ?? '',
-                            'staff_id' => $row['staff_id'] ?? null,
-                            'gender' => $row['gender'] ?? null,
-                            'role' => $assignableRolesByName[Str::lower(trim((string) ($row['role'] ?? '')))] ?? null,
-                        ];
-                    }, $rows));
+                    $this->createUsers(array_map(fn (array $row): array => [
+                        'name' => $row['name'] ?? '',
+                        'email' => $row['email'] ?? '',
+                        'password' => $row['password'] ?? '',
+                        'staff_id' => $row['staff_id'] ?? null,
+                        'gender' => $row['gender'] ?? null,
+                    ], $rows));
                 }),
             Action::make('process')
                 ->label('Create users')
@@ -186,12 +159,11 @@ class BulkCreateUsers extends Page
     }
 
     /**
-     * @param  array<int, array{department_id?: int|string|null, name?: string, email?: string, password?: string, staff_id?: string|null, gender?: string|null, role?: string|null}>  $rows
+     * @param  array<int, array{name?: string, email?: string, password?: string, staff_id?: string|null, gender?: string|null}>  $rows
      */
     protected function createUsers(array $rows): void
     {
         $schoolId = auth()->user()->school_id;
-        $departmentIds = Department::query()->where('school_id', $schoolId)->pluck('id')->all();
 
         $created = [];
         $failed = [];
@@ -203,19 +175,11 @@ class BulkCreateUsers extends Page
             $name = trim((string) ($row['name'] ?? ''));
             $email = Str::lower(trim((string) ($row['email'] ?? '')));
             $staffId = trim((string) ($row['staff_id'] ?? '')) ?: null;
-            $departmentId = $row['department_id'] ?? null;
             $password = (string) ($row['password'] ?? '');
-            $role = $row['role'] ?? null;
             $gender = Str::lower(trim((string) ($row['gender'] ?? ''))) ?: null;
 
-            if ($name === '' || $email === '' || $password === '' || $departmentId === null || $role === null) {
-                $failed[] = "Row {$rowNumber}: department, name, email, password and a valid role are required.";
-
-                continue;
-            }
-
-            if (! in_array((int) $departmentId, $departmentIds, true)) {
-                $failed[] = "Row {$rowNumber} ({$email}): invalid department.";
+            if ($name === '' || $email === '' || $password === '') {
+                $failed[] = "Row {$rowNumber}: name, email and password are required.";
 
                 continue;
             }
@@ -249,13 +213,12 @@ class BulkCreateUsers extends Page
             try {
                 User::create([
                     'school_id' => $schoolId,
-                    'department_id' => $departmentId,
                     'name' => $name,
                     'email' => $email,
                     'password' => $password,
                     'staff_id' => $staffId,
                     'gender' => $gender,
-                    'role' => $role,
+                    'role' => UserRole::ExamOfficer,
                     'is_active' => true,
                 ]);
             } catch (Throwable) {

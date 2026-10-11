@@ -6,7 +6,6 @@ use App\Filament\Resources\Users\Pages\BulkCreateUsers;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
-use App\Filament\Resources\Users\Pages\SelectDepartment;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\Tables\UsersTable;
 use App\Models\User;
@@ -51,11 +50,12 @@ class UserResource extends Resource
     }
 
     /**
-     * URL of the staff list for one department (null = staff without a department).
+     * URL of the staff list - every Exam Officer is school-wide, so there is
+     * no further grouping to pick from.
      */
-    public static function getListUrl(?int $departmentId): string
+    public static function getListUrl(): string
     {
-        return static::getUrl('list', ['department' => $departmentId ?? ListUsers::NO_DEPARTMENT]);
+        return static::getUrl('index');
     }
 
     public static function getRelations(): array
@@ -68,8 +68,7 @@ class UserResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => SelectDepartment::route('/'),
-            'list' => ListUsers::route('/department/{department}'),
+            'index' => ListUsers::route('/'),
             'create' => CreateUser::route('/create'),
             'bulk-create' => BulkCreateUsers::route('/bulk-create'),
             'edit' => EditUser::route('/{record}/edit'),

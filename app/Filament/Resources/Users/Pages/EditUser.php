@@ -12,19 +12,14 @@ class EditUser extends EditRecord
 
     protected function getRedirectUrl(): ?string
     {
-        return $this->listUrl();
+        return UserResource::getListUrl();
     }
 
     protected function getHeaderActions(): array
     {
         return [
             DeleteAction::make()
-                ->successRedirectUrl(fn (): string => $this->listUrl()),
+                ->successRedirectUrl(UserResource::getListUrl()),
         ];
-    }
-
-    protected function listUrl(): string
-    {
-        return UserResource::getListUrl($this->getRecord()->department_id);
     }
 }
