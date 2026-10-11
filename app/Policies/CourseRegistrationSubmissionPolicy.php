@@ -7,14 +7,14 @@ use App\Models\Department;
 use App\Models\User;
 
 /**
- * Course registration review is School Admin's own domain (not the Exam
- * Officer's - it's records/administration, not exams).
+ * Course registration review: the School Admin or Exam Officer of the
+ * student's own school.
  */
 class CourseRegistrationSubmissionPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->isAdmin();
+        return $user->isAdmin() || $user->isExamOfficer();
     }
 
     public function view(User $user, CourseRegistrationSubmission $submission): bool
@@ -33,15 +33,16 @@ class CourseRegistrationSubmissionPolicy
     }
 
     /**
-     * Bulk approval of a department's course registrations: the Admin of its school.
+     * Bulk approval of a department's course registrations: the Admin or
+     * Exam Officer of its school.
      */
     public function bulkApprove(User $user, Department $department): bool
     {
-        return $department->school_id === $user->school_id && $user->isAdmin();
+        return $department->school_id === $user->school_id && ($user->isAdmin() || $user->isExamOfficer());
     }
 
     protected function canReview(User $user, CourseRegistrationSubmission $submission): bool
     {
-        return $submission->student->school_id === $user->school_id && $user->isAdmin();
+        return $submission->student->school_id === $user->school_id && ($user->isAdmin() || $user->isExamOfficer());
     }
 }

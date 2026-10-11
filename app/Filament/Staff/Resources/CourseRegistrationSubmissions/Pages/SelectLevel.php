@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Filament\Staff\Resources\CourseRegistrationSubmissions\Pages;
+
+use App\Filament\Resources\Concerns\DrillDown\LevelStepPage;
+use App\Filament\Staff\Resources\CourseRegistrationSubmissions\CourseRegistrationSubmissionResource;
+use App\Models\AcademicSession;
+use App\Models\CourseRegistrationSubmission;
+use App\Policies\CourseRegistrationSubmissionPolicy;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+
+class SelectLevel extends LevelStepPage
+{
+    protected static string $resource = CourseRegistrationSubmissionResource::class;
+
+    /**
+     * Mirrors the Admin's own "Allocate & approve courses" button on the
+     * Departments table - the Exam Officer has no Departments screen, so
+     * it's offered here instead, already scoped to this one department.
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            ...parent::getHeaderActions(),
+            Action::make('allocateAndApprove')
+                ->label('Allocate & approve courses')
+                // Department's own policy owns 'view'/'update' etc. for the Department
+                // model itself; this ability is CourseRegistrationSubmissionPolicy's, so
+                // it's called directly rather than through can(), which would resolve
+                // to DepartmentPolicy by the argument's model class instead.
+                ->authorize(fn (): bool => app(CourseRegistrationSubmissionPolicy::class)->bulkApprove(auth()->user(), $this->department()))
+                ->requiresConfirmation()
+                ->modalDescription('Registers every student of this department for their department\'s core courses at their level this semester - already approved, no separate review step. Electives are not included on a new list; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. A student whose list is already submitted and awaiting review has that whole list approved outright instead.')
+                ->action(function (): void {
+                    $department = $this->department();
+                    $session = AcademicSession::currentFor($department->school_id);
+
+                    if (! $session) {
+                        Notification::make()->warning()->title('No current academic session')->body('Mark a session as current first.')->send();
+
+                        return;
+                    }
+
+                    $result = CourseRegistrationSubmission::allocateAndApproveForDepartment($department, $session, auth()->user());
+
+                    Notification::make()->success()
+                        ->title("{$result['courses']} course(s) allocated and approved for {$result['students']} student(s)")
+                        ->send();
+                }),
+        ];
+    }
+}
