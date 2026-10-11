@@ -2,6 +2,7 @@
 
 namespace App\Filament\Student\Resources\Courses\Tables;
 
+use App\Models\Course;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -21,7 +22,11 @@ class CoursesTable
                     ->sortable(),
                 TextColumn::make('department.name')
                     ->label('Department')
+                    ->formatStateUsing(fn (Course $record): ?string => $record->department?->labelWithProgramme())
                     ->sortable(),
+                TextColumn::make('semester')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),
                 TextColumn::make('credit_units')
                     ->label('Units')
                     ->sortable(),

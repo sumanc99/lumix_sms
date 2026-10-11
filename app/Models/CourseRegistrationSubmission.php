@@ -117,8 +117,9 @@ class CourseRegistrationSubmission extends Model
      * review step. Electives are not included; the caller is the approval.
      * Safe to re-run after a new core course is added: an already-approved
      * list is revisited and just the new course is added and approved into
-     * it, leaving the rest of the list untouched. A list still submitted and
-     * awaiting the Admin's own review is left alone.
+     * it, leaving the rest of the list untouched. A list already submitted
+     * and awaiting review is approved outright (whatever is pending on it,
+     * core or elective) rather than left for a separate review step.
      *
      * @return array{students: int, courses: int}
      */
@@ -138,6 +139,11 @@ class CourseRegistrationSubmission extends Model
             $submission = static::forStudent($student, $session);
 
             if ($submission->status === self::SUBMITTED) {
+                $pending = $submission->registrations()->where('status', 'pending')->count();
+                $submission->approve($approver);
+                $courses += $pending;
+                $touched += $pending > 0 ? 1 : 0;
+
                 continue;
             }
 
@@ -380,6 +386,28 @@ class CourseRegistrationSubmission extends Model
         }
 
         $this->createRegistration($course, 'allocated', 'approved', $approver);
+
+        return true;
+    }
+
+    /**
+     * An Admin or Exam Officer takes a student off one elective, whoever
+     * added it and whatever its status - the counterpart to
+     * addApprovedElective(), for when the student changes their mind.
+     * Core courses are never removed this way; they follow the department,
+     * not a staff pick.
+     */
+    public function removeApprovedElective(CourseRegistration $registration): bool
+    {
+        if ($registration->student_id !== $this->student_id || $registration->academic_session_id !== $this->academic_session_id) {
+            return false;
+        }
+
+        if (! $registration->course->is_elective) {
+            return false;
+        }
+
+        $registration->delete();
 
         return true;
     }

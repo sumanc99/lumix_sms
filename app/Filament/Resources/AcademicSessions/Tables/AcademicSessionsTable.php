@@ -18,6 +18,10 @@ class AcademicSessionsTable
             ->columns([
                 TextColumn::make('name')
                     ->searchable(),
+                TextColumn::make('academic_year')
+                    ->label('Year')
+                    ->placeholder('Not set')
+                    ->searchable(),
                 TextColumn::make('semester')
                     ->badge()
                     ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),

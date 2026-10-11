@@ -58,18 +58,20 @@ it('registers and approves a student for their department\'s core courses at the
     expect($submission->status)->toBe('approved')->and($submission->reviewed_by)->toBe($admin->id);
 });
 
-it('does not touch a student whose list is already submitted and awaiting review', function () {
+it('approves a student whose list is already submitted and awaiting review, instead of skipping it', function () {
     ['school' => $school, 'department' => $department, 'session' => $session, 'admin' => $admin] = allocateAndApproveScenario();
 
     Course::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level_code' => '200L']);
     $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L']);
-    $submission = CourseRegistrationSubmission::factory()->create(['student_id' => $student->id, 'academic_session_id' => $session->id, 'status' => 'submitted']);
+    $submission = CourseRegistrationSubmission::forStudent($student, $session);
+    $submission->allocateCoreCourses();
+    $submission->submit();
 
     $result = CourseRegistrationSubmission::allocateAndApproveForDepartment($department, $session, $admin);
 
-    expect($result)->toBe(['students' => 0, 'courses' => 0])
-        ->and($submission->fresh()->status)->toBe('submitted')
-        ->and(CourseRegistration::where('student_id', $student->id)->count())->toBe(0);
+    expect($result)->toBe(['students' => 1, 'courses' => 1])
+        ->and($submission->fresh()->status)->toBe('approved')
+        ->and(CourseRegistration::where('student_id', $student->id)->where('status', 'approved')->count())->toBe(1);
 });
 
 it('picks up a core course added after the department was already approved', function () {
@@ -152,7 +154,7 @@ it('refuses to attach an elective the student is not actually eligible for', fun
     ['school' => $school, 'department' => $department, 'session' => $session, 'admin' => $admin] = allocateAndApproveScenario();
 
     $otherDepartment = Department::factory()->create(['school_id' => $school->id]);
-    $restrictedElective = Course::factory()->schoolElective()->create(['school_id' => $school->id, 'level_code' => '200L']);
+    $restrictedElective = Course::factory()->facultyElective($otherDepartment->faculty)->create(['school_id' => $school->id, 'level_code' => '200L']);
     $restrictedElective->setEligibleDepartments([$otherDepartment->id]);
 
     $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L']);

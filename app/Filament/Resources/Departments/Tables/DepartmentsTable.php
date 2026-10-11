@@ -53,7 +53,7 @@ class DepartmentsTable
                     ->label('Students by level')
                     ->icon(Heroicon::OutlinedChartBar)
                     ->authorize('view')
-                    ->modalHeading(fn (Department $record): string => "{$record->name} — students by level")
+                    ->modalHeading(fn (Department $record): string => "{$record->labelWithProgramme()} — students by level")
                     ->modalWidth('md')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close')
@@ -66,7 +66,7 @@ class DepartmentsTable
                     ->icon(Heroicon::OutlinedClipboardDocumentList)
                     ->authorize('view')
                     ->requiresConfirmation()
-                    ->modalDescription('Registers every student of this department for their department\'s core courses at their level this semester - already approved, no separate review step. Electives are not included; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. Students with a list submitted and awaiting review are not changed.')
+                    ->modalDescription('Registers every student of this department for their department\'s core courses at their level this semester - already approved, no separate review step. Electives are not included on a new list; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. A student whose list is already submitted and awaiting review has that whole list approved outright instead.')
                     ->action(function (Department $record): void {
                         $session = AcademicSession::currentFor(auth()->user()->school_id);
 

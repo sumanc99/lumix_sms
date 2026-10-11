@@ -27,6 +27,7 @@ class AcademicSessionFactory extends Factory
         return [
             'school_id' => School::factory(),
             'name' => "{$startYear}/".($startYear + 1)." - {$semester}",
+            'academic_year' => "{$startYear}/".($startYear + 1),
             'starts_on' => null,
             'ends_on' => null,
             'is_current' => false,

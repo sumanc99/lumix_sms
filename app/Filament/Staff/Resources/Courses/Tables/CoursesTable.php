@@ -19,6 +19,9 @@ class CoursesTable
                 TextColumn::make('title')
                     ->searchable()
                     ->sortable(),
+                TextColumn::make('semester')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),
                 TextColumn::make('credit_units')
                     ->label('Units')
                     ->sortable(),

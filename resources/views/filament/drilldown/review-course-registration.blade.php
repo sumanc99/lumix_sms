@@ -31,7 +31,10 @@
                         <div>{{ $registration->course->title }}</div>
                     </div>
                     <div style="text-align: right;">
-                        <div>{{ $registration->course->credit_units }} {{ \Illuminate\Support\Str::plural('unit', $registration->course->credit_units) }}</div>
+                        <div>
+                            {{ $registration->course->credit_units }} {{ \Illuminate\Support\Str::plural('unit', $registration->course->credit_units) }}
+                            <x-filament::badge color="gray">{{ ucfirst((string) $registration->course->semester) }}</x-filament::badge>
+                        </div>
                         <div style="font-size: 0.875rem; opacity: 0.8;">
                             {{ $registration->is_carryover ? 'Carryover ('.($levelNames[$registration->course_level_code] ?? $registration->course_level_code).')' : ($registration->course->is_elective ? 'Elective' : 'Core') }}
                             @if ($registration->source === 'self') · added by student @endif

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Students\Tables;
 
+use App\Filament\Resources\Concerns\ChangesStudentElective;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -10,6 +11,8 @@ use Filament\Tables\Table;
 
 class StudentsTable
 {
+    use ChangesStudentElective;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -27,6 +30,7 @@ class StudentsTable
             ])
             ->recordActions([
                 EditAction::make(),
+                static::changeElectiveAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

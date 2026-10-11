@@ -16,6 +16,7 @@ class AcademicSession extends Model
     protected $fillable = [
         'school_id',
         'name',
+        'academic_year',
         'semester',
         'starts_on',
         'ends_on',
@@ -45,6 +46,24 @@ class AcademicSession extends Model
     public static function currentFor(?int $schoolId): ?self
     {
         return static::query()->where('school_id', $schoolId)->where('is_current', true)->first();
+    }
+
+    /**
+     * The other semester's session of the same academic year (e.g. the
+     * Second Semester session paired with this First Semester one), if the
+     * year is tagged and that sibling exists.
+     */
+    public function siblingSemester(): ?self
+    {
+        if ($this->academic_year === null) {
+            return null;
+        }
+
+        return static::query()
+            ->where('school_id', $this->school_id)
+            ->where('academic_year', $this->academic_year)
+            ->where('semester', '!=', $this->semester)
+            ->first();
     }
 
     public function school(): BelongsTo

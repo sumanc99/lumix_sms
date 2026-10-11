@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Students\Tables;
 
+use App\Filament\Resources\Concerns\ChangesStudentElective;
 use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\CourseRegistrationSubmission;
@@ -19,6 +20,8 @@ use Illuminate\Support\Collection;
 
 class StudentsTable
 {
+    use ChangesStudentElective;
+
     public static function configure(Table $table): Table
     {
         return $table
@@ -44,6 +47,7 @@ class StudentsTable
             ])
             ->recordActions([
                 EditAction::make(),
+                static::changeElectiveAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
