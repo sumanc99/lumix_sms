@@ -28,7 +28,7 @@ abstract class LevelStepPage extends DrillDownStepPage
 
     public function getTitle(): string|Htmlable
     {
-        return $this->department()->name;
+        return $this->department()->labelWithProgramme();
     }
 
     public function getBreadcrumbs(): array

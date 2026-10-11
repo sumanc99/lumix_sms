@@ -46,14 +46,14 @@ class ListDepartments extends ListRecords
 
     public function getTitle(): string|Htmlable
     {
-        return $this->getFaculty()->name;
+        return $this->getFaculty()->labelWithProgramme();
     }
 
     public function getBreadcrumbs(): array
     {
         return [
             DepartmentResource::getUrl('index') => 'Departments',
-            $this->getFaculty()->name,
+            $this->getFaculty()->labelWithProgramme(),
         ];
     }
 

@@ -41,12 +41,12 @@ class ListFacultyElectives extends ListRecords
 
     public function getTitle(): string|Htmlable
     {
-        return 'Faculty electives — '.$this->getFaculty()->name;
+        return 'Faculty electives — '.$this->getFaculty()->labelWithProgramme();
     }
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Faculty: '.$this->getFaculty()->name.' · Shared by the departments of this faculty';
+        return 'Faculty: '.$this->getFaculty()->labelWithProgramme().' · Shared by the departments of this faculty';
     }
 
     public function getBreadcrumbs(): array

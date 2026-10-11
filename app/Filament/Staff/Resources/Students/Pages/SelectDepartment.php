@@ -7,6 +7,7 @@ use App\Models\Department;
 use App\Models\Student;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,7 +17,7 @@ class SelectDepartment extends Page
 {
     protected static string $resource = StudentResource::class;
 
-    protected string $view = 'filament.staff.resources.students.pages.select-department';
+    protected string $view = 'filament.drilldown.cards-by-programme';
 
     protected static ?string $title = 'Students';
 
@@ -26,11 +27,14 @@ class SelectDepartment extends Page
     }
 
     /**
-     * Departments that hold students this user may see, with those counts.
+     * Departments that hold students this user may see, grouped by
+     * programme_type ('degree', 'diploma', or 'none' for departments not yet
+     * tagged), so Diploma and Degree stay visually apart - same grouping as
+     * the Admin panel's own Students screen.
      *
-     * @return Collection<int, array{department: Department, count: int}>
+     * @return Collection<string, Collection<int, array{title: string, subtitle: string|null, count: int, unit: string, url: string, badge: string|null, section: string}>>
      */
-    public function getDepartments(): Collection
+    public function getCardsByProgramme(): Collection
     {
         $counts = StudentResource::getEloquentQuery()
             ->reorder()
@@ -38,16 +42,30 @@ class SelectDepartment extends Page
             ->groupBy('department_id')
             ->pluck('total', 'department_id');
 
-        return Department::query()
+        $departments = Department::query()
             ->where('school_id', auth()->user()->school_id)
             ->whereIn('id', $counts->keys())
             ->with('faculty')
+            ->withCount(['students' => fn (Builder $query) => $query->where('school_id', auth()->user()->school_id)])
             ->orderBy('name')
-            ->get()
+            ->get();
+
+        return $departments
             ->map(fn (Department $department): array => [
-                'department' => $department,
-                'count' => (int) $counts[$department->getKey()],
-            ]);
+                'title' => $department->labelWithProgramme(),
+                'subtitle' => $department->faculty?->name,
+                'count' => $department->students_count,
+                'unit' => 'Student',
+                'url' => StudentResource::getUrl('levels', ['department' => $department->getKey()]),
+                'badge' => null,
+                'section' => $department->programme_type ?: 'none',
+            ])
+            ->groupBy('section');
+    }
+
+    public function getEmptyMessage(): string
+    {
+        return 'There are no students to show yet.';
     }
 
     public function getBreadcrumbs(): array

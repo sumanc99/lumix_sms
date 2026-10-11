@@ -43,7 +43,7 @@ class SelectLevel extends Page
 
     public function getTitle(): string|Htmlable
     {
-        return $this->getDepartment()->name;
+        return $this->getDepartment()->labelWithProgramme();
     }
 
     /**
@@ -61,7 +61,7 @@ class SelectLevel extends Page
     {
         return [
             StudentResource::getUrl('index') => 'Students',
-            $this->getDepartment()->name,
+            $this->getDepartment()->labelWithProgramme(),
         ];
     }
 }

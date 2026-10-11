@@ -35,7 +35,7 @@ class SelectLevel extends Page
 
     public function getTitle(): string|Htmlable
     {
-        return StudentResource::resolveDepartment($this->departmentId)->name;
+        return StudentResource::resolveDepartment($this->departmentId)->labelWithProgramme();
     }
 
     /**
@@ -48,7 +48,7 @@ class SelectLevel extends Page
 
     public function getBreadcrumbs(): array
     {
-        $department = StudentResource::resolveDepartment($this->departmentId)->name;
+        $department = StudentResource::resolveDepartment($this->departmentId)->labelWithProgramme();
 
         return [StudentResource::getUrl('index') => 'Students', $department];
     }

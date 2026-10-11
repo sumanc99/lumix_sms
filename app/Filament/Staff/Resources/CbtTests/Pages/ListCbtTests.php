@@ -54,7 +54,7 @@ class ListCbtTests extends ListRecords
         $course = $this->getCourse();
         $drillDown = CbtTestResource::getDrillDown();
 
-        return 'Department: '.($course->department?->name ?? 'Shared electives').' · Level: '.$drillDown->levelName($course->level_code).' · Course: '.$course->code.' '.$course->title;
+        return 'Department: '.($course->department?->labelWithProgramme() ?? 'Shared electives').' · Level: '.$drillDown->levelName($course->level_code).' · Course: '.$course->code.' '.$course->title;
     }
 
     public function getBreadcrumbs(): array
@@ -64,7 +64,7 @@ class ListCbtTests extends ListRecords
 
         return [
             CbtTestResource::getUrl('index') => 'CBT Tests',
-            CbtTestResource::getUrl('levels', ['department' => $department]) => $course->department?->name ?? 'Shared electives',
+            CbtTestResource::getUrl('levels', ['department' => $department]) => $course->department?->labelWithProgramme() ?? 'Shared electives',
             CbtTestResource::getUrl('courses', ['department' => $department, 'level' => $course->level_code ?: '~']) => CbtTestResource::getDrillDown()->levelName($course->level_code),
             $course->code,
         ];

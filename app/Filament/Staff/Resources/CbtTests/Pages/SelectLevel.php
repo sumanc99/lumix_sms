@@ -30,17 +30,17 @@ class SelectLevel extends CbtStepPage
 
     public function getTitle(): string|Htmlable
     {
-        return $this->department()?->name ?? 'Shared electives';
+        return $this->department()?->labelWithProgramme() ?? 'Shared electives';
     }
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Department: '.($this->department()?->name ?? 'Shared electives').' · Choose a level';
+        return 'Department: '.($this->department()?->labelWithProgramme() ?? 'Shared electives').' · Choose a level';
     }
 
     public function getBreadcrumbs(): array
     {
-        return $this->crumbs([[$this->department()?->name ?? 'Shared electives', null]]);
+        return $this->crumbs([[$this->department()?->labelWithProgramme() ?? 'Shared electives', null]]);
     }
 
     public function getCards(): Collection

@@ -2,7 +2,6 @@
 
 namespace App\Filament\Resources\Concerns\DrillDown;
 
-use App\Models\Department;
 use App\Models\Faculty;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
@@ -13,6 +12,8 @@ use Livewire\Attributes\Locked;
  */
 abstract class DepartmentStepPage extends DrillDownStepPage
 {
+    protected string $view = 'filament.drilldown.cards-by-programme';
+
     #[Locked]
     public int $facultyId;
 
@@ -29,7 +30,7 @@ abstract class DepartmentStepPage extends DrillDownStepPage
 
     public function getTitle(): string|Htmlable
     {
-        return $this->faculty()->name;
+        return $this->faculty()->labelWithProgramme();
     }
 
     public function getBreadcrumbs(): array
@@ -46,17 +47,33 @@ abstract class DepartmentStepPage extends DrillDownStepPage
     {
         $resource = static::getResource();
 
-        return static::drillDownSource()->departments($this->facultyId)->map(fn (array $row): array => [
-            'title' => $row['department']->name,
-            'subtitle' => collect([
-                $row['department']->code,
-                Department::PROGRAMME_TYPES[$row['department']->programme_type] ?? null,
-            ])->filter()->implode(' · '),
+        $departmentCards = static::drillDownSource()->departments($this->facultyId)->map(fn (array $row): array => [
+            'title' => $row['department']->labelWithProgramme(),
+            'subtitle' => $row['department']->code,
             'count' => $row['count'],
             'unit' => $resource::getDrillDownUnit(),
             'url' => $resource::getUrl('levels', ['department' => $row['department']->getKey()]),
             'badge' => $resource::getDrillDownBadge($row['attention']),
-        ])->concat($resource::getDrillDownExtraCards('department', $this->facultyId));
+            'section' => $row['department']->programme_type ?: 'none',
+        ]);
+
+        $electiveCards = collect($resource::getDrillDownExtraCards('department', $this->facultyId))
+            ->map(fn (array $card): array => $card + ['section' => 'elective']);
+
+        return $departmentCards->concat($electiveCards);
+    }
+
+    /**
+     * The same cards as getCards(), grouped so Degree and Diploma
+     * departments stay visually apart - same grouping as the Students
+     * screen - with shared electives and any department with no
+     * programme_type set kept in their own sections.
+     *
+     * @return Collection<string, Collection<int, array{title: string, subtitle: string|null, count: int, unit: string, url: string, badge: string|null, section: string}>>
+     */
+    public function getCardsByProgramme(): Collection
+    {
+        return $this->getCards()->groupBy('section');
     }
 
     public function getEmptyMessage(): string

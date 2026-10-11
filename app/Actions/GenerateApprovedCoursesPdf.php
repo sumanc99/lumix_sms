@@ -65,7 +65,7 @@ class GenerateApprovedCoursesPdf
             'studentName' => $student->name,
             'matricNumber' => $student->matric_number,
             'faculty' => $student->faculty?->name ?? '—',
-            'department' => $student->department?->name ?? '—',
+            'department' => $student->department?->labelWithProgramme() ?? '—',
             'level' => $levelName,
             'session' => $session->name,
             'semester' => $session->semester ? ucfirst($session->semester).' Semester' : '—',

@@ -15,7 +15,8 @@ class CourseInfolist
                 TextEntry::make('code'),
                 TextEntry::make('title'),
                 TextEntry::make('department.name')
-                    ->label('Department'),
+                    ->label('Department')
+                    ->formatStateUsing(fn (Course $record): ?string => $record->department?->labelWithProgramme()),
                 TextEntry::make('credit_units')
                     ->label('Credit units'),
                 TextEntry::make('is_cbt')

@@ -9,6 +9,11 @@ class CreateFaculty extends CreateRecord
 {
     protected static string $resource = FacultyResource::class;
 
+    protected function getRedirectUrl(): string
+    {
+        return FacultyResource::getListUrl($this->getRecord()->programme_type);
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         // Not a form field - always the creating Admin's own school, never

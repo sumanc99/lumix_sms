@@ -63,12 +63,12 @@ class ListStudents extends ListRecords
 
     public function getTitle(): string|Htmlable
     {
-        return StudentResource::resolveDepartment($this->departmentId)->name.' — '.$this->getLevelName();
+        return StudentResource::resolveDepartment($this->departmentId)->labelWithProgramme().' — '.$this->getLevelName();
     }
 
     public function getBreadcrumbs(): array
     {
-        $department = StudentResource::resolveDepartment($this->departmentId)->name;
+        $department = StudentResource::resolveDepartment($this->departmentId)->labelWithProgramme();
         $levels = StudentResource::getUrl('levels', ['department' => $this->departmentId]);
 
         return [

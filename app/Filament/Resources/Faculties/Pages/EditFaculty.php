@@ -13,7 +13,18 @@ class EditFaculty extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            DeleteAction::make()
+                ->successRedirectUrl(fn (): string => $this->listUrl()),
         ];
+    }
+
+    protected function getRedirectUrl(): ?string
+    {
+        return $this->listUrl();
+    }
+
+    protected function listUrl(): string
+    {
+        return FacultyResource::getListUrl($this->getRecord()->programme_type);
     }
 }

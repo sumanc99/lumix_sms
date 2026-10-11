@@ -31,11 +31,11 @@ trait HasDrillDownContext
         $trail = [[$resource::getNavigationLabel(), $resource::getUrl('index')]];
 
         if ($faculty) {
-            $trail[] = [$faculty->name, $resource::getUrl('departments', ['faculty' => $faculty->getKey()])];
+            $trail[] = [$faculty->labelWithProgramme(), $resource::getUrl('departments', ['faculty' => $faculty->getKey()])];
         }
 
         if ($department) {
-            $trail[] = [$department->name, $resource::getUrl('levels', ['department' => $department->getKey()])];
+            $trail[] = [$department->labelWithProgramme(), $resource::getUrl('levels', ['department' => $department->getKey()])];
         }
 
         if ($levelName !== null) {
@@ -63,8 +63,8 @@ trait HasDrillDownContext
     protected function contextLine(?Faculty $faculty = null, ?Department $department = null, ?string $levelName = null): ?string
     {
         $parts = array_filter([
-            $faculty ? "Faculty: {$faculty->name}" : null,
-            $department ? "Department: {$department->name}" : null,
+            $faculty ? "Faculty: {$faculty->labelWithProgramme()}" : null,
+            $department ? "Department: {$department->labelWithProgramme()}" : null,
             $levelName !== null ? "Level: {$levelName}" : null,
         ]);
 

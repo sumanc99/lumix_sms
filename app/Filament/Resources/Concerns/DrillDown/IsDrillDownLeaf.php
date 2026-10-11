@@ -36,7 +36,7 @@ trait IsDrillDownLeaf
 
     public function getTitle(): string|Htmlable
     {
-        return static::drillDownSource()->resolveDepartment($this->departmentId)->name.' — '.static::drillDownSource()->levelName($this->levelCode);
+        return static::drillDownSource()->resolveDepartment($this->departmentId)->labelWithProgramme().' — '.static::drillDownSource()->levelName($this->levelCode);
     }
 
     public function getSubheading(): string|Htmlable|null

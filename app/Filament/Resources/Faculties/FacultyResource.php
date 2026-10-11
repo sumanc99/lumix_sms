@@ -6,6 +6,7 @@ use App\Filament\Resources\Faculties\Pages\BulkCreateFaculties;
 use App\Filament\Resources\Faculties\Pages\CreateFaculty;
 use App\Filament\Resources\Faculties\Pages\EditFaculty;
 use App\Filament\Resources\Faculties\Pages\ListFaculties;
+use App\Filament\Resources\Faculties\Pages\SelectProgramme;
 use App\Filament\Resources\Faculties\Schemas\FacultyForm;
 use App\Filament\Resources\Faculties\Tables\FacultiesTable;
 use App\Models\Faculty;
@@ -42,6 +43,14 @@ class FacultyResource extends Resource
             ->where('school_id', auth()->user()->school_id);
     }
 
+    /**
+     * URL of the faculty list for one programme section.
+     */
+    public static function getListUrl(string $programmeType): string
+    {
+        return static::getUrl('list', ['programme' => $programmeType]);
+    }
+
     public static function getRelations(): array
     {
         return [
@@ -52,7 +61,8 @@ class FacultyResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => ListFaculties::route('/'),
+            'index' => SelectProgramme::route('/'),
+            'list' => ListFaculties::route('/programme/{programme}'),
             'create' => CreateFaculty::route('/create'),
             'bulk-create' => BulkCreateFaculties::route('/bulk-create'),
             'edit' => EditFaculty::route('/{record}/edit'),

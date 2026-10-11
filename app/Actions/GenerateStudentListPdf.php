@@ -38,7 +38,7 @@ class GenerateStudentListPdf
         return [
             'schoolName' => $school->name,
             'logo' => $school->logoDataUri(),
-            'departmentName' => $department->name,
+            'departmentName' => $department->labelWithProgramme(),
             'levelName' => $levelName,
             'students' => $students->reorder()->orderBy('name')->get(['id', 'name', 'matric_number']),
             'printedOn' => now()->format('j F Y'),
@@ -47,6 +47,6 @@ class GenerateStudentListPdf
 
     public static function fileName(Department $department, string $levelName): string
     {
-        return str("student-list {$department->name} {$levelName}")->slug()->append('.pdf')->toString();
+        return str("student-list {$department->labelWithProgramme()} {$levelName}")->slug()->append('.pdf')->toString();
     }
 }

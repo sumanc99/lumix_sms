@@ -38,18 +38,18 @@ class SelectCourse extends CbtStepPage
 
     public function getTitle(): string|Htmlable
     {
-        return ($this->department()?->name ?? 'Shared electives').' — '.$this->levelName();
+        return ($this->department()?->labelWithProgramme() ?? 'Shared electives').' — '.$this->levelName();
     }
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'Department: '.($this->department()?->name ?? 'Shared electives').' · Level: '.$this->levelName().' · Choose a course';
+        return 'Department: '.($this->department()?->labelWithProgramme() ?? 'Shared electives').' · Level: '.$this->levelName().' · Choose a course';
     }
 
     public function getBreadcrumbs(): array
     {
         return $this->crumbs([
-            [$this->department()?->name ?? 'Shared electives', CbtTestResource::getUrl('levels', ['department' => $this->departmentKey])],
+            [$this->department()?->labelWithProgramme() ?? 'Shared electives', CbtTestResource::getUrl('levels', ['department' => $this->departmentKey])],
             [$this->levelName(), null],
         ]);
     }
