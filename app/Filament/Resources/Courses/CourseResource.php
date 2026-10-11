@@ -10,7 +10,6 @@ use App\Filament\Resources\Courses\Pages\CreateCourse;
 use App\Filament\Resources\Courses\Pages\EditCourse;
 use App\Filament\Resources\Courses\Pages\ListCourses;
 use App\Filament\Resources\Courses\Pages\ListFacultyElectives;
-use App\Filament\Resources\Courses\Pages\ListSchoolElectives;
 use App\Filament\Resources\Courses\Pages\SelectDepartment;
 use App\Filament\Resources\Courses\Pages\SelectFaculty;
 use App\Filament\Resources\Courses\Pages\SelectLevel;
@@ -95,7 +94,6 @@ class CourseResource extends Resource
             'levels' => SelectLevel::route('/department/{department}'),
             'list' => ListCourses::route('/department/{department}/level/{level}'),
             'faculty-electives' => ListFacultyElectives::route('/electives/faculty/{faculty}'),
-            'school-electives' => ListSchoolElectives::route('/electives/school'),
             'create' => CreateCourse::route('/create'),
             'bulk-create' => BulkCreateCourses::route('/bulk-create'),
             'edit' => EditCourse::route('/{record}/edit'),

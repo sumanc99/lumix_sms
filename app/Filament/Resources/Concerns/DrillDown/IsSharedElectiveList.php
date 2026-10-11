@@ -8,8 +8,8 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
 /**
- * Shared behaviour of the Faculty electives and School-wide electives list
- * pages of a Courses resource. Both narrow the resource's already-scoped
+ * Shared behaviour of the Faculty electives list page of a Courses resource
+ * (Admin and Staff both have one). Narrows the resource's already-scoped
  * query, so nothing outside the user's own school can appear.
  */
 trait IsSharedElectiveList
@@ -40,13 +40,13 @@ trait IsSharedElectiveList
     /**
      * @return array<int|string, string>
      */
-    protected function electiveBreadcrumbs(?Faculty $faculty, string $current): array
+    protected function electiveBreadcrumbs(Faculty $faculty, string $current): array
     {
         $resource = static::getResource();
 
         return [
             $resource::getUrl('index') => $resource::getNavigationLabel(),
-            ...($faculty ? [$resource::getUrl('departments', ['faculty' => $faculty->getKey()]) => $faculty->name] : []),
+            $resource::getUrl('departments', ['faculty' => $faculty->getKey()]) => $faculty->labelWithProgramme(),
             $current,
         ];
     }

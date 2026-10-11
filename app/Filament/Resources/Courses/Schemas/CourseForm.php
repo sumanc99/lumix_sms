@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Courses\Schemas;
 
 use App\Models\Course;
 use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\Level;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -25,7 +26,6 @@ class CourseForm
                     ->options([
                         Course::SCOPE_DEPARTMENT => 'Department course',
                         Course::SCOPE_FACULTY => 'Faculty elective (shared by departments of one faculty)',
-                        Course::SCOPE_SCHOOL => 'School-wide elective',
                     ])
                     ->default(Course::SCOPE_DEPARTMENT)
                     ->required()
@@ -47,10 +47,12 @@ class CourseForm
                         'name',
                         modifyQueryUsing: fn (Builder $query) => $query->where('school_id', auth()->user()->school_id),
                     )
+                    ->getOptionLabelFromRecordUsing(fn (Faculty $record): string => $record->labelWithProgramme())
                     ->live()
                     ->afterStateUpdated(fn (Set $set) => $set('eligible_departments', []))
                     ->visible(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY)
-                    ->required(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY),
+                    ->required(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY)
+                    ->helperText('The course\'s programme follows this faculty.'),
                 Select::make('eligible_departments')
                     ->label('Eligible departments')
                     ->multiple()
@@ -58,16 +60,14 @@ class CourseForm
                     ->searchable()
                     ->options(fn (Get $get): array => Department::query()
                         ->where('school_id', auth()->user()->school_id)
-                        ->when($get('scope') === Course::SCOPE_FACULTY, fn (Builder $query) => $query->where('faculty_id', $get('faculty_id')))
+                        ->where('faculty_id', $get('faculty_id'))
                         ->orderBy('name')
                         ->get()
                         ->mapWithKeys(fn (Department $department): array => [$department->id => $department->labelWithProgramme()])
                         ->all())
-                    ->visible(fn (Get $get): bool => in_array($get('scope'), [Course::SCOPE_FACULTY, Course::SCOPE_SCHOOL], true))
+                    ->visible(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY)
                     ->required(fn (Get $get): bool => $get('scope') === Course::SCOPE_FACULTY)
-                    ->helperText(fn (Get $get): string => $get('scope') === Course::SCOPE_FACULTY
-                        ? 'The departments of this faculty whose students may take the course.'
-                        : 'Leave empty to open the course to every department in the school.'),
+                    ->helperText('The departments of this faculty whose students may take the course.'),
                 Select::make('level_code')
                     ->label('Level')
                     ->options(fn (): array => Level::optionsForSchool(auth()->user()->school_id))

@@ -152,7 +152,7 @@ class GenerateMarksSheetXlsx
             ['Course Code', $course->code, 'Course Title', $course->title],
             ['Recorded By', $user->name, 'Session', $session->name],
             ['Semester', $session->semester ? ucfirst($session->semester).' Semester' : '—', 'Level', $level],
-            ['Faculty', $course->faculty?->name ?? '—', 'Department', $course->department?->name ?? ($course->scope === Course::SCOPE_FACULTY ? 'Faculty elective (shared)' : 'School-wide elective')],
+            ['Faculty', $course->faculty?->name ?? '—', 'Department', $course->department?->labelWithProgramme() ?? 'Faculty elective (shared)'],
         ] as [$a, $b, $c, $d]) {
             $writer->addRow(new Row([Cell::fromValue($a, $bold), Cell::fromValue($b), Cell::fromValue(''), Cell::fromValue($c, $bold), Cell::fromValue($d)]));
         }
@@ -178,7 +178,7 @@ class GenerateMarksSheetXlsx
             $cells = [Cell::fromValue($index + 1, $cellCentre), Cell::fromValue($student->name, $cell), Cell::fromValue($student->matric_number, $cell)];
 
             if ($shared) {
-                $cells[] = Cell::fromValue($student->department?->name ?? '—', $cell);
+                $cells[] = Cell::fromValue($student->department?->labelWithProgramme() ?? '—', $cell);
             }
 
             foreach ($columns as $column) {

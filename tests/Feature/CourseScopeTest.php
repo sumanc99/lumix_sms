@@ -17,8 +17,10 @@ function courseScopeSetup(): array
 {
     $school = School::factory()->create();
     LevelSeeder::seedSchool($school);
-    $faculty = Faculty::factory()->create(['school_id' => $school->id]);
-    $otherFaculty = Faculty::factory()->create(['school_id' => $school->id]);
+    // pinned to the same programme, so existing departments/electives interoperate
+    // as before; tests of the programme split itself set up their own records
+    $faculty = Faculty::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
+    $otherFaculty = Faculty::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
     $a = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id]);
     $b = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id]);
     $outside = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $otherFaculty->id]);
@@ -26,19 +28,16 @@ function courseScopeSetup(): array
     return compact('school', 'faculty', 'otherFaculty', 'a', 'b', 'outside');
 }
 
-it('tells department courses, faculty electives and school-wide electives apart', function () {
+it('tells department courses and faculty electives apart', function () {
     ['school' => $school, 'faculty' => $faculty, 'a' => $a] = courseScopeSetup();
 
     $own = Course::factory()->create(['school_id' => $school->id, 'department_id' => $a->id]);
     $shared = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id]);
-    $open = Course::factory()->schoolElective()->create(['school_id' => $school->id]);
 
     expect($own->scope)->toBe('department')->and($own->faculty_id)->toBe($faculty->id)->and($own->is_elective)->toBeFalse()
         ->and($shared->scope)->toBe('faculty')->and($shared->department_id)->toBeNull()->and($shared->is_elective)->toBeTrue()
-        ->and($open->scope)->toBe('school')->and($open->faculty_id)->toBeNull()->and($open->is_elective)->toBeTrue()
         ->and(Course::departmentCourses()->pluck('id')->all())->toBe([$own->id])
-        ->and(Course::facultyElectives()->pluck('id')->all())->toBe([$shared->id])
-        ->and(Course::schoolElectives()->pluck('id')->all())->toBe([$open->id]);
+        ->and(Course::facultyElectives()->pluck('id')->all())->toBe([$shared->id]);
 });
 
 it('keeps a shared elective as one course linked to the departments allowed to take it', function () {
@@ -53,19 +52,35 @@ it('keeps a shared elective as one course linked to the departments allowed to t
         ->and(fn () => $shared->setEligibleDepartments([Department::factory()->create()->id]))->toThrow(DomainException::class); // other school
 });
 
-it('lets only eligible departments take a shared elective; school-wide ones default to everyone', function () {
+it('lets only eligible departments take a shared elective', function () {
     ['school' => $school, 'faculty' => $faculty, 'a' => $a, 'b' => $b, 'outside' => $outside] = courseScopeSetup();
     $shared = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id]);
     $shared->setEligibleDepartments([$a->id]);
-    $open = Course::factory()->schoolElective()->create(['school_id' => $school->id]);
-    $restricted = Course::factory()->schoolElective()->create(['school_id' => $school->id]);
-    $restricted->setEligibleDepartments([$b->id]);
 
     $ids = fn (Department $d) => Course::availableToDepartment($d->id)->pluck('id')->all();
 
-    expect($ids($a))->toEqualCanonicalizing([$shared->id, $open->id])
-        ->and($ids($b))->toEqualCanonicalizing([$open->id, $restricted->id])
-        ->and($ids($outside))->toEqualCanonicalizing([$open->id]);
+    expect($ids($a))->toEqualCanonicalizing([$shared->id])
+        ->and($ids($b))->toBe([])
+        ->and($ids($outside))->toBe([]);
+});
+
+it('derives a department course\'s and a faculty elective\'s programme, and never offers a course to a department of another programme', function () {
+    $school = School::factory()->create();
+    LevelSeeder::seedSchool($school);
+
+    $degreeFaculty = Faculty::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
+    $diplomaFaculty = Faculty::factory()->create(['school_id' => $school->id, 'programme_type' => 'diploma']);
+    $degreeDepartment = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $degreeFaculty->id]);
+    $diplomaDepartment = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $diplomaFaculty->id]);
+
+    $degreeCourse = Course::factory()->create(['school_id' => $school->id, 'department_id' => $degreeDepartment->id]);
+    $diplomaElective = Course::factory()->facultyElective($diplomaFaculty)->create(['school_id' => $school->id]);
+    $diplomaElective->setEligibleDepartments([$diplomaDepartment->id]);
+
+    expect($degreeCourse->programme_type)->toBe('degree')
+        ->and($diplomaElective->programme_type)->toBe('diploma')
+        ->and(Course::availableToDepartment($degreeDepartment->id)->pluck('id')->all())->toBe([$degreeCourse->id])
+        ->and(Course::availableToDepartment($diplomaDepartment->id)->pluck('id')->all())->toBe([$diplomaElective->id]);
 });
 
 it('offers students the electives open to their department when registering', function () {
@@ -74,7 +89,6 @@ it('offers students the electives open to their department when registering', fu
 
     $shared = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id, 'level_code' => '200L']);
     $shared->setEligibleDepartments([$a->id]);
-    $open = Course::factory()->schoolElective()->create(['school_id' => $school->id, 'level_code' => '200L']);
 
     $studentA = Student::factory()->create(['school_id' => $school->id, 'department_id' => $a->id, 'level' => '200L']);
     $studentB = Student::factory()->create(['school_id' => $school->id, 'department_id' => $b->id, 'level' => '200L']);
@@ -82,8 +96,8 @@ it('offers students the electives open to their department when registering', fu
     $forA = CourseRegistrationSubmission::forStudent($studentA, $session)->eligibleCourses()->pluck('id')->all();
     $forB = CourseRegistrationSubmission::forStudent($studentB, $session)->eligibleCourses()->pluck('id')->all();
 
-    expect($forA)->toEqualCanonicalizing([$shared->id, $open->id])
-        ->and($forB)->toBe([$open->id])
+    expect($forA)->toBe([$shared->id])
+        ->and($forB)->toBe([])
         ->and(fn () => CourseRegistrationSubmission::forStudent($studentB, $session)->addCourse($shared))->toThrow(DomainException::class);
 });
 
@@ -113,10 +127,8 @@ it('lets the Admin or Exam Officer view every course of their school, regardless
     $forA->setEligibleDepartments([$a->id]);
     $forB = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id]);
     $forB->setEligibleDepartments([$b->id]);
-    $open = Course::factory()->schoolElective()->create(['school_id' => $school->id]);
 
     expect($officer->can('view', $forA))->toBeTrue()
         ->and($officer->can('view', $forB))->toBeTrue()
-        ->and($officer->can('view', $open))->toBeTrue()
         ->and($foreignOfficer->can('view', $forA))->toBeFalse();
 });

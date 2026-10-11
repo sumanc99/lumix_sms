@@ -14,8 +14,7 @@ use Illuminate\Support\Str;
  * Seeds every school's courses from its existing faculty/department structure:
  *
  *  - each department's own courses (levels 100-400, two per semester),
- *  - 1-3 shared electives per faculty, listed for that faculty's departments,
- *  - 2 school-wide electives per school, open to every department.
+ *  - 1-3 shared electives per faculty, listed for that faculty's departments.
  *
  * A shared elective is one row linked to the departments that may take it -
  * never a copy per department - and everything is created inside its own
@@ -133,16 +132,6 @@ class CourseSeeder extends Seeder
         [301, 'Research Methods', 300, 'first', 3],
     ];
 
-    /**
-     * Electives open to every department of a school.
-     *
-     * @var array<int, array{0: string, 1: string, 2: int, 3: string, 4: int}>
-     */
-    private const SCHOOL_ELECTIVES = [
-        ['GST208', 'Entrepreneurship and Small Business Development', 200, 'first', 2],
-        ['GST310', 'Leadership, Ethics and Civic Responsibility', 300, 'second', 2],
-    ];
-
     public function run(): void
     {
         School::query()->each(function (School $school): void {
@@ -155,8 +144,6 @@ class CourseSeeder extends Seeder
 
                 $this->seedFacultyElectives($school, $faculty, $levels);
             });
-
-            $this->seedSchoolElectives($school, $levels);
         });
     }
 
@@ -214,26 +201,6 @@ class CourseSeeder extends Seeder
             if ($course->scope === Course::SCOPE_FACULTY && $course->eligibleDepartments()->doesntExist()) {
                 $course->setEligibleDepartments($faculty->departments->pluck('id')->all());
             }
-        }
-    }
-
-    /**
-     * @param  array<string, string>  $levels
-     */
-    private function seedSchoolElectives(School $school, array $levels): void
-    {
-        foreach (self::SCHOOL_ELECTIVES as [$code, $title, $level, $semester, $units]) {
-            if (! isset($levels["{$level}L"])) {
-                continue;
-            }
-
-            $this->createCourse($school, [
-                'code' => $code,
-                'title' => $title,
-                'level_code' => "{$level}L",
-                'semester' => $semester,
-                'credit_units' => $units,
-            ]);
         }
     }
 

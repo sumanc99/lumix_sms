@@ -41,15 +41,14 @@ class BuildCourseSheet
             ->map(fn (CourseRegistration $registration): array => [
                 'name' => $registration->student->name,
                 'matric' => $registration->student->matric_number,
-                'department' => $registration->student->department?->name ?? '—',
+                'department' => $registration->student->department?->labelWithProgramme() ?? '—',
             ])
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
 
         [$faculty, $department] = match ($course->scope) {
-            Course::SCOPE_DEPARTMENT => [$course->faculty?->name ?? '—', $course->department->name],
-            Course::SCOPE_FACULTY => [$course->faculty?->name ?? '—', 'Faculty elective (shared)'],
-            default => ['All faculties', 'School-wide elective'],
+            Course::SCOPE_DEPARTMENT => [$course->faculty?->name ?? '—', $course->department->labelWithProgramme()],
+            default => [$course->faculty?->name ?? '—', 'Faculty elective (shared)'],
         };
 
         return [

@@ -293,7 +293,7 @@ it('records exam marks the same way as CA marks: the Admin or Exam Officer of th
 it('puts each mark on the right student even when two students share a matric number', function () {
     ['school' => $school, 'session' => $session, 'department' => $department, 'officer' => $officer] = marksScenario();
     $otherDepartment = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $department->faculty_id]);
-    $elective = Course::factory()->schoolElective()->create(['school_id' => $school->id, 'level_code' => '200L']);
+    $elective = Course::factory()->facultyElective($department->faculty)->create(['school_id' => $school->id, 'level_code' => '200L']);
     $assessment = Assessment::factory()->create(['course_id' => $elective->id, 'academic_session_id' => $session->id, 'title' => 'CA 1']);
 
     $registrations = collect([[$department, 'Ada Obi'], [$otherDepartment, 'Bola Ige']])->map(function ($pair) use ($school, $elective, $session) {

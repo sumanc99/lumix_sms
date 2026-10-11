@@ -69,7 +69,6 @@ class BulkCreateCourses extends Page
                             ->options([
                                 Course::SCOPE_DEPARTMENT => 'Department course',
                                 Course::SCOPE_FACULTY => 'Faculty elective',
-                                Course::SCOPE_SCHOOL => 'School-wide elective',
                             ])
                             ->default(Course::SCOPE_DEPARTMENT)
                             ->required()
@@ -82,7 +81,8 @@ class BulkCreateCourses extends Page
                             ->required(fn (Get $get): bool => $get('type') === Course::SCOPE_DEPARTMENT),
                         Select::make('faculty_id')
                             ->label('Faculty')
-                            ->options(fn () => Faculty::query()->where('school_id', $schoolId)->pluck('name', 'id'))
+                            ->options(fn () => Faculty::query()->where('school_id', $schoolId)->get()
+                                ->mapWithKeys(fn (Faculty $faculty): array => [$faculty->id => $faculty->labelWithProgramme()]))
                             ->visible(fn (Get $get): bool => $get('type') === Course::SCOPE_FACULTY)
                             ->required(fn (Get $get): bool => $get('type') === Course::SCOPE_FACULTY),
                         Select::make('level_code')
@@ -126,14 +126,14 @@ class BulkCreateCourses extends Page
                         [
                             'How to fill in the Courses sheet',
                             'One course per row, starting on row 2. Do not change the column headings.',
-                            'Type: department, faculty or school. Leave blank and it is worked out for you: department if Department is filled, faculty if Faculty is filled, otherwise school-wide.',
+                            'Type: department or faculty. Leave blank and it is worked out for you: department if Department is filled, otherwise faculty.',
                             'Department: required for a department course. Must match an existing department\'s name exactly (not case-sensitive).',
                             'Programme: required if Department is filled. Either "Degree" or "Diploma" (not case-sensitive). Must match that department\'s own programme — some schools have a Degree and a Diploma department with the same name.',
                             'Faculty: required for a faculty elective. Must match an existing faculty\'s name exactly.',
-                            'Eligible Departments: optional, only for a faculty or school-wide elective. Department names separated by ; or ,. Leave blank to open it to every department (every department of that faculty, for a faculty elective).',
+                            'Eligible Departments: optional, only for a faculty elective. Department names separated by ; or ,. Leave blank to open it to every department of that faculty.',
                             'Level and Semester (first or second) are required. Code and Title are required.',
                             'Credit Units: optional whole number, 0 to 20. Leave blank for 0.',
-                            'Is Elective: optional (true/false/yes/no). Only meaningful for a department course - a faculty or school-wide course is always an elective.',
+                            'Is Elective: optional (true/false/yes/no). Only meaningful for a department course - a faculty elective is always an elective.',
                             'Is CBT: optional (true/false/yes/no).',
                         ],
                     );
@@ -152,7 +152,7 @@ class BulkCreateCourses extends Page
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: code, title, level, semester, department + programme (degree/diploma) for a department course, or type (faculty/school) + faculty + eligible_departments (optional, semicolon-separated) for an elective. Optional: credit_units, is_elective, is_cbt.')
+                        ->helperText('Columns: code, title, level, semester, department + programme (degree/diploma) for a department course, or type (faculty) + faculty for a faculty elective. Eligible_departments is optional and semicolon-separated. Optional: credit_units, is_elective, is_cbt.')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -185,7 +185,7 @@ class BulkCreateCourses extends Page
                         $facultyName = Str::lower(trim((string) ($row['faculty'] ?? '')));
 
                         if ($type === '') {
-                            $type = $departmentName !== '' ? Course::SCOPE_DEPARTMENT : ($facultyName !== '' ? Course::SCOPE_FACULTY : Course::SCOPE_SCHOOL);
+                            $type = $departmentName !== '' ? Course::SCOPE_DEPARTMENT : Course::SCOPE_FACULTY;
                         }
 
                         return [
@@ -289,7 +289,7 @@ class BulkCreateCourses extends Page
 
                     $eligible = trim((string) ($row['eligible_departments'] ?? ''));
 
-                    if ($type !== Course::SCOPE_DEPARTMENT && $eligible !== '') {
+                    if ($type === Course::SCOPE_FACULTY && $eligible !== '') {
                         $names = collect(preg_split('/[;,]/', $eligible))->map(fn (string $name): string => trim($name))->filter();
 
                         $ids = Department::query()

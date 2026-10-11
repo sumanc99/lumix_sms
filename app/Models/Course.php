@@ -21,6 +21,7 @@ class Course extends Model
         'school_id',
         'faculty_id',
         'department_id',
+        'programme_type',
         'level_code',
         'semester',
         'code',
@@ -28,6 +29,14 @@ class Course extends Model
         'credit_units',
         'is_elective',
         'is_cbt',
+    ];
+
+    /**
+     * A course's programme section, keyed by the value stored on programme_type.
+     */
+    public const PROGRAMME_TYPES = [
+        'degree' => 'Degree',
+        'diploma' => 'Diploma',
     ];
 
     protected $casts = [
@@ -39,32 +48,29 @@ class Course extends Model
 
     public const SCOPE_FACULTY = 'faculty';
 
-    public const SCOPE_SCHOOL = 'school';
-
     protected static function booted(): void
     {
         static::saving(function (Course $course): void {
             if ($course->department_id !== null) {
-                // a department course's faculty is always its department's faculty
-                $course->faculty_id = Department::query()->whereKey($course->department_id)->value('faculty_id');
+                // a department course's faculty and programme are always its department's
+                $department = Department::query()->whereKey($course->department_id)->first(['faculty_id', 'programme_type']);
+                $course->faculty_id = $department?->faculty_id;
+                $course->programme_type = $department?->programme_type;
             } else {
-                // faculty-level and school-wide courses only exist as electives
+                // a faculty elective's programme is always its faculty's
                 $course->is_elective = true;
+                $course->programme_type = Faculty::query()->whereKey($course->faculty_id)->value('programme_type');
             }
         });
     }
 
     /**
-     * Which kind of course this is: owned by one department, an elective shared
-     * inside one faculty, or an elective open across the whole school.
+     * Which kind of course this is: owned by one department, or an elective
+     * shared inside one faculty.
      */
     protected function scope(): Attribute
     {
-        return Attribute::get(fn (): string => match (true) {
-            $this->department_id !== null => self::SCOPE_DEPARTMENT,
-            $this->faculty_id !== null => self::SCOPE_FACULTY,
-            default => self::SCOPE_SCHOOL,
-        });
+        return Attribute::get(fn (): string => $this->department_id !== null ? self::SCOPE_DEPARTMENT : self::SCOPE_FACULTY);
     }
 
     /**
@@ -84,34 +90,26 @@ class Course extends Model
     }
 
     /**
-     * @param  Builder<Course>  $query
-     */
-    public function scopeSchoolElectives(Builder $query): void
-    {
-        $query->whereNull('department_id')->whereNull('faculty_id');
-    }
-
-    /**
      * Courses a department's students may take: department courses (any
-     * department, as before), faculty electives that list the department,
-     * and school-wide electives that are open to everyone or list it.
+     * department, as before) and faculty electives that list the department.
      *
      * @param  Builder<Course>  $query
      */
     public function scopeAvailableToDepartment(Builder $query, int $departmentId): void
     {
         $listsDepartment = fn (Builder $eligible) => $eligible->where('departments.id', $departmentId);
+        $programmeType = Department::query()->whereKey($departmentId)->value('programme_type');
 
-        $query->where(fn (Builder $query) => $query
-            ->whereNotNull('department_id')
-            ->orWhere(fn (Builder $query) => $query->facultyElectives()->whereHas('eligibleDepartments', $listsDepartment))
-            ->orWhere(fn (Builder $query) => $query->schoolElectives()
-                ->where(fn (Builder $query) => $query->whereDoesntHave('eligibleDepartments')->orWhereHas('eligibleDepartments', $listsDepartment))));
+        $query
+            // never cross programme sections, however a course is scoped
+            ->where('programme_type', $programmeType)
+            ->where(fn (Builder $query) => $query
+                ->whereNotNull('department_id')
+                ->orWhere(fn (Builder $query) => $query->facultyElectives()->whereHas('eligibleDepartments', $listsDepartment)));
     }
 
     /**
-     * The departments allowed to take a shared elective. A school-wide
-     * elective with none listed is open to every department of the school.
+     * The departments allowed to take a shared elective.
      */
     public function eligibleDepartments(): BelongsToMany
     {
@@ -121,9 +119,9 @@ class Course extends Model
     }
 
     /**
-     * Replaces the eligible departments of a shared elective. They must be
-     * departments of this course's school, and of its faculty for a faculty
-     * elective; a department course has no eligibility list.
+     * Replaces the eligible departments of a faculty elective. They must be
+     * departments of this course's school and faculty; a department course
+     * has no eligibility list.
      *
      * @param  array<int, int|string>  $departmentIds
      */
@@ -135,12 +133,12 @@ class Course extends Model
 
         $valid = Department::query()
             ->where('school_id', $this->school_id)
-            ->when($this->scope === self::SCOPE_FACULTY, fn (Builder $query) => $query->where('faculty_id', $this->faculty_id))
+            ->where('faculty_id', $this->faculty_id)
             ->whereIn('id', $departmentIds)
             ->pluck('id');
 
         if ($valid->count() !== count(array_unique($departmentIds))) {
-            throw new DomainException('Every eligible department must belong to this course\'s school'.($this->scope === self::SCOPE_FACULTY ? ' and faculty.' : '.'));
+            throw new DomainException('Every eligible department must belong to this course\'s school and faculty.');
         }
 
         $this->eligibleDepartments()->syncWithPivotValues($valid->all(), ['school_id' => $this->school_id]);

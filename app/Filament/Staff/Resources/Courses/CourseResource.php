@@ -7,7 +7,6 @@ use App\Filament\Resources\Concerns\DrillDown\DrillDownSource;
 use App\Filament\Resources\Concerns\DrillDown\HasSharedElectives;
 use App\Filament\Staff\Resources\Courses\Pages\ListCourses;
 use App\Filament\Staff\Resources\Courses\Pages\ListFacultyElectives;
-use App\Filament\Staff\Resources\Courses\Pages\ListSchoolElectives;
 use App\Filament\Staff\Resources\Courses\Pages\SelectDepartment;
 use App\Filament\Staff\Resources\Courses\Pages\SelectFaculty;
 use App\Filament\Staff\Resources\Courses\Pages\SelectLevel;
@@ -85,7 +84,6 @@ class CourseResource extends Resource
             'levels' => SelectLevel::route('/department/{department}'),
             'list' => ListCourses::route('/department/{department}/level/{level}'),
             'faculty-electives' => ListFacultyElectives::route('/electives/faculty/{faculty}'),
-            'school-electives' => ListSchoolElectives::route('/electives/school'),
             'view' => ViewCourse::route('/{record}'),
         ];
     }

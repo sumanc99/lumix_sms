@@ -14,8 +14,11 @@ function registrationScenario(): array
     $school = School::factory()->create();
     LevelSeeder::seedSchool($school);
 
-    $department = Department::factory()->create(['school_id' => $school->id]);
-    $otherDepartment = Department::factory()->create(['school_id' => $school->id]);
+    // same programme for both - this scenario is about level/department
+    // eligibility, not the programme split, and a mismatch here would make
+    // $otherDepartment's courses wrongly invisible to $department's student
+    $department = Department::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
+    $otherDepartment = Department::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree']);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'semester' => 'first']);
     $student = Student::factory()->create([
         'school_id' => $school->id,

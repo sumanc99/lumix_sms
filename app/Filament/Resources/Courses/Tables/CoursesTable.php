@@ -25,6 +25,15 @@ class CoursesTable
                 TextColumn::make('semester')
                     ->badge()
                     ->formatStateUsing(fn (?string $state): string => ucfirst((string) $state)),
+                TextColumn::make('programme_type')
+                    ->label('Programme')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => Course::PROGRAMME_TYPES[$state] ?? 'Not set')
+                    ->color(fn (?string $state): string => match ($state) {
+                        'degree' => 'info',
+                        'diploma' => 'warning',
+                        default => 'gray',
+                    }),
                 TextColumn::make('credit_units')
                     ->label('Units'),
                 IconColumn::make('is_elective')
@@ -34,6 +43,9 @@ class CoursesTable
             ->filters([
                 SelectFilter::make('semester')
                     ->options(['first' => 'First semester', 'second' => 'Second semester']),
+                SelectFilter::make('programme_type')
+                    ->label('Programme')
+                    ->options(Course::PROGRAMME_TYPES),
             ])
             ->recordActions([
                 EditAction::make(),

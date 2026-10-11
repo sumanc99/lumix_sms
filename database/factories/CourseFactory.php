@@ -48,16 +48,4 @@ class CourseFactory extends Factory
             'is_elective' => true,
         ]);
     }
-
-    /**
-     * State: an elective open across the whole school.
-     */
-    public function schoolElective(): static
-    {
-        return $this->state(fn () => [
-            'department_id' => null,
-            'faculty_id' => null,
-            'is_elective' => true,
-        ]);
-    }
 }

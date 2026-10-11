@@ -19,8 +19,8 @@ function courseSheetScenario(): array
 {
     $school = School::factory()->create(['name' => 'Crestwood University']);
     LevelSeeder::seedSchool($school);
-    $faculty = Faculty::factory()->create(['school_id' => $school->id, 'name' => 'Faculty of Science']);
-    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science']);
+    $faculty = Faculty::factory()->create(['school_id' => $school->id, 'name' => 'Faculty of Science', 'programme_type' => 'degree']);
+    $department = Department::factory()->create(['school_id' => $school->id, 'faculty_id' => $faculty->id, 'name' => 'Computer Science', 'programme_type' => 'degree']);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'name' => '2026/2027 - First Semester', 'semester' => 'first']);
 
     $staff = fn (UserRole $role, string $name) => User::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'name' => $name, 'role' => $role]);
@@ -55,24 +55,22 @@ it('lists the course details and only the approved students of that course and s
 
     expect($sheet['students']->pluck('name')->all())->toBe(['Ada Obi', 'Zainab Bello'])
         ->and($sheet)->toMatchArray([
-            'schoolName' => 'Crestwood University', 'faculty' => 'Faculty of Science', 'department' => 'Computer Science',
+            'schoolName' => 'Crestwood University', 'faculty' => 'Faculty of Science', 'department' => 'Computer Science (Degree)',
             'courseCode' => 'CSC201', 'courseTitle' => 'Data Structures', 'preparedByName' => 'Dr. Ada Eze',
             'session' => '2026/2027 - First Semester', 'semester' => 'First Semester', 'level' => '200 Level', 'showDepartment' => false,
         ]);
 });
 
-it('labels shared electives and shows each student\'s department', function () {
-    ['school' => $school, 'faculty' => $faculty, 'officer' => $officer, 'register' => $register] = courseSheetScenario();
+it('labels a faculty elective and shows each student\'s department', function () {
+    ['school' => $school, 'faculty' => $faculty, 'department' => $department, 'officer' => $officer] = courseSheetScenario();
     $facultyElective = Course::factory()->facultyElective($faculty)->create(['school_id' => $school->id, 'level_code' => '200L']);
-    $schoolElective = Course::factory()->schoolElective()->create(['school_id' => $school->id, 'level_code' => '200L']);
-    $register('Elective Student', 'approved', $schoolElective);
+    $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => '200L', 'name' => 'Elective Student']);
+    CourseRegistration::factory()->create(['student_id' => $student->id, 'course_id' => $facultyElective->id, 'academic_session_id' => AcademicSession::currentFor($school->id)->id, 'status' => 'approved']);
 
     $forFaculty = app(BuildCourseSheet::class)->handle($facultyElective, $officer);
-    $forSchool = app(BuildCourseSheet::class)->handle($schoolElective, $officer);
 
     expect($forFaculty)->toMatchArray(['faculty' => 'Faculty of Science', 'department' => 'Faculty elective (shared)', 'showDepartment' => true])
-        ->and($forSchool)->toMatchArray(['faculty' => 'All faculties', 'department' => 'School-wide elective', 'showDepartment' => true])
-        ->and($forSchool['students']->first()['department'])->toBe('Computer Science');
+        ->and($forFaculty['students']->first()['department'])->toBe('Computer Science (Degree)');
 });
 
 it('lets the Admin or Exam Officer of the course\'s school generate it, and nobody else', function () {

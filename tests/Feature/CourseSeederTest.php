@@ -57,19 +57,6 @@ it('creates faculty electives once, shared by that faculty\'s departments only',
     }
 });
 
-it('creates two school-wide electives per school, open to every department', function () {
-    [$school, $other] = seededStructure();
-    $this->seed(CourseSeeder::class);
-
-    foreach ([$school, $other] as $s) {
-        $open = Course::schoolElectives()->where('school_id', $s->id)->get();
-
-        expect($open)->toHaveCount(2)
-            ->and($open->every(fn (Course $c) => $c->faculty_id === null && $c->department_id === null && $c->is_elective))->toBeTrue()
-            ->and($open->every(fn (Course $c) => $c->eligibleDepartments()->doesntExist()))->toBeTrue();
-    }
-});
-
 it('keeps each school\'s courses separate and can be re-run without duplicates or overwriting', function () {
     [$school, $other] = seededStructure();
     $this->seed(CourseSeeder::class);
