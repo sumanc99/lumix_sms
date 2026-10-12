@@ -124,6 +124,7 @@ trait HasStudentElectiveManagement
         return [
             $this->addElectiveAction(),
             $this->changeElectiveAction(),
+            $this->removeElectiveAction(),
         ];
     }
 
@@ -238,6 +239,54 @@ trait HasStudentElectiveManagement
                 }
 
                 Notification::make()->success()->title("Changed to {$newCourse->code} — {$newCourse->title}")->send();
+            });
+    }
+
+    /**
+     * Takes the student off an elective outright, no replacement - the
+     * counterpart to addElectiveAction(), for when they simply shouldn't be
+     * on it any more.
+     */
+    protected function removeElectiveAction(): Action
+    {
+        return Action::make('removeElective')
+            ->label('Remove elective')
+            ->icon(Heroicon::OutlinedMinusCircle)
+            ->color('danger')
+            ->visible(fn (): bool => $this->getCurrentElectives()->isNotEmpty())
+            ->schema([
+                Select::make('remove_registration_id')
+                    ->label('Elective to remove')
+                    ->options(fn (): array => $this->getCurrentElectives()
+                        ->mapWithKeys(fn (CourseRegistration $registration): array => [
+                            $registration->id => "{$registration->course->code} — {$registration->course->title}".
+                                ($registration->academicSession->semester ? ' ('.ucfirst($registration->academicSession->semester).' Semester)' : ''),
+                        ])
+                        ->all())
+                    ->required(),
+            ])
+            ->requiresConfirmation()
+            ->modalDescription('Removes this elective from the student\'s list - works even if the list is already approved. They are not registered for anything else in its place.')
+            ->action(function (array $data): void {
+                $student = $this->getSelectedStudent();
+                $registration = $this->getCurrentElectives()->firstWhere('id', $data['remove_registration_id']);
+
+                if (! $student || ! $registration) {
+                    Notification::make()->warning()->title('Could not remove elective')->send();
+
+                    return;
+                }
+
+                $submission = CourseRegistrationSubmission::forStudent($student, $registration->academicSession);
+                $course = $registration->course;
+
+                if (! $submission->removeApprovedElective($registration)) {
+                    Notification::make()->danger()->title('Could not remove that elective')->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title("Removed {$course->code} — {$course->title}")->send();
             });
     }
 }
