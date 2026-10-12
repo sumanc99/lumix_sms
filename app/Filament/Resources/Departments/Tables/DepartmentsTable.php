@@ -66,20 +66,26 @@ class DepartmentsTable
                     ->icon(Heroicon::OutlinedClipboardDocumentList)
                     ->authorize('view')
                     ->requiresConfirmation()
-                    ->modalDescription('Registers every student of this department for their department\'s core courses at their level this semester - already approved, no separate review step. Electives are not included on a new list; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. A student whose list is already submitted and awaiting review has that whole list approved outright instead.')
+                    ->modalDescription('Registers every student of this department for their department\'s core courses at their level, in both semesters of the current academic year - already approved, no separate review step. Electives are not included on a new list; students choose those themselves. Safe to run again after adding a core course: already-approved students get the new course too. A student whose list is already submitted and awaiting review has that whole list approved outright instead.')
                     ->action(function (Department $record): void {
-                        $session = AcademicSession::currentFor(auth()->user()->school_id);
+                        $current = AcademicSession::currentFor(auth()->user()->school_id);
 
-                        if (! $session) {
+                        if (! $current) {
                             Notification::make()->warning()->title('No current academic session')->body('Mark a session as current first.')->send();
 
                             return;
                         }
 
-                        $result = CourseRegistrationSubmission::allocateAndApproveForDepartment($record, $session, auth()->user());
+                        $totals = ['students' => 0, 'courses' => 0];
+
+                        foreach (array_filter([$current, $current->siblingSemester()]) as $session) {
+                            foreach (CourseRegistrationSubmission::allocateAndApproveForDepartment($record, $session, auth()->user()) as $key => $value) {
+                                $totals[$key] += $value;
+                            }
+                        }
 
                         Notification::make()->success()
-                            ->title("{$result['courses']} course(s) allocated and approved for {$result['students']} student(s)")
+                            ->title("{$totals['courses']} course(s) allocated and approved for {$totals['students']} student(s)")
                             ->send();
                     }),
                 EditAction::make(),
