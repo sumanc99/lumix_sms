@@ -7,12 +7,31 @@
         </x-filament::section>
     @else
         @php($levelNames = $this->getLevelNames())
+        @php($editableSessions = $this->getEditableSessions())
+        @php($canSubmit = $editableSessions->contains(fn ($session) => $this->getSubmissionFor($session)->registrations()->isNotEmpty()))
 
-        <div style="display: grid; gap: 1.5rem;">
+        @if ($editableSessions->isNotEmpty())
+            <x-filament::section>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                    <x-filament::button color="gray" size="sm" wire:click="mountAction('loadCoreCourses')">
+                        Load my core courses
+                    </x-filament::button>
+                    <x-filament::button color="gray" size="sm" wire:click="mountAction('addCourses')">
+                        Add courses
+                    </x-filament::button>
+                    @if ($canSubmit)
+                        <x-filament::button size="sm" wire:click="mountAction('submitList')">
+                            Submit for approval
+                        </x-filament::button>
+                    @endif
+                </div>
+            </x-filament::section>
+        @endif
+
+        <div style="display: grid; gap: 1.5rem; margin-top: 1rem;">
             @foreach ($sessions as $session)
                 @php($submission = $this->getSubmissionFor($session))
                 @php($registrations = $submission->registrations()->with('course')->get())
-                @php($arguments = ['sessionId' => $session->id])
 
                 <div>
                     <x-filament::section>
@@ -30,22 +49,6 @@
 
                         @if ($submission->status === 'rejected' && $submission->rejection_reason)
                             <p style="margin-top: 0.75rem;"><strong>The school said:</strong> {{ $submission->rejection_reason }}</p>
-                        @endif
-
-                        @if ($submission->isEditable())
-                            <div style="margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                <x-filament::button color="gray" size="sm" wire:click="mountAction('loadCoreCourses', {{ \Illuminate\Support\Js::from($arguments) }})">
-                                    Load my core courses
-                                </x-filament::button>
-                                <x-filament::button color="gray" size="sm" wire:click="mountAction('addCourses', {{ \Illuminate\Support\Js::from($arguments) }})">
-                                    Add courses
-                                </x-filament::button>
-                                @if ($registrations->isNotEmpty())
-                                    <x-filament::button size="sm" wire:click="mountAction('submitList', {{ \Illuminate\Support\Js::from($arguments) }})">
-                                        Submit for approval
-                                    </x-filament::button>
-                                @endif
-                            </div>
                         @endif
                     </x-filament::section>
 

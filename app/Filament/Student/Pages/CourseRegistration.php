@@ -23,8 +23,11 @@ use Illuminate\Support\Collection;
  * The student's course list for the current academic year: one section per
  * semester (First, and Second if the current session has one linked to it by
  * academic_year). Core courses come from the department; the student adds
- * their own department's and faculty's electives at their current level,
- * then submits each semester's list to the Admin for approval independently.
+ * their own department's and faculty's electives at their current level.
+ * "Load my core courses", "Add courses" and "Submit for approval" each act
+ * on both semesters in one click - whichever are still editable - rather
+ * than being duplicated per semester, since a student thinks of this as one
+ * registration for the year, not two separate ones.
  */
 class CourseRegistration extends Page
 {
@@ -72,6 +75,17 @@ class CourseRegistration extends Page
     }
 
     /**
+     * The sessions (of getSessions()) whose submission can still be changed
+     * - a draft or a rejected one, never one already submitted or approved.
+     *
+     * @return Collection<int, AcademicSession>
+     */
+    public function getEditableSessions(): Collection
+    {
+        return $this->getSessions()->filter(fn (AcademicSession $session) => $this->getSubmissionFor($session)->isEditable());
+    }
+
+    /**
      * @return array<string, string> level names keyed by level code
      */
     public function getLevelNames(): array
@@ -84,64 +98,94 @@ class CourseRegistration extends Page
         return [$this->printAction()];
     }
 
+    /**
+     * Loads core courses into every editable session at once (both
+     * semesters, if both are still editable), in one click.
+     */
     protected function loadCoreCoursesAction(): Action
     {
         return Action::make('loadCoreCourses')
             ->label('Load my core courses')
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->color('gray')
-            ->action(function (array $arguments): void {
-                $submission = $this->getSubmissionFor($this->sessionFromArguments($arguments));
-
-                $this->attempt(function () use ($submission): void {
-                    $added = $submission->allocateCoreCourses();
+            ->visible(fn (): bool => $this->getEditableSessions()->isNotEmpty())
+            ->action(function (): void {
+                $this->attempt(function (): void {
+                    $added = $this->getEditableSessions()
+                        ->sum(fn (AcademicSession $session) => $this->getSubmissionFor($session)->allocateCoreCourses());
 
                     Notification::make()->success()->title($added > 0 ? "{$added} core course(s) added" : 'Your core courses are already on your list')->send();
                 });
             });
     }
 
+    /**
+     * One combined elective picker for every editable session - a course
+     * tied to one semester is added to that semester's list, a course open
+     * to either is added to the first editable session.
+     */
     protected function addCoursesAction(): Action
     {
         return Action::make('addCourses')
             ->label('Add courses')
             ->icon(Heroicon::OutlinedPlus)
-            ->schema(fn (array $arguments): array => [
+            ->visible(fn (): bool => $this->getEditableSessions()->isNotEmpty())
+            ->schema(fn (): array => [
                 Select::make('courses')
                     ->label('Courses')
                     ->multiple()
                     ->searchable()
                     ->required()
-                    ->options(fn (): array => $this->electiveOptionsFor($this->sessionFromArguments($arguments)))
+                    ->options(fn (): array => $this->electiveOptions())
                     ->helperText('Department and faculty electives open to you at your current level.'),
             ])
-            ->action(function (array $data, array $arguments): void {
-                $submission = $this->getSubmissionFor($this->sessionFromArguments($arguments));
+            ->action(function (array $data): void {
+                $this->attempt(function () use ($data): void {
+                    $added = 0;
 
-                $this->attempt(function () use ($submission, $data): void {
                     foreach (Course::query()->whereKey($data['courses'])->get() as $course) {
-                        $submission->addCourse($course);
+                        $session = $this->sessionForCourse($course);
+
+                        if (! $session) {
+                            continue;
+                        }
+
+                        $this->getSubmissionFor($session)->addCourse($course);
+                        $added++;
                     }
 
-                    Notification::make()->success()->title('Courses added')->send();
+                    Notification::make()->success()->title($added === 1 ? 'Course added' : "{$added} courses added")->send();
                 });
             });
     }
 
+    /**
+     * Submits every editable session that actually has courses on it, in
+     * one click - skipping (not failing on) an editable session with
+     * nothing added yet.
+     */
     protected function submitListAction(): Action
     {
         return Action::make('submitList')
             ->label('Submit for approval')
             ->icon(Heroicon::OutlinedPaperAirplane)
+            ->visible(fn (): bool => $this->getEditableSessions()->contains(fn (AcademicSession $session) => $this->getSubmissionFor($session)->registrations()->exists()))
             ->requiresConfirmation()
             ->modalDescription('Your school\'s Admin will review the whole list. You cannot change it while it is waiting for approval.')
-            ->action(function (array $arguments): void {
-                $submission = $this->getSubmissionFor($this->sessionFromArguments($arguments));
+            ->action(function (): void {
+                $this->attempt(function (): void {
+                    $submitted = 0;
 
-                $this->attempt(function () use ($submission): void {
-                    $submission->submit();
+                    foreach ($this->getEditableSessions() as $session) {
+                        $submission = $this->getSubmissionFor($session);
 
-                    Notification::make()->success()->title('Course list submitted')->send();
+                        if ($submission->registrations()->exists()) {
+                            $submission->submit();
+                            $submitted++;
+                        }
+                    }
+
+                    Notification::make()->success()->title($submitted > 1 ? 'Both semesters submitted' : 'Course list submitted')->send();
                 });
             });
     }
@@ -194,17 +238,45 @@ class CourseRegistration extends Page
         });
     }
 
-    protected function sessionFromArguments(array $arguments): AcademicSession
+    /**
+     * Which editable session a selected course belongs to: the one whose
+     * semester matches it, or the first editable one if it's open to either
+     * semester (semester is null).
+     */
+    protected function sessionForCourse(Course $course): ?AcademicSession
     {
-        return $this->getSessions()->firstWhere('id', $arguments['sessionId']);
+        $editable = $this->getEditableSessions();
+
+        if ($course->semester) {
+            return $editable->first(fn (AcademicSession $session) => $session->semester === $course->semester);
+        }
+
+        return $editable->first();
     }
 
     /**
-     * The "Add courses" modal's own, narrower options: electives only - this
-     * department's own, or a faculty elective open to it - at the student's
-     * current level, for this semester. No carryovers and no other
-     * department's core courses, unlike eligibleCourses()'s broader set.
+     * The "Add courses" modal's own, narrower options, combined across every
+     * editable session: electives only - this department's own, or a
+     * faculty elective open to it - at the student's current level. No
+     * carryovers and no other department's core courses, unlike
+     * eligibleCourses()'s broader set. Uses array union (not collapse/merge)
+     * so integer course-id keys from different sessions are never
+     * renumbered.
      *
+     * @return array<int, string>
+     */
+    protected function electiveOptions(): array
+    {
+        $options = [];
+
+        foreach ($this->getEditableSessions() as $session) {
+            $options += $this->electiveOptionsFor($session);
+        }
+
+        return $options;
+    }
+
+    /**
      * @return array<int, string>
      */
     protected function electiveOptionsFor(AcademicSession $session): array
