@@ -8,7 +8,7 @@
     @else
         @php($levelNames = $this->getLevelNames())
         @php($editableSessions = $this->getEditableSessions())
-        @php($canSubmit = $editableSessions->contains(fn ($session) => $this->getSubmissionFor($session)->registrations()->isNotEmpty()))
+        @php($canSubmit = $editableSessions->contains(fn ($session) => $this->getSubmissionFor($session)->registrations()->exists()))
 
         @if ($editableSessions->isNotEmpty())
             <x-filament::section>
