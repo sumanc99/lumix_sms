@@ -17,9 +17,17 @@ class EditStudent extends EditRecord
 
     protected function getHeaderActions(): array
     {
+        $listUrl = null;
+
         return [
             DeleteAction::make()
-                ->successRedirectUrl(fn (): string => $this->listUrl()),
+                // the record is gone (and Filament nulls $this->record) by the
+                // time successRedirectUrl is evaluated, so the URL must be
+                // captured beforehand, while the record still exists
+                ->before(function () use (&$listUrl): void {
+                    $listUrl = $this->listUrl();
+                })
+                ->successRedirectUrl(fn (): string => $listUrl),
         ];
     }
 
