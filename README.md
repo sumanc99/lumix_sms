@@ -10,7 +10,7 @@ What it is used for today (everything below exists in the code):
 
 - Setting up a school's academic structure (faculties → departments → levels, each faculty and department tagged Degree or Diploma) and its staff and students.
 - Managing courses (department courses, faculty-shared electives, school-wide electives), which inherit their Degree/Diploma programme from their department or faculty automatically.
-- Student **course registration**: core courses are allocated and approved automatically as soon as a student is given or changes level; a student adds their own electives and submits for review; the Admin or Exam Officer reviews, and either may also assign or swap a student's elective directly at any time.
+- Student **course registration**: core courses are allocated into the student's draft automatically as soon as they're given or change level; the student adds their own electives and submits the whole list for review; the Admin or Exam Officer reviews, and either may also assign or swap a student's elective directly at any time.
 - **Assessments and results**: continuous-assessment and exam marks, marks-sheet download/upload, attendance and CA sheets.
 - **CBT (computer-based tests)**: authoring and direct publishing by the Admin or Exam Officer, a timed, resilient student test-taking screen, automatic scoring into results, score sheets.
 
@@ -200,7 +200,7 @@ Students live in their own table with their own guard: name, email, password, ma
 
 ### 5.6 Course registration
 
-A student's list for a session is a `CourseRegistrationSubmission` (`draft → submitted → approved | rejected`) made of `CourseRegistration` rows. As soon as a student is given a level — set for the first time, or changed — their department's core courses for that level are **allocated and approved immediately**, for the current session **and its sibling semester** (found via `academic_year`), so both halves of the year are covered without any separate step; this only touches a `draft` or `rejected` list, never one already `submitted` and awaiting review. The student may still **add** their own eligible electives and submit the list for review. Courses below the student's level are **carry-overs** (flagged `is_carryover`; the student's own level never changes). The Admin or Exam Officer reviews a submitted list; approval locks it. The Admin or Exam Officer may also **assign or swap a student's elective directly, at any time**, from a dedicated **Manage Student Elective** page (a sidebar item in both the Admin and Staff panels) — this works even on an already-approved list, since it doesn't go through the student's own submit/review step. Details in [workflows](#61-course-registration).
+A student's list for a session is a `CourseRegistrationSubmission` (`draft → submitted → approved | rejected`) made of `CourseRegistration` rows. As soon as a student is given a level — set for the first time, or changed — their department's core courses for that level are **allocated into their draft** (not approved), for the current session **and its sibling semester** (found via `academic_year`), so both halves of the year are covered without any separate step; this only touches a `draft` or `rejected` list, never one already `submitted` and awaiting review. The list stays editable, so the student can still **add** their own eligible electives before submitting the whole thing — core courses and electives together — for review. Courses below the student's level are **carry-overs** (flagged `is_carryover`; the student's own level never changes). The Admin or Exam Officer reviews a submitted list; approval locks it. The Admin or Exam Officer may also **assign or swap a student's elective directly, at any time**, from a dedicated **Manage Student Elective** page (a sidebar item in both the Admin and Staff panels) — this works even on an already-approved list, since it doesn't go through the student's own submit/review step. Details in [workflows](#61-course-registration).
 
 ### 5.7 CBT (computer-based tests)
 
@@ -244,9 +244,10 @@ PDFs use `barryvdh/laravel-dompdf` with Blade views in `resources/views/pdf`. Ex
 
 ```text
 Student is given a level (new student, or an existing one's level changes)
-   ▼  StudentObserver: core courses of their department + level are allocated AND approved immediately,
+   ▼  StudentObserver: core courses of their department + level are allocated into their draft
    │  for the current session and its academic_year sibling semester (both halves of the year covered at once)
-   │  — only touches a draft/rejected list; a submitted one is left for the reviewer
+   │  — only touches a draft/rejected list; a submitted one is left for the reviewer. Not approved: the
+   │  list stays editable so the student can still add electives before submitting.
    ▼
 Student (Student panel → Course Registration, one section per semester)
    │  adds their own eligible electives (own level or lower ⇒ carry-over) — allocated core courses cannot be removed
