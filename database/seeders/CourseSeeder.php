@@ -11,7 +11,8 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
 /**
- * Seeds every school's courses from its existing faculty/department structure:
+ * Seeds courses from the existing faculty/department structure, for every
+ * school, or just one if given:
  *
  *  - each department's own courses (levels 100-400, two per semester),
  *  - 1-3 shared electives per faculty, listed for that faculty's departments.
@@ -132,19 +133,21 @@ class CourseSeeder extends Seeder
         [301, 'Research Methods', 300, 'first', 3],
     ];
 
-    public function run(): void
+    public function run(?School $only = null): void
     {
-        School::query()->each(function (School $school): void {
-            $levels = Level::optionsForSchool($school->id);
+        School::query()
+            ->when($only, fn ($query) => $query->whereKey($only->id))
+            ->each(function (School $school): void {
+                $levels = Level::optionsForSchool($school->id);
 
-            $school->faculties()->with('departments')->orderBy('name')->each(function (Faculty $faculty) use ($school, $levels): void {
-                foreach ($faculty->departments as $department) {
-                    $this->seedDepartmentCourses($school, $department, $levels);
-                }
+                $school->faculties()->with('departments')->orderBy('name')->each(function (Faculty $faculty) use ($school, $levels): void {
+                    foreach ($faculty->departments as $department) {
+                        $this->seedDepartmentCourses($school, $department, $levels);
+                    }
 
-                $this->seedFacultyElectives($school, $faculty, $levels);
+                    $this->seedFacultyElectives($school, $faculty, $levels);
+                });
             });
-        });
     }
 
     /**
