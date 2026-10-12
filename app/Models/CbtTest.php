@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class CbtTest extends Model
 {
@@ -344,8 +345,15 @@ class CbtTest extends Model
     }
 
     /**
-     * Ends the CBT: attempts still in progress are submitted and graded, then
-     * the assessment is finalized, making its results official.
+     * Ends the CBT: attempts still in progress are submitted and graded,
+     * then - only now, as the CBT closes - every finalized attempt's current
+     * score is written into AssessmentResult for the first time. A
+     * submission alone (manual, time expiry, or a violation auto-submit)
+     * never does this; the score stays provisional on the attempt itself
+     * until this method runs, however many times the attempt was reset by a
+     * retake in between. Re-running this (after a reopen) re-records every
+     * finalized attempt, so a later retake's score correctly overwrites the
+     * one recorded at the previous close.
      */
     public function close(?User $by = null): void
     {
@@ -361,10 +369,40 @@ class CbtTest extends Model
             $this->recordEvent('closed', $by, self::LIVE, self::CLOSED, null, ['attempts_auto_submitted' => $inProgress->count()]);
 
             if ($assessment = $this->assessment) {
+                $this->recordFinalResults($assessment, $by);
+
                 $assessment->update(['status' => Assessment::STATUS_FINALIZED, 'finalized_at' => now()]);
                 $this->recordEvent('finalized', $by, self::CLOSED, self::CLOSED, null, ['results' => $assessment->results()->count()]);
             }
         }));
+    }
+
+    /**
+     * Turns every currently-finalized attempt into the student's official
+     * result - the one moment a CBT's scores become permanent, replacing the
+     * per-attempt write this used to do the instant each student submitted.
+     */
+    private function recordFinalResults(Assessment $assessment, ?User $by): void
+    {
+        $this->attempts()->whereIn('status', ['submitted', 'auto_submitted'])->get()
+            ->each(function (CbtAttempt $attempt) use ($assessment, $by): void {
+                $registration = CourseRegistration::query()
+                    ->where('student_id', $attempt->student_id)
+                    ->where('course_id', $this->course_id)
+                    ->where('academic_session_id', $this->academic_session_id)
+                    ->where('status', 'approved')
+                    ->first();
+
+                if (! $registration) {
+                    Log::warning('CBT attempt has no approved registration, so no result was recorded.', [
+                        'cbt_attempt_id' => $attempt->id, 'student_id' => $attempt->student_id, 'cbt_test_id' => $this->id,
+                    ]);
+
+                    return;
+                }
+
+                AssessmentResult::record($assessment, $registration, $this->scaledScore((float) $attempt->score), $by, null, $attempt);
+            });
     }
 
     /**

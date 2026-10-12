@@ -133,20 +133,21 @@ it('only lets students without an attempt take a reopened CBT, and never duplica
         ->and($cbt->canBeTakenBy($chi->student))->toBeTrue()
         ->and($cbt->canBeTakenBy(Student::factory()->create()))->toBeFalse();   // not registered
 
-    $attempt($chi->student, 3)->finalize();     // 5 of 5 -> 20 of 20
+    $attempt($chi->student, 3)->finalize();     // 5 of 5 -> 20 of 20, still provisional
+    expect(AssessmentResult::where('student_id', $chi->student_id)->exists())->toBeFalse();
+
+    // closing again finalizes once more, and now also records Chi's result for the first time
+    $cbt->close($officer);
 
     $scores = AssessmentResult::orderBy('student_id')->get()->pluck('score', 'student_id')->map(fn ($s) => (float) $s)->all();
 
     expect($scores)->toBe([$ada->student_id => 16.0, $bola->student_id => 8.0, $chi->student_id => 20.0])
-        ->and(AssessmentResult::count())->toBe(3);
+        ->and(AssessmentResult::count())->toBe(3)
+        ->and($cbt->fresh()->assessment->isFinalized())->toBeTrue()->and($cbt->fresh()->status)->toBe('closed');
 
-    // saving an old attempt again changes nothing
+    // saving an old attempt again changes nothing - there's no observer to react to it
     CbtAttempt::where('student_id', $ada->student_id)->first()->update(['score' => 4]);
     expect(AssessmentResult::count())->toBe(3)->and((float) AssessmentResult::where('student_id', $ada->student_id)->value('score'))->toBe(16.0);
-
-    // closing again finalizes once more, and it can be reopened again
-    $cbt->close($officer);
-    expect($cbt->fresh()->assessment->isFinalized())->toBeTrue()->and($cbt->fresh()->status)->toBe('closed');
 
     $cbt->fresh()->reopen($officer, 'Second reopen.');
     expect($cbt->fresh()->reopen_count)->toBe(2)

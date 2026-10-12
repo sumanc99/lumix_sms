@@ -89,8 +89,8 @@ it('goes live on publish and creates one assessment mirroring the CBT type and t
         ->and(fn () => $cbt->fresh()->publish($officer))->toThrow(DomainException::class);
 });
 
-it('records the student\'s CBT result automatically when the attempt is finalized', function () {
-    ['live' => $live, 'attempt' => $attempt, 'student' => $student, 'registration' => $registration] = cbtScenario();
+it('keeps the score provisional on finalize, and only records the official result when the CBT closes', function () {
+    ['cbt' => $cbt, 'live' => $live, 'attempt' => $attempt, 'student' => $student, 'registration' => $registration] = cbtScenario();
     $assessment = $live();
 
     $attempt = $attempt($student, 2); // 2 of 3 questions right = 4 of 5 marks
@@ -98,10 +98,16 @@ it('records the student\'s CBT result automatically when the attempt is finalize
 
     $attempt->finalize();
 
+    // finalizing alone - however it was triggered - never writes the
+    // permanent result; it stays provisional on the attempt until close()
+    expect((float) $attempt->fresh()->score)->toBe(4.0)
+        ->and(AssessmentResult::count())->toBe(0);
+
+    $cbt->fresh()->close();
+
     $result = AssessmentResult::sole();
 
-    expect((float) $attempt->fresh()->score)->toBe(4.0)
-        ->and((float) $result->score)->toBe(4.0)
+    expect((float) $result->score)->toBe(4.0)
         ->and($result->assessment_id)->toBe($assessment->id)
         ->and($result->cbt_attempt_id)->toBe($attempt->id)
         ->and($result->student_id)->toBe($student->id)
@@ -111,23 +117,25 @@ it('records the student\'s CBT result automatically when the attempt is finalize
         ->and($attempt->fresh()->result->id)->toBe($result->id);
 });
 
-it('never duplicates a result when the same attempt is processed again', function () {
-    ['live' => $live, 'attempt' => $attempt, 'student' => $student] = cbtScenario();
+it('never duplicates a result if the CBT is closed more than once with nothing changed in between', function () {
+    ['cbt' => $cbt, 'live' => $live, 'attempt' => $attempt, 'student' => $student, 'officer' => $officer] = cbtScenario();
     $live();
     $attempt = $attempt($student, 3);
     $attempt->finalize();
 
-    $attempt->fresh()->save();
-    $attempt->fresh()->update(['score' => $attempt->fresh()->score]);
-    $attempt->fresh()->finalize();
+    $cbt->fresh()->close();
+    $cbt->fresh()->reopen($officer, 'Give the department more time');
+    $cbt->fresh()->close();
 
     expect(AssessmentResult::count())->toBe(1)->and(AssessmentResult::sole()->changes)->toHaveCount(1);
 });
 
 it('scales the score to the maximum the CBT counts out of', function () {
-    ['live' => $live, 'attempt' => $attempt, 'student' => $student] = cbtScenario('test', 20);
+    ['cbt' => $cbt, 'live' => $live, 'attempt' => $attempt, 'student' => $student] = cbtScenario('test', 20);
     $assessment = $live();
     $attempt($student, 2)->finalize(); // 4 of 5 marks, counting out of 20
+
+    $cbt->fresh()->close();
 
     expect((float) $assessment->max_score)->toBe(20.0)->and((float) AssessmentResult::sole()->score)->toBe(16.0);
 });
@@ -142,6 +150,8 @@ it('records nothing for a student who is not registered, or before the CBT is li
     $unregistered = Student::factory()->create(['school_id' => $course->school_id, 'department_id' => $course->department_id]);
     CourseRegistration::factory()->create(['student_id' => $unregistered->id, 'course_id' => $course->id, 'academic_session_id' => $session->id, 'status' => 'pending']);
     $attempt($unregistered, 3)->finalize();
+
+    $cbt->fresh()->close();
 
     expect(AssessmentResult::count())->toBe(0)
         ->and($cbt->fresh()->canBeTakenBy($unregistered))->toBeFalse();

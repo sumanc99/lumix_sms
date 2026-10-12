@@ -394,6 +394,58 @@ it('refuses a retake unless the attempt has ended, the CBT is live, and a reason
     expect(fn () => $vAttempt->fresh()->allowRetake($violating['officer'], 'Reason'))->toThrow(DomainException::class, 'live');
 });
 
+it('refuses a retake once the student\'s course registration is no longer approved', function () {
+    $s = takingScenario();
+    [$attempt, $token] = beginAttempt($s);
+    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+
+    $s['registration']->update(['status' => 'rejected']);
+
+    expect(fn () => $attempt->fresh()->allowRetake($s['officer'], 'Reason'))
+        ->toThrow(DomainException::class, 'no longer has an approved registration');
+});
+
+it('skips a finalized attempt with no approved registration when the CBT closes, without failing the others', function () {
+    $s = takingScenario();
+    [$attempt, $token] = beginAttempt($s);
+    app(SubmitCbtAttempt::class)->handle($attempt, $token, []);
+
+    $s['registration']->update(['status' => 'rejected']);
+
+    $s['cbt']->fresh()->close($s['officer']);
+
+    expect($s['cbt']->fresh()->status)->toBe('closed')
+        ->and(AssessmentResult::count())->toBe(0);
+});
+
+it('updates the official result after a reopen, retake, and second close', function () {
+    $s = takingScenario();
+    [$attempt, $token] = beginAttempt($s);
+    [$q1, $q2, $q3] = $s['questions']->all();
+
+    app(SaveCbtAnswers::class)->handle($attempt->fresh(), $token, [pick($q1, true, 1)]);
+    app(SubmitCbtAttempt::class)->handle($attempt->fresh(), $token, [$q1->id => 1]); // 2 of 5 marks -> 8 of 20
+    $s['cbt']->fresh()->close($s['officer']);
+
+    $first = AssessmentResult::sole();
+    expect((float) $first->score)->toBe(8.0);
+
+    $s['cbt']->fresh()->reopen($s['officer'], 'Student disputed the result.');
+    $attempt->fresh()->allowRetake($s['officer'], 'Grading dispute upheld.');
+
+    $retaken = app(StartCbtAttempt::class)->handle($s['student'], $s['cbt']->fresh());
+    $newToken = app(ManageAttemptSession::class)->open($retaken);
+    app(SaveCbtAnswers::class)->handle($retaken->fresh(), $newToken, [pick($q1, true, 1), pick($q2, true, 1), pick($q3, true, 1)]);
+    app(SubmitCbtAttempt::class)->handle($retaken->fresh(), $newToken, [$q1->id => 1, $q2->id => 1, $q3->id => 1]); // 5 of 5 -> 20 of 20
+
+    $s['cbt']->fresh()->close($s['officer']);
+
+    $second = AssessmentResult::sole();
+    expect($second->id)->toBe($first->id)
+        ->and((float) $second->score)->toBe(20.0)
+        ->and($second->changes()->count())->toBe(2);
+});
+
 it('keeps a forged event time inside the attempt', function () {
     $s = takingScenario();
     [$attempt, $token] = beginAttempt($s);
@@ -411,7 +463,7 @@ it('keeps a forged event time inside the attempt', function () {
 
 // ---------------------------------------------------------------- submitting
 
-it('submits after confirming everything is saved, grades on the server, and records the official result', function () {
+it('submits after confirming everything is saved, grades on the server, and keeps the score provisional until the CBT closes', function () {
     $s = takingScenario();
     [$attempt, $token] = beginAttempt($s);
     [$q1, $q2, $q3] = $s['questions']->all();
@@ -424,16 +476,19 @@ it('submits after confirming everything is saved, grades on the server, and reco
     expect($outcome)->toMatchArray(['status' => 'submitted', 'answered' => 3, 'total' => 3])
         ->and($done->finalized_reason)->toBe('student')->and($done->session_token)->toBeNull()
         ->and((float) $done->score)->toBe(3.0)                                    // q1 (2) + q3 (1); q2 wrong
-        ->and($attempt->fresh()->events()->pluck('type')->all())->toContain('submitted');
+        ->and($attempt->fresh()->events()->pluck('type')->all())->toContain('submitted')
+        ->and(AssessmentResult::count())->toBe(0);                                // provisional - the CBT hasn't closed
+
+    // submitting again is harmless and reports the same outcome
+    expect(app(SubmitCbtAttempt::class)->handle($attempt->fresh(), $token, [])['status'])->toBe('submitted')
+        ->and(AssessmentResult::count())->toBe(0);
+
+    $s['cbt']->fresh()->close($s['officer']);
 
     $result = AssessmentResult::sole();
 
     expect($result->student_id)->toBe($s['student']->id)->and($result->cbt_attempt_id)->toBe($attempt->id)
         ->and((float) $result->score)->toBe(12.0);                                // 3 of 5 marks, counting out of 20
-
-    // submitting again is harmless and reports the same outcome
-    expect(app(SubmitCbtAttempt::class)->handle($attempt->fresh(), $token, [])['status'])->toBe('submitted')
-        ->and(AssessmentResult::count())->toBe(1);
 });
 
 it('refuses to submit while answers the browser holds have not reached the server', function () {
@@ -492,7 +547,11 @@ it('ends abandoned attempts once their time and grace have passed, and grades wh
 
     expect($ended->status)->toBe('auto_submitted')->and($ended->finalized_reason)->toBe('time_expired')
         ->and((float) $ended->score)->toBe(3.0)
-        ->and((float) AssessmentResult::sole()->score)->toBe(12.0);
+        ->and(AssessmentResult::count())->toBe(0);              // still provisional - the CBT hasn't closed
+
+    $s['cbt']->fresh()->close($s['officer']);
+
+    expect((float) AssessmentResult::sole()->score)->toBe(12.0);
 });
 
 it('ends attempts in progress when the Exam Officer closes the CBT, and records why', function () {

@@ -2,10 +2,8 @@
 
 namespace App\Models;
 
-use App\Observers\CbtAttemptObserver;
 use Carbon\CarbonInterface;
 use DomainException;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
-#[ObservedBy(CbtAttemptObserver::class)]
 class CbtAttempt extends Model
 {
     use HasFactory;
@@ -188,6 +185,17 @@ class CbtAttempt extends Model
 
         if (trim($reason) === '') {
             throw new DomainException('Give a reason for allowing a retake.');
+        }
+
+        $hasRegistration = CourseRegistration::query()
+            ->where('student_id', $this->student_id)
+            ->where('course_id', $this->cbtTest->course_id)
+            ->where('academic_session_id', $this->cbtTest->academic_session_id)
+            ->where('status', 'approved')
+            ->exists();
+
+        if (! $hasRegistration) {
+            throw new DomainException('This student no longer has an approved registration for this course and session, so a retake cannot be granted.');
         }
 
         $cbt = $this->cbtTest;
