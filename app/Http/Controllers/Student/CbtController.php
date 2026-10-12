@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Student;
 use App\Actions\Cbt\CbtAttemptException;
 use App\Actions\Cbt\FinalizeExpiredCbtAttempts;
 use App\Actions\Cbt\StartCbtAttempt;
-use App\Actions\Cbt\VerifyCbtPin;
 use App\Http\Controllers\Controller;
 use App\Models\CbtAttempt;
 use App\Models\CbtTest;
@@ -66,15 +65,12 @@ class CbtController extends Controller
         ]);
     }
 
-    public function start(Request $request, VerifyCbtPin $verifyPin, StartCbtAttempt $start, int $cbt): RedirectResponse
+    public function start(Request $request, StartCbtAttempt $start, int $cbt): RedirectResponse
     {
         $student = $this->student($request);
         $test = $this->visibleCbt($student, $cbt);
 
-        $request->validate(['pin' => ['required', 'string']]);
-
         try {
-            $verifyPin->handle($test, $request->string('pin')->toString());
             $attempt = $start->handle($student, $test, $request->ip(), $request->userAgent());
         } catch (CbtAttemptException $exception) {
             return back()->withErrors(['cbt' => $exception->getMessage()]);

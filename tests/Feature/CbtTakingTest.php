@@ -565,55 +565,10 @@ it('hides a submitted CBT from the list, open or closed', function () {
     $this->get(route('student.cbt.attempts.complete', $attempt))->assertOk();
 });
 
-it('requires the correct PIN to start, on top of (never instead of) being eligible', function () {
-    $s = takingScenario();
-
-    // wrong PIN, even though fully eligible: rejected, no attempt created
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => '000000'])
-        ->assertSessionHasErrors('cbt');
-    expect(CbtAttempt::count())->toBe(0);
-
-    // missing PIN entirely: a validation error, not a silent pass
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), [])
-        ->assertInvalid(['pin']);
-    expect(CbtAttempt::count())->toBe(0);
-
-    // correct PIN, but not eligible (not registered for the course): the
-    // registration gate gets there first (the CBT is not even visible to
-    // them), so the PIN can never substitute for it
-    $stranger = Student::factory()->create(['school_id' => $s['school']->id]);
-    $this->actingAs($stranger, 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $s['cbt']->pin])
-        ->assertNotFound();
-    expect(CbtAttempt::count())->toBe(0);
-
-    // correct PIN and eligible: succeeds
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $s['cbt']->pin])
-        ->assertRedirect(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()));
-    expect(CbtAttempt::count())->toBe(1);
-});
-
-it('invalidates the old PIN for any attempt not yet started once it is regenerated', function () {
-    $s = takingScenario();
-    $oldPin = $s['cbt']->pin;
-
-    $s['cbt']->regeneratePin();
-    $newPin = $s['cbt']->fresh()->pin;
-
-    expect($newPin)->not->toBe($oldPin);
-
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $oldPin])
-        ->assertSessionHasErrors('cbt');
-    expect(CbtAttempt::count())->toBe(0);
-
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $newPin])
-        ->assertRedirect(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()));
-    expect(CbtAttempt::count())->toBe(1);
-});
-
 it('starts an attempt and serves the paper without any answer key, and never caches it', function () {
     $s = takingScenario();
 
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $s['cbt']->pin])
+    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']))
         ->assertRedirect(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()));
 
     $response = $this->get(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()))
@@ -628,7 +583,7 @@ it('starts an attempt and serves the paper without any answer key, and never cac
 
 it('shows a second window a "continue here" screen instead of the questions, and lets it take over on purpose', function () {
     $s = takingScenario();
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['pin' => $s['cbt']->pin]);
+    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']));
     $attempt = CbtAttempt::firstOrFail();
     $first = $this->get(route('student.cbt.attempts.take', $attempt))->inertiaProps('token');
 

@@ -38,10 +38,6 @@ class CbtTestInfolist
                             ->badge()
                             ->color('warning')
                             ->visible(fn ($state): bool => (int) $state > 0),
-                        TextEntry::make('pin')
-                            ->label('Current PIN')
-                            ->placeholder('Not generated yet')
-                            ->visible(fn (CbtTest $record): bool => $record->status !== CbtTest::DRAFT && ! $record->isDataPurged()),
                         TextEntry::make('cleanup_status')
                             ->label('Temporary data')
                             ->state(fn (CbtTest $record): string => match (true) {

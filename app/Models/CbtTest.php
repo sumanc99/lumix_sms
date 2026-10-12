@@ -40,8 +40,6 @@ class CbtTest extends Model
         'starts_at',
         'ends_at',
         'status',
-        'pin',
-        'pin_last_generated_at',
         'validated_by',
         'validated_at',
         'review_note',
@@ -57,14 +55,11 @@ class CbtTest extends Model
         'shuffle_options',
     ];
 
-    protected $hidden = ['pin'];
-
     protected $casts = [
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
         'duration_minutes' => 'integer',
         'max_score' => 'decimal:2',
-        'pin_last_generated_at' => 'datetime',
         'validated_at' => 'datetime',
         'reopened_at' => 'datetime',
         'reopen_count' => 'integer',
@@ -223,35 +218,6 @@ class CbtTest extends Model
     }
 
     /**
-     * A fresh 6-digit PIN, issued without saving - callers decide when to
-     * persist it (publish, or an explicit regenerate).
-     */
-    public static function generatePin(): string
-    {
-        return (string) random_int(100000, 999999);
-    }
-
-    /**
-     * Whether the given input matches the CBT's current PIN. Constant-time,
-     * same as the attempt session-token check, so the comparison itself
-     * never leaks timing information about how much of the PIN matched.
-     */
-    public function pinMatches(?string $input): bool
-    {
-        return $this->pin !== null && $input !== null && hash_equals($this->pin, $input);
-    }
-
-    /**
-     * Issues a new PIN for this live CBT, invalidating the old one for any
-     * attempt not already started. Attempts already in progress never
-     * re-check the PIN, so this has no effect on them.
-     */
-    public function regeneratePin(): void
-    {
-        $this->update(['pin' => self::generatePin(), 'pin_last_generated_at' => now()]);
-    }
-
-    /**
      * Checks the questions are ready to be reviewed: every question is MCQ or
      * true/false with exactly one correct option (MCQ needs at least two
      * options, true/false exactly two).
@@ -357,8 +323,6 @@ class CbtTest extends Model
         return $this->withLifecycleLock(fn (): Assessment => DB::transaction(function () use ($by): Assessment {
             $this->update([
                 'status' => self::LIVE,
-                'pin' => self::generatePin(),
-                'pin_last_generated_at' => now(),
                 'validated_by' => $by->id,
                 'validated_at' => now(),
                 'review_note' => null,

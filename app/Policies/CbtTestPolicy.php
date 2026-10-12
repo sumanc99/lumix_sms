@@ -70,15 +70,6 @@ class CbtTestPolicy
     }
 
     /**
-     * Regenerating the PIN of a live CBT: the School Admin or Exam Officer of
-     * its own school.
-     */
-    public function managePin(User $user, CbtTest $cbt): bool
-    {
-        return $cbt->status === CbtTest::LIVE && $this->staffOf($user, $cbt);
-    }
-
-    /**
      * Granting a retake: the School Admin or Exam Officer of the CBT's own
      * school, and only while it is still live (reopen it first otherwise).
      */

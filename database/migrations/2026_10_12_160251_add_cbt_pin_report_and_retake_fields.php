@@ -15,8 +15,6 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('cbt_tests', function (Blueprint $table) {
-            $table->string('pin', 6)->nullable()->after('status');
-            $table->timestamp('pin_last_generated_at')->nullable()->after('pin');
             $table->string('report_path')->nullable()->after('reopened_by');
             $table->timestamp('report_generated_at')->nullable()->after('report_path');
             $table->timestamp('data_purged_at')->nullable()->after('report_generated_at');
@@ -34,7 +32,7 @@ return new class extends Migration
         });
 
         Schema::table('cbt_tests', function (Blueprint $table) {
-            $table->dropColumn(['pin', 'pin_last_generated_at', 'report_path', 'report_generated_at', 'data_purged_at']);
+            $table->dropColumn(['report_path', 'report_generated_at', 'data_purged_at']);
         });
     }
 };

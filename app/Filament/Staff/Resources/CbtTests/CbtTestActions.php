@@ -84,27 +84,6 @@ class CbtTestActions
     }
 
     /**
-     * Issues a fresh PIN for a live CBT, invalidating the old one for any
-     * student who has not already started.
-     */
-    public static function managePin(): Action
-    {
-        return Action::make('regeneratePin')
-            ->label(fn (CbtTest $record): string => $record->pin ? 'Regenerate PIN' : 'Generate PIN')
-            ->icon(Heroicon::OutlinedKey)
-            ->color('gray')
-            ->authorize('managePin')
-            ->requiresConfirmation()
-            ->modalDescription('Issues a new PIN. Students who have not yet started need the new one; anyone already taking the CBT is unaffected.')
-            ->action(function (CbtTest $record): void {
-                $record->regeneratePin();
-                $record->recordEvent('pin_regenerated', auth()->user());
-
-                Notification::make()->success()->title("New PIN: {$record->pin}")->body('Share this with students before they start.')->send();
-            });
-    }
-
-    /**
      * Downloads the permanent exam report PDF generated when the CBT closed.
      */
     public static function downloadReport(): Action

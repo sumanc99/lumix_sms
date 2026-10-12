@@ -41,7 +41,6 @@ class CbtTestEvent extends Model
             'finalized' => 'Results finalized',
             'reopened' => 'CBT reopened',
             'retake_granted' => 'Retake authorized',
-            'pin_regenerated' => 'PIN regenerated',
             'report_generated' => 'Exam report generated',
             'report_generation_failed' => 'Exam report generation failed',
             'data_purged' => 'Temporary exam data deleted',

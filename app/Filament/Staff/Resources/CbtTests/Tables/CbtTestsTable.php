@@ -51,7 +51,6 @@ class CbtTestsTable
                 CbtTestActions::importQuestions()->color('primary'),
                 CbtTestActions::publish(),
                 ActionGroup::make([
-                    CbtTestActions::managePin(),
                     CbtTestActions::close(),
                     CbtTestActions::retryCleanup(),
                     CbtTestActions::reopen(),
