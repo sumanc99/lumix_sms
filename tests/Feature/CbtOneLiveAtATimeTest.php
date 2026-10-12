@@ -12,7 +12,7 @@ use App\Models\UserRole;
 /**
  * A school may run any number of departments' CBTs at once - each department
  * runs its own exam independently. The only thing still guarded is a race on
- * one specific CBT record (see CbtTest::whileGoingLive()), not cross-CBT
+ * one specific CBT record (see CbtTest::withLifecycleLock()), not cross-CBT
  * blocking.
  */
 function draftCbt(School $school, string $code, string $title): CbtTest
