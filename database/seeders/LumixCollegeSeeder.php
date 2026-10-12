@@ -232,6 +232,7 @@ class LumixCollegeSeeder extends Seeder
         $next = AcademicSession::create([
             'school_id' => $school->id,
             'name' => '2026/2027 - Second Semester',
+            'academic_year' => '2026/2027',
             'semester' => 'second',
             'starts_on' => '2027-02-15',
             'ends_on' => '2027-06-30',

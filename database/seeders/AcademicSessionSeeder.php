@@ -17,12 +17,12 @@ class AcademicSessionSeeder extends Seeder
     /**
      * Oldest first, so the last entry is the newest.
      *
-     * @var array<int, array{name: string, semester: string, starts_on: string, ends_on: string}>
+     * @var array<int, array{name: string, academic_year: string, semester: string, starts_on: string, ends_on: string}>
      */
     private const SESSIONS = [
-        ['name' => '2025/2026 - First Semester', 'semester' => 'first', 'starts_on' => '2025-09-15', 'ends_on' => '2026-01-30'],
-        ['name' => '2025/2026 - Second Semester', 'semester' => 'second', 'starts_on' => '2026-02-16', 'ends_on' => '2026-06-30'],
-        ['name' => '2026/2027 - First Semester', 'semester' => 'first', 'starts_on' => '2026-09-14', 'ends_on' => '2027-01-29'],
+        ['name' => '2025/2026 - First Semester', 'academic_year' => '2025/2026', 'semester' => 'first', 'starts_on' => '2025-09-15', 'ends_on' => '2026-01-30'],
+        ['name' => '2025/2026 - Second Semester', 'academic_year' => '2025/2026', 'semester' => 'second', 'starts_on' => '2026-02-16', 'ends_on' => '2026-06-30'],
+        ['name' => '2026/2027 - First Semester', 'academic_year' => '2026/2027', 'semester' => 'first', 'starts_on' => '2026-09-14', 'ends_on' => '2027-01-29'],
     ];
 
     public function run(): void
