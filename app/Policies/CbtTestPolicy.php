@@ -60,12 +60,50 @@ class CbtTestPolicy
     }
 
     /**
-     * The School Admin or Exam Officer of the CBT's own school, and only a
-     * closed CBT.
+     * The School Admin or Exam Officer of the CBT's own school, only a closed
+     * CBT, and only while its temporary data has not already been deleted -
+     * once that has happened there are no questions left to reopen into.
      */
     public function reopen(User $user, CbtTest $cbt): bool
     {
-        return $cbt->status === CbtTest::CLOSED && $this->staffOf($user, $cbt);
+        return $cbt->status === CbtTest::CLOSED && ! $cbt->isDataPurged() && $this->staffOf($user, $cbt);
+    }
+
+    /**
+     * Regenerating the PIN of a live CBT: the School Admin or Exam Officer of
+     * its own school.
+     */
+    public function managePin(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->status === CbtTest::LIVE && $this->staffOf($user, $cbt);
+    }
+
+    /**
+     * Granting a retake: the School Admin or Exam Officer of the CBT's own
+     * school, and only while it is still live (reopen it first otherwise).
+     */
+    public function allowRetake(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->status === CbtTest::LIVE && $this->staffOf($user, $cbt);
+    }
+
+    /**
+     * The permanent exam report PDF: the School Admin or Exam Officer of the
+     * CBT's own school, once it has actually been generated.
+     */
+    public function downloadReport(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->report_path !== null && $this->staffOf($user, $cbt);
+    }
+
+    /**
+     * Retrying report generation and cleanup after closing didn't finish the
+     * job: the School Admin or Exam Officer of the CBT's own school, only
+     * once it is closed and only until cleanup actually succeeds.
+     */
+    public function retryCleanup(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->status === CbtTest::CLOSED && ! $cbt->isDataPurged() && $this->staffOf($user, $cbt);
     }
 
     /**

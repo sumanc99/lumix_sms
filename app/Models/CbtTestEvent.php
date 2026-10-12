@@ -40,6 +40,12 @@ class CbtTestEvent extends Model
             'closed' => 'CBT closed',
             'finalized' => 'Results finalized',
             'reopened' => 'CBT reopened',
+            'retake_granted' => 'Retake authorized',
+            'pin_regenerated' => 'PIN regenerated',
+            'report_generated' => 'Exam report generated',
+            'report_generation_failed' => 'Exam report generation failed',
+            'data_purged' => 'Temporary exam data deleted',
+            'cleanup_failed' => 'Cleanup of temporary exam data failed',
             default => ucfirst($this->event),
         };
     }

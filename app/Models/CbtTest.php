@@ -40,26 +40,36 @@ class CbtTest extends Model
         'starts_at',
         'ends_at',
         'status',
+        'pin',
+        'pin_last_generated_at',
         'validated_by',
         'validated_at',
         'review_note',
         'reopen_count',
         'reopened_at',
         'reopened_by',
+        'report_path',
+        'report_generated_at',
+        'data_purged_at',
         'violation_limit',
         'sync_grace_seconds',
         'shuffle_questions',
         'shuffle_options',
     ];
 
+    protected $hidden = ['pin'];
+
     protected $casts = [
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
         'duration_minutes' => 'integer',
         'max_score' => 'decimal:2',
+        'pin_last_generated_at' => 'datetime',
         'validated_at' => 'datetime',
         'reopened_at' => 'datetime',
         'reopen_count' => 'integer',
+        'report_generated_at' => 'datetime',
+        'data_purged_at' => 'datetime',
         'violation_limit' => 'integer',
         'sync_grace_seconds' => 'integer',
         'shuffle_questions' => 'boolean',
@@ -202,6 +212,46 @@ class CbtTest extends Model
     }
 
     /**
+     * Whether this CBT's temporary examination data (questions, options,
+     * attempts, answers, activity log) has been deleted after closing. The
+     * CBT row, its lifecycle history and its official results all survive
+     * regardless - this flag only ever reflects the operational data.
+     */
+    public function isDataPurged(): bool
+    {
+        return $this->data_purged_at !== null;
+    }
+
+    /**
+     * A fresh 6-digit PIN, issued without saving - callers decide when to
+     * persist it (publish, or an explicit regenerate).
+     */
+    public static function generatePin(): string
+    {
+        return (string) random_int(100000, 999999);
+    }
+
+    /**
+     * Whether the given input matches the CBT's current PIN. Constant-time,
+     * same as the attempt session-token check, so the comparison itself
+     * never leaks timing information about how much of the PIN matched.
+     */
+    public function pinMatches(?string $input): bool
+    {
+        return $this->pin !== null && $input !== null && hash_equals($this->pin, $input);
+    }
+
+    /**
+     * Issues a new PIN for this live CBT, invalidating the old one for any
+     * attempt not already started. Attempts already in progress never
+     * re-check the PIN, so this has no effect on them.
+     */
+    public function regeneratePin(): void
+    {
+        $this->update(['pin' => self::generatePin(), 'pin_last_generated_at' => now()]);
+    }
+
+    /**
      * Checks the questions are ready to be reviewed: every question is MCQ or
      * true/false with exactly one correct option (MCQ needs at least two
      * options, true/false exactly two).
@@ -274,18 +324,18 @@ class CbtTest extends Model
     }
 
     /**
-     * Runs a change that makes this CBT live while holding a lock on this one
-     * CBT, so two people acting on the very same record at once (two staff
-     * members publishing it, or a publish racing a reopen) cannot both
-     * succeed. Any number of different CBTs may be live in a school at once -
-     * departments run their exams independently.
+     * Runs a lifecycle change (publish, close, reopen) while holding a lock
+     * on this one CBT, so two people acting on the very same record at once
+     * (two staff members closing it together, or a close racing a reopen)
+     * cannot both succeed. Any number of different CBTs may change state in
+     * a school at once - departments run their exams independently.
      */
-    protected function whileGoingLive(callable $change): mixed
+    protected function withLifecycleLock(callable $change): mixed
     {
         try {
-            return Cache::lock('cbt-go-live:'.$this->id, 10)->block(5, $change);
+            return Cache::lock('cbt-lifecycle:'.$this->id, 10)->block(5, $change);
         } catch (LockTimeoutException) {
-            throw new DomainException('Another publish is being processed right now. Please try again in a moment.');
+            throw new DomainException('Another change to this CBT is being processed right now. Please try again in a moment.');
         }
     }
 
@@ -304,9 +354,11 @@ class CbtTest extends Model
             throw new DomainException(implode(' ', $problems));
         }
 
-        return $this->whileGoingLive(fn (): Assessment => DB::transaction(function () use ($by): Assessment {
+        return $this->withLifecycleLock(fn (): Assessment => DB::transaction(function () use ($by): Assessment {
             $this->update([
                 'status' => self::LIVE,
+                'pin' => self::generatePin(),
+                'pin_last_generated_at' => now(),
                 'validated_by' => $by->id,
                 'validated_at' => now(),
                 'review_note' => null,
@@ -337,7 +389,7 @@ class CbtTest extends Model
             throw new DomainException('Only a live CBT can be closed.');
         }
 
-        DB::transaction(function () use ($by): void {
+        $this->withLifecycleLock(fn () => DB::transaction(function () use ($by): void {
             $inProgress = $this->attempts()->where('status', 'in_progress')->get();
             $inProgress->each->finalize(auto: true, reason: 'cbt_closed');
 
@@ -348,7 +400,7 @@ class CbtTest extends Model
                 $assessment->update(['status' => Assessment::STATUS_FINALIZED, 'finalized_at' => now()]);
                 $this->recordEvent('finalized', $by, self::CLOSED, self::CLOSED, null, ['results' => $assessment->results()->count()]);
             }
-        });
+        }));
     }
 
     /**
@@ -359,12 +411,18 @@ class CbtTest extends Model
      * student who already has an attempt cannot take it again (one attempt per
      * student). The assessment is only unlocked so the new attempts can be
      * recorded, and it is finalized again when the CBT is closed. A CBT of a
-     * past semester cannot be reopened.
+     * past semester cannot be reopened, and neither can one whose temporary
+     * data has already been deleted - there would be no questions left to
+     * take.
      */
     public function reopen(User $officer, string $reason): void
     {
         if ($this->status !== self::CLOSED) {
             throw new DomainException('Only a closed CBT can be reopened.');
+        }
+
+        if ($this->isDataPurged()) {
+            throw new DomainException('This CBT\'s questions and attempts were already cleaned up, so there is nothing left to reopen. Create a new CBT instead.');
         }
 
         if (! $this->academicSession->is_current) {
@@ -375,7 +433,7 @@ class CbtTest extends Model
             throw new DomainException('Give a reason for reopening this CBT.');
         }
 
-        $this->whileGoingLive(fn () => DB::transaction(function () use ($officer, $reason): void {
+        $this->withLifecycleLock(fn () => DB::transaction(function () use ($officer, $reason): void {
             $previousEnd = $this->ends_at;
             $attempts = $this->attempts()->count();
             $results = $this->assessment?->results()->count() ?? 0;

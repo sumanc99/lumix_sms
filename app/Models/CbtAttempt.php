@@ -35,6 +35,7 @@ class CbtAttempt extends Model
         'started_ip',
         'started_user_agent',
         'seed',
+        'attempt_number',
     ];
 
     protected $casts = [
@@ -46,6 +47,7 @@ class CbtAttempt extends Model
         'last_heartbeat_at' => 'datetime',
         'claim_count' => 'integer',
         'violation_count' => 'integer',
+        'attempt_number' => 'integer',
     ];
 
     protected $hidden = ['session_token'];
@@ -163,16 +165,21 @@ class CbtAttempt extends Model
     }
 
     /**
-     * Lets an Admin or Exam Officer give the student a fresh attempt after
-     * this one was auto-submitted for too many violations. Nothing is
-     * deleted but the previous answers: the attempt is reset in place with a
-     * new deadline, and the violations and score that ended it stay in its
-     * event history. The CBT itself must still be live.
+     * Lets an Admin or Exam Officer give the student a fresh attempt - for a
+     * technical problem, a violation auto-submit, or any other approved
+     * reason; the only requirement is that this attempt already ended. The
+     * previous answers are cleared and the attempt is reset in place with a
+     * new deadline; the violations and score that ended it stay in the
+     * attempt's own (temporary) event history, and a second, permanent
+     * record of who authorized it and why is written to the CBT's own
+     * (permanent) history, so it survives the attempt data being cleaned up
+     * after the CBT closes. The CBT itself must still be live - reopen it
+     * first if it has already closed.
      */
     public function allowRetake(User $by, string $reason): void
     {
-        if ($this->finalized_reason !== 'violation') {
-            throw new DomainException('Only an attempt ended by too many violations can be given a retake.');
+        if (! $this->isFinalized()) {
+            throw new DomainException('Only an attempt that has already ended can be given a retake.');
         }
 
         if ($this->cbtTest->status !== CbtTest::LIVE) {
@@ -190,9 +197,11 @@ class CbtAttempt extends Model
             $expires = $cbt->ends_at->copy();
         }
 
-        DB::transaction(function () use ($by, $reason, $expires): void {
+        DB::transaction(function () use ($by, $reason, $expires, $cbt): void {
             $previousScore = $this->score;
+            $previousReason = $this->finalized_reason;
             $previousViolations = $this->violation_count;
+            $previousAttemptNumber = $this->attempt_number;
 
             $this->answers()->delete();
 
@@ -209,6 +218,7 @@ class CbtAttempt extends Model
                 'violation_count' => 0,
                 'last_heartbeat_at' => null,
                 'seed' => random_int(1, 2_000_000_000),
+                'attempt_number' => $previousAttemptNumber + 1,
             ]);
 
             $this->recordEvent('retake_granted', false, [
@@ -216,8 +226,20 @@ class CbtAttempt extends Model
                 'granted_by_name' => $by->name,
                 'reason' => $reason,
                 'previous_score' => $previousScore !== null ? (float) $previousScore : null,
+                'previous_finalized_reason' => $previousReason,
                 'previous_violations' => $previousViolations,
                 'new_expires_at' => $expires->toIso8601String(),
+            ]);
+
+            // permanent (cbt_test_events survives the cleanup that deletes
+            // cbt_attempt_events once the CBT closes) - the durable record of
+            // who authorized this retake and why.
+            $cbt->recordEvent('retake_granted', $by, null, null, $reason, [
+                'student_id' => $this->student_id,
+                'cbt_attempt_id' => $this->id,
+                'attempt_number_before' => $previousAttemptNumber,
+                'previous_score' => $previousScore !== null ? (float) $previousScore : null,
+                'previous_finalized_reason' => $previousReason,
             ]);
         });
     }
