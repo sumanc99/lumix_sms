@@ -39,7 +39,7 @@ class AttemptsRelationManager extends RelationManager
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
-        return $ownerRecord->status !== CbtTest::DRAFT;
+        return $ownerRecord->status !== CbtTest::DRAFT && ! $ownerRecord->isDataPurged();
     }
 
     public function table(Table $table): Table
@@ -98,14 +98,11 @@ class AttemptsRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->modalDescription('Gives the student a fresh attempt: their answers for this attempt are cleared and a new deadline starts the next time they open it. The violations and score that ended it stay in its history.')
+                    ->modalDescription('Gives the student a fresh attempt: their answers for this attempt are cleared and a new deadline starts the next time they open it. The violations and score that ended it stay in its history, and this authorization is permanently recorded on the CBT itself.')
                     ->schema([
                         Textarea::make('reason')->label('Why is a retake being allowed?')->required()->maxLength(1000),
                     ])
-                    ->visible(fn (CbtAttempt $record): bool => $record->finalized_reason === 'violation'
-                        && $record->cbtTest->status === CbtTest::LIVE
-                        && (auth()->user()->isAdmin() || auth()->user()->isExamOfficer())
-                        && $record->cbtTest->course->school_id === auth()->user()->school_id)
+                    ->visible(fn (CbtAttempt $record): bool => $record->isFinalized() && auth()->user()->can('allowRetake', $record->cbtTest))
                     ->action(function (CbtAttempt $record, array $data): void {
                         try {
                             $record->allowRetake(auth()->user(), $data['reason']);

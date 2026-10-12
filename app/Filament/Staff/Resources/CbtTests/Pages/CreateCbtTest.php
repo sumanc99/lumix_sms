@@ -77,17 +77,19 @@ class CreateCbtTest extends CreateRecord
         $user = auth()->user();
         $course = Course::query()->findOrFail($data['course_id']);
 
-        // not form fields: the author is the signed-in Admin/Exam Officer, the session is the course's current one
+        // not a form field: the author is always the signed-in Admin/Exam Officer
         if ($course->school_id !== $user->school_id) {
             throw ValidationException::withMessages(['data.course_id' => 'You can only write a CBT for a course of your own school.']);
         }
 
-        $session = AcademicSession::currentFor($course->school_id)
-            ?? throw ValidationException::withMessages(['data.course_id' => 'There is no current academic session.']);
+        $session = AcademicSession::query()->where('school_id', $course->school_id)->find($data['academic_session_id']);
+
+        if (! $session) {
+            throw ValidationException::withMessages(['data.academic_session_id' => 'Choose an academic session of your own school.']);
+        }
 
         return $data + [
             'created_by' => $user->id,
-            'academic_session_id' => $session->id,
             'status' => CbtTest::DRAFT,
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Resources\CbtTests;
 
 use App\Actions\BuildCbtScoreSheet;
+use App\Actions\Cbt\CloseCbtSession;
 use App\Actions\GenerateCbtQuestionTemplateXlsx;
 use App\Actions\GenerateCbtScoreSheetPdf;
 use App\Actions\GenerateCbtScoreSheetXlsx;
@@ -45,6 +46,14 @@ class CbtTestActions
             ->action(fn (CbtTest $record) => self::run(fn () => $record->publish(auth()->user()), 'CBT published - now live'));
     }
 
+    /**
+     * Closes a live CBT and takes it all the way: attempts still open are
+     * submitted and marked, the results become official, an exam report PDF
+     * is generated and saved, and the CBT's temporary questions, attempts
+     * and answers are then deleted. If the report can't be generated, the
+     * CBT is still closed and its results are still final - only the report
+     * and cleanup are left pending, with "Finish closing" to retry.
+     */
     public static function close(): Action
     {
         return Action::make('closeCbt')
@@ -53,8 +62,63 @@ class CbtTestActions
             ->color('gray')
             ->authorize('close')
             ->requiresConfirmation()
-            ->modalDescription('Attempts still in progress are submitted and marked, and the results become official (final).')
-            ->action(fn (CbtTest $record) => self::run(fn () => $record->close(auth()->user()), 'CBT closed and results finalized'));
+            ->modalDescription('Attempts still in progress are submitted and marked, and the results become official (final). An exam report PDF is generated and saved, and the CBT\'s questions, attempts and answers are then deleted - the official scores and this CBT\'s own history are kept.')
+            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'CBT closed, results finalized and the exam report saved'));
+    }
+
+    /**
+     * Shown instead of (or alongside) Close once a CBT is closed but its
+     * report/cleanup did not finish - retries just that half, since
+     * finalization already happened and must never be repeated.
+     */
+    public static function retryCleanup(): Action
+    {
+        return Action::make('retryCbtCleanup')
+            ->label('Finish closing (retry report & cleanup)')
+            ->icon(Heroicon::OutlinedArrowPath)
+            ->color('danger')
+            ->authorize('retryCleanup')
+            ->requiresConfirmation()
+            ->modalDescription('The CBT is already closed and its results are already final. This only retries generating the exam report and deleting the temporary data - nothing about the scores changes.')
+            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'Exam report saved and temporary data cleaned up'));
+    }
+
+    /**
+     * Issues a fresh PIN for a live CBT, invalidating the old one for any
+     * student who has not already started.
+     */
+    public static function managePin(): Action
+    {
+        return Action::make('regeneratePin')
+            ->label(fn (CbtTest $record): string => $record->pin ? 'Regenerate PIN' : 'Generate PIN')
+            ->icon(Heroicon::OutlinedKey)
+            ->color('gray')
+            ->authorize('managePin')
+            ->requiresConfirmation()
+            ->modalDescription('Issues a new PIN. Students who have not yet started need the new one; anyone already taking the CBT is unaffected.')
+            ->action(function (CbtTest $record): void {
+                $record->regeneratePin();
+                $record->recordEvent('pin_regenerated', auth()->user());
+
+                Notification::make()->success()->title("New PIN: {$record->pin}")->body('Share this with students before they start.')->send();
+            });
+    }
+
+    /**
+     * Downloads the permanent exam report PDF generated when the CBT closed.
+     */
+    public static function downloadReport(): Action
+    {
+        return Action::make('downloadReport')
+            ->label('Download exam report')
+            ->icon(Heroicon::OutlinedDocumentText)
+            ->color('gray')
+            ->authorize('downloadReport')
+            ->action(fn (CbtTest $record) => response()->streamDownload(
+                fn () => print Storage::disk('local')->get($record->report_path),
+                basename((string) $record->report_path),
+                ['Content-Type' => 'application/pdf'],
+            ));
     }
 
     /**
@@ -218,7 +282,7 @@ class CbtTestActions
             ->authorize('reopen')
             ->modalHeading('Reopen this CBT?')
             ->modalIcon(Heroicon::OutlinedExclamationTriangle)
-            ->modalDescription('Reopening makes this CBT live again, with no closing time: it stays open until it is closed again. Students who have not yet submitted an attempt will be able to take it. Students who already took it keep their attempt and result exactly as they are: nothing is deleted or overwritten, and they cannot take the CBT again (one attempt per student). The results stay official, but the CBT is open for new attempts until it is closed again. Reopening is recorded in the CBT history.')
+            ->modalDescription('Reopening makes this CBT live again, with no closing time: it stays open until it is closed again. Students who have not yet submitted an attempt will be able to take it. Students who already took it keep their attempt and result exactly as they are: nothing is deleted or overwritten, and they cannot take the CBT again (one attempt per student). The results stay official, but the CBT is open for new attempts until it is closed again. Reopening is recorded in the CBT history. This is only available in the short window after closing before cleanup finishes; once the questions and attempts have been deleted, there is nothing left to reopen into - create a new CBT instead.')
             ->modalSubmitActionLabel('Yes, reopen the CBT')
             ->schema([
                 Textarea::make('reason')

@@ -38,6 +38,20 @@ class CbtTestInfolist
                             ->badge()
                             ->color('warning')
                             ->visible(fn ($state): bool => (int) $state > 0),
+                        TextEntry::make('pin')
+                            ->label('Current PIN')
+                            ->placeholder('Not generated yet')
+                            ->visible(fn (CbtTest $record): bool => $record->status !== CbtTest::DRAFT && ! $record->isDataPurged()),
+                        TextEntry::make('cleanup_status')
+                            ->label('Temporary data')
+                            ->state(fn (CbtTest $record): string => match (true) {
+                                $record->isDataPurged() => 'Deleted - see the exam report',
+                                $record->status === CbtTest::CLOSED && $record->report_path === null => 'Cleanup pending (report generation failed) - use "Finish closing"',
+                                $record->status === CbtTest::CLOSED => 'Report saved, cleanup pending',
+                                default => 'Kept while the CBT is open',
+                            })
+                            ->visible(fn (CbtTest $record): bool => $record->status !== CbtTest::DRAFT)
+                            ->color(fn (CbtTest $record): string => $record->status === CbtTest::CLOSED && ! $record->isDataPurged() ? 'danger' : 'gray'),
                         TextEntry::make('review_note')->label('Reviewer note')->placeholder('—')->columnSpanFull(),
                     ]),
                 Section::make('History')
@@ -61,6 +75,7 @@ class CbtTestInfolist
                     ]),
                 Section::make('Questions')
                     ->columnSpanFull()
+                    ->visible(fn (CbtTest $record): bool => ! $record->isDataPurged())
                     ->schema([
                         RepeatableEntry::make('questions')
                             ->hiddenLabel()
@@ -77,6 +92,14 @@ class CbtTestInfolist
                                     ->columnSpanFull(),
                             ])
                             ->columns(3),
+                    ]),
+                Section::make('Questions')
+                    ->columnSpanFull()
+                    ->visible(fn (CbtTest $record): bool => $record->isDataPurged())
+                    ->schema([
+                        TextEntry::make('report_note')
+                            ->hiddenLabel()
+                            ->state('This CBT\'s questions and student answers were deleted after it closed. Download the exam report for the full record.'),
                     ]),
             ]);
     }

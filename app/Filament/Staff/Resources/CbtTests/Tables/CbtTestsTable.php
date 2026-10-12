@@ -50,7 +50,17 @@ class CbtTestsTable
                 EditAction::make(),
                 CbtTestActions::importQuestions()->color('primary'),
                 CbtTestActions::publish(),
-                ActionGroup::make([CbtTestActions::close(), CbtTestActions::reopen(), CbtTestActions::reschedule(), CbtTestActions::downloadScores('pdf'), CbtTestActions::downloadScores('xlsx'), DeleteAction::make()]),
+                ActionGroup::make([
+                    CbtTestActions::managePin(),
+                    CbtTestActions::close(),
+                    CbtTestActions::retryCleanup(),
+                    CbtTestActions::reopen(),
+                    CbtTestActions::reschedule(),
+                    CbtTestActions::downloadScores('pdf'),
+                    CbtTestActions::downloadScores('xlsx'),
+                    CbtTestActions::downloadReport(),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 }

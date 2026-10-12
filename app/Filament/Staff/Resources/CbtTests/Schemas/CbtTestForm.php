@@ -42,6 +42,18 @@ class CbtTestForm
                             ->required()
                             ->disabledOn('edit')
                             ->helperText('Every course of your school.'),
+                        Select::make('academic_session_id')
+                            ->label('Academic session')
+                            ->options(function (): array {
+                                $current = AcademicSession::currentFor(auth()->user()->school_id);
+                                $sessions = collect([$current, $current?->siblingSemester()])->filter()->sortBy('semester');
+
+                                return $sessions->mapWithKeys(fn (AcademicSession $session): array => [$session->id => $session->name])->all();
+                            })
+                            ->default(fn (): ?int => AcademicSession::currentFor(auth()->user()->school_id)?->id)
+                            ->required()
+                            ->disabledOn('edit')
+                            ->helperText('The current session, and its other semester if one is linked - pick whichever one this CBT is actually for.'),
                         Select::make('type')
                             ->label('Type')
                             ->options([CbtTest::TYPE_TEST => 'Test / CA', CbtTest::TYPE_EXAM => 'Exam'])
@@ -53,9 +65,9 @@ class CbtTestForm
                             ->rules([
                                 fn (Get $get, ?CbtTest $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
                                     $course = Course::find($record?->course_id ?? $get('course_id'));
-                                    $sessionId = $record?->academic_session_id ?? ($course ? AcademicSession::currentFor($course->school_id)?->id : null);
+                                    $sessionId = $record?->academic_session_id ?? $get('academic_session_id');
 
-                                    if ($course && $sessionId && CbtTest::titleIsTaken($course->id, $sessionId, (string) $value, $record?->id)) {
+                                    if ($course && $sessionId && CbtTest::titleIsTaken($course->id, (int) $sessionId, (string) $value, $record?->id)) {
                                         $fail(CbtTest::titleTakenMessage((string) $value));
                                     }
                                 },
