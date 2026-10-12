@@ -16,10 +16,19 @@ class EditCbtTest extends EditRecord
 {
     protected static string $resource = CbtTestResource::class;
 
+    /**
+     * Filament nulls $this->record right after a successful delete, before
+     * successRedirectUrl is evaluated, so the destination has to be captured
+     * earlier - in ->before(), while the record still exists. It's stored
+     * here rather than in a local variable closed over by both callbacks,
+     * because getHeaderActions() is rebuilt more than once per request, so
+     * the two closures can end up on different Action instances; a property
+     * on $this is shared by all of them.
+     */
+    protected ?string $deleteRedirectUrl = null;
+
     protected function getHeaderActions(): array
     {
-        $listUrl = null;
-
         return [
             Action::make('publish')
                 ->label('Save & publish')
@@ -49,13 +58,10 @@ class EditCbtTest extends EditRecord
             CbtTestActions::downloadTemplate(),
             ViewAction::make(),
             DeleteAction::make()
-                // the record is gone (and Filament nulls $this->record) by the
-                // time successRedirectUrl is evaluated, so the URL must be
-                // captured beforehand, while the record still exists
-                ->before(function () use (&$listUrl): void {
-                    $listUrl = CbtTestResource::getUrl('list', ['course' => $this->getRecord()->course_id]);
+                ->before(function (): void {
+                    $this->deleteRedirectUrl = CbtTestResource::getUrl('list', ['course' => $this->getRecord()->course_id]);
                 })
-                ->successRedirectUrl(fn (): string => $listUrl),
+                ->successRedirectUrl(fn (): string => $this->deleteRedirectUrl),
         ];
     }
 }
