@@ -16,6 +16,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { formatDateTime } from '@/lib/cbt/format';
 import type { CbtCard } from '@/lib/cbt/types';
@@ -35,6 +37,7 @@ type Props = {
 export default function CbtShow({ cbt }: Props) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const [starting, setStarting] = useState(false);
+    const [pin, setPin] = useState('');
     const isExam = cbt.type === 'exam';
 
     return (
@@ -157,12 +160,27 @@ export default function CbtShow({ cbt }: Props) {
                                 </Link>
                             </Button>
                         ) : cbt.can_start ? (
-                            <div className="space-y-2">
+                            <div className="space-y-3">
+                                <div className="max-w-xs space-y-1.5">
+                                    <Label htmlFor="cbt-pin">
+                                        PIN from your invigilator
+                                    </Label>
+                                    <Input
+                                        id="cbt-pin"
+                                        inputMode="numeric"
+                                        autoComplete="off"
+                                        value={pin}
+                                        onChange={(e) =>
+                                            setPin(e.target.value)
+                                        }
+                                        placeholder="Enter the PIN"
+                                    />
+                                </div>
                                 <Button
                                     onClick={() =>
                                         router.post(
                                             start.url(cbt.id),
-                                            {},
+                                            { pin },
                                             {
                                                 onStart: () =>
                                                     setStarting(true),
@@ -171,7 +189,7 @@ export default function CbtShow({ cbt }: Props) {
                                             },
                                         )
                                     }
-                                    disabled={starting}
+                                    disabled={starting || pin.trim() === ''}
                                 >
                                     {starting ? <Spinner /> : null}
                                     Start {cbt.type}
