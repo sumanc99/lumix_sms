@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Resources\CourseRegistrationSubmissions\Pages;
 
 use App\Filament\Resources\Concerns\DrillDown\LevelStepPage;
+use App\Filament\Resources\Concerns\HasBulkApproveActions;
 use App\Filament\Staff\Resources\CourseRegistrationSubmissions\CourseRegistrationSubmissionResource;
 use App\Models\AcademicSession;
 use App\Models\CourseRegistrationSubmission;
@@ -12,6 +13,8 @@ use Filament\Notifications\Notification;
 
 class SelectLevel extends LevelStepPage
 {
+    use HasBulkApproveActions;
+
     protected static string $resource = CourseRegistrationSubmissionResource::class;
 
     /**
@@ -23,6 +26,7 @@ class SelectLevel extends LevelStepPage
     {
         return [
             ...parent::getHeaderActions(),
+            $this->bulkApproveDepartmentAction(),
             Action::make('allocateAndApprove')
                 ->label('Allocate & approve courses')
                 // Department's own policy owns 'view'/'update' etc. for the Department

@@ -158,13 +158,15 @@ class CourseRegistrationSubmission extends Model
     /**
      * The pending registrations Admin bulk approval may touch: rows still
      * pending, on lists that have actually been submitted for the session,
-     * for students of this department and level in the department's own
-     * school. Drafts, rejected lists and approved rows are never included.
+     * for students of this department (and level, if given) in the
+     * department's own school. Drafts, rejected lists and approved rows are
+     * never included.
      *
+     * @param  ?string  $levelCode  limit to this level; null = every level of the department
      * @param  array<int, int|string>|null  $courseIds  limit to these courses; null = every course
      * @return Builder<CourseRegistration>
      */
-    public static function pendingRegistrationsFor(Department $department, string $levelCode, AcademicSession $session, ?array $courseIds = null): Builder
+    public static function pendingRegistrationsFor(Department $department, ?string $levelCode, AcademicSession $session, ?array $courseIds = null): Builder
     {
         if ($session->school_id !== $department->school_id) {
             throw new DomainException('That session does not belong to this department\'s school.');
@@ -174,7 +176,7 @@ class CourseRegistrationSubmission extends Model
             ->select('students.id')
             ->where('students.school_id', $department->school_id)
             ->where('students.department_id', $department->id)
-            ->where('students.level', $levelCode)
+            ->when($levelCode !== null, fn (Builder $query) => $query->where('students.level', $levelCode))
             ->whereIn('students.id', static::query()
                 ->select('student_id')
                 ->where('academic_session_id', $session->id)
@@ -193,10 +195,11 @@ class CourseRegistrationSubmission extends Model
      * list that has nothing left pending as approved. Lists that still have
      * pending courses stay submitted.
      *
+     * @param  ?string  $levelCode  limit to this level; null = every level of the department
      * @param  array<int, int|string>|null  $courseIds
      * @return array{registrations: int, students: int, completed: int}
      */
-    public static function bulkApprove(User $reviewer, Department $department, string $levelCode, AcademicSession $session, ?array $courseIds = null): array
+    public static function bulkApprove(User $reviewer, Department $department, ?string $levelCode, AcademicSession $session, ?array $courseIds = null): array
     {
         return DB::transaction(function () use ($reviewer, $department, $levelCode, $session, $courseIds): array {
             $pending = static::pendingRegistrationsFor($department, $levelCode, $session, $courseIds);
@@ -234,6 +237,30 @@ class CourseRegistrationSubmission extends Model
 
             return ['registrations' => $approved, 'students' => $students->count(), 'completed' => $completed];
         });
+    }
+
+    /**
+     * Same as bulkApprove(), but for every department of one faculty at
+     * once - every level, in a single click, for whichever departments
+     * actually have something pending.
+     *
+     * @return array{registrations: int, students: int, completed: int}
+     */
+    public static function bulkApproveForFaculty(User $reviewer, Faculty $faculty, AcademicSession $session): array
+    {
+        if ($session->school_id !== $faculty->school_id) {
+            throw new DomainException('That session does not belong to this faculty\'s school.');
+        }
+
+        $totals = ['registrations' => 0, 'students' => 0, 'completed' => 0];
+
+        foreach ($faculty->departments as $department) {
+            foreach (static::bulkApprove($reviewer, $department, null, $session) as $key => $value) {
+                $totals[$key] += $value;
+            }
+        }
+
+        return $totals;
     }
 
     public function isEditable(): bool
