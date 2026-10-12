@@ -2,18 +2,17 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Staff\Resources\CbtTests\CbtTestResource;
 use App\Http\Controllers\Auth\RedirectToSharedLogin;
 use Filament\Enums\ThemeMode;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Navigation\NavigationItem;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -35,14 +34,12 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Gray,
             ])
-            ->navigationItems([
-                // CBTs live in the Staff panel's resource (shared with Exam Officer); an
-                // Admin reaches it from here instead of being asked to choose between
-                // panels at login (see ResolvePanelAccess::preferredPanel()).
-                NavigationItem::make('CBT Tests')
-                    ->url(fn (): string => route('filament.staff.resources.cbt-tests.index'))
-                    ->icon(Heroicon::OutlinedComputerDesktop)
-                    ->sort(5),
+            ->resources([
+                // CbtTestResource lives under the Staff namespace (shared with Exam
+                // Officer, see CbtTestPolicy) but is fully panel-agnostic, so it is
+                // also registered here directly - an Admin reaches it as a native
+                // Admin-panel page instead of being sent over to the Staff panel.
+                CbtTestResource::class,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
