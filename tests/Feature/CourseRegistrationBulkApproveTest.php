@@ -5,7 +5,6 @@ use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
-use App\Models\Faculty;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\User;
@@ -166,43 +165,6 @@ it('approves every level of the department when none is given', function () {
     expect($result)->toBe(['registrations' => 2, 'students' => 2, 'completed' => 2])
         ->and(CourseRegistrationSubmission::where('student_id', $level100->id)->value('status'))->toBe('approved')
         ->and(CourseRegistrationSubmission::where('student_id', $level200->id)->value('status'))->toBe('approved');
-});
-
-it('approves every department of a faculty in one call', function () {
-    ['school' => $school, 'department' => $d, 'otherDepartment' => $od, 'session' => $session, 'admin' => $admin, 'course' => $course, 'student' => $student] = bulkApproveScenario();
-    $c1 = $course($d);
-    $c2 = $course($od);
-
-    $inFirst = $student($d, '200L', [$c1]);
-    $inOther = $student($od, '200L', [$c2]);
-
-    $elsewhereFaculty = Department::factory()->create(['school_id' => $school->id]);
-    $c3 = $course($elsewhereFaculty);
-    $untouched = $student($elsewhereFaculty, '200L', [$c3]);
-
-    $result = CourseRegistrationSubmission::bulkApproveForFaculty($admin, $d->faculty, $session);
-
-    expect($result)->toBe(['registrations' => 2, 'students' => 2, 'completed' => 2])
-        ->and(CourseRegistrationSubmission::where('student_id', $inFirst->id)->value('status'))->toBe('approved')
-        ->and(CourseRegistrationSubmission::where('student_id', $inOther->id)->value('status'))->toBe('approved')
-        ->and(CourseRegistrationSubmission::where('student_id', $untouched->id)->value('status'))->toBe('submitted');
-});
-
-it('refuses a faculty-wide session from another school', function () {
-    ['department' => $d, 'admin' => $admin] = bulkApproveScenario();
-    $foreign = AcademicSession::factory()->current()->create();
-
-    expect(fn () => CourseRegistrationSubmission::bulkApproveForFaculty($admin, $d->faculty, $foreign))->toThrow(DomainException::class);
-});
-
-it('lets the Admin of the faculty\'s school bulk approve it, not an Admin of another school', function () {
-    ['department' => $d, 'admin' => $admin] = bulkApproveScenario();
-    $foreignAdmin = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::Admin]);
-
-    $can = fn (User $u, Faculty $faculty) => $u->can('bulkApproveFaculty', [CourseRegistrationSubmission::class, $faculty]);
-
-    expect($can($admin, $d->faculty))->toBeTrue()
-        ->and($can($foreignAdmin, $d->faculty))->toBeFalse();
 });
 
 it('does not let a student remove a course that has already been approved', function () {

@@ -239,30 +239,6 @@ class CourseRegistrationSubmission extends Model
         });
     }
 
-    /**
-     * Same as bulkApprove(), but for every department of one faculty at
-     * once - every level, in a single click, for whichever departments
-     * actually have something pending.
-     *
-     * @return array{registrations: int, students: int, completed: int}
-     */
-    public static function bulkApproveForFaculty(User $reviewer, Faculty $faculty, AcademicSession $session): array
-    {
-        if ($session->school_id !== $faculty->school_id) {
-            throw new DomainException('That session does not belong to this faculty\'s school.');
-        }
-
-        $totals = ['registrations' => 0, 'students' => 0, 'completed' => 0];
-
-        foreach ($faculty->departments as $department) {
-            foreach (static::bulkApprove($reviewer, $department, null, $session) as $key => $value) {
-                $totals[$key] += $value;
-            }
-        }
-
-        return $totals;
-    }
-
     public function isEditable(): bool
     {
         return in_array($this->status, [self::DRAFT, self::REJECTED], true);
