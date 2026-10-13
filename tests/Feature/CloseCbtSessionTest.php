@@ -1,8 +1,6 @@
 <?php
 
-use App\Actions\BuildCbtExamReport;
 use App\Actions\Cbt\CloseCbtSession;
-use App\Actions\GenerateCbtExamReportPdf;
 use App\Models\AcademicSession;
 use App\Models\AssessmentResult;
 use App\Models\CbtAnswer;
@@ -18,17 +16,15 @@ use App\Models\Student;
 use App\Models\User;
 use App\Models\UserRole;
 use Database\Seeders\LevelSeeder;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * A live CBT with two registered students, one of whom takes it, closed via
  * CloseCbtSession rather than CbtTest::close() directly - the full
- * finalize -> report -> cleanup pipeline.
+ * finalize -> cleanup pipeline. No report is generated or kept anywhere;
+ * once cleanup runs, only the permanent score survives.
  */
 function closeSessionScenario(): array
 {
-    Storage::fake('local');
-
     $school = School::factory()->create(['name' => 'Northbridge College']);
     LevelSeeder::seedSchool($school);
     $session = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'semester' => 'first']);
@@ -62,20 +58,15 @@ function closeSessionScenario(): array
     return compact('school', 'session', 'course', 'officer', 'ada', 'bola', 'attempt', 'question') + ['cbt' => $cbt->fresh()];
 }
 
-it('finalizes, generates a verified report, and deletes temporary data - keeping every permanent record', function () {
+it('finalizes and deletes temporary data - keeping every permanent record', function () {
     ['cbt' => $cbt, 'officer' => $officer, 'attempt' => $attempt, 'ada' => $ada] = closeSessionScenario();
 
     app(CloseCbtSession::class)->handle($cbt, $officer);
 
     $fresh = $cbt->fresh();
     expect($fresh->status)->toBe('closed')
-        ->and($fresh->report_path)->not->toBeNull()
-        ->and($fresh->report_generated_at)->not->toBeNull()
         ->and($fresh->data_purged_at)->not->toBeNull()
         ->and($fresh->isDataPurged())->toBeTrue();
-
-    Storage::disk('local')->assertExists($fresh->report_path);
-    expect(Storage::disk('local')->size($fresh->report_path))->toBeGreaterThan(0);
 
     // temporary data is gone
     expect(CbtAttempt::where('cbt_test_id', $cbt->id)->count())->toBe(0)
@@ -93,43 +84,20 @@ it('finalizes, generates a verified report, and deletes temporary data - keeping
         ->and($fresh->events()->count())->toBeGreaterThan(0);
 });
 
-it('leaves scores finalized and temporary data intact if report generation fails', function () {
-    ['cbt' => $cbt, 'officer' => $officer] = closeSessionScenario();
-
-    // simulate a failure during the report step (e.g. a disk/render fault)
-    app()->bind(GenerateCbtExamReportPdf::class, fn () => new class
-    {
-        public function handle(array $report): never
-        {
-            throw new RuntimeException('disk unavailable');
-        }
-    });
-
-    expect(fn () => app(CloseCbtSession::class)->handle($cbt, $officer))
-        ->toThrow(DomainException::class, 'results are safely finalized');
-
-    $fresh = $cbt->fresh();
-    expect($fresh->status)->toBe('closed')              // finalization already committed
-        ->and($fresh->report_path)->toBeNull()
-        ->and($fresh->data_purged_at)->toBeNull()
-        ->and($fresh->assessment->fresh()->isFinalized())->toBeTrue()
-        ->and(CbtQuestion::where('cbt_test_id', $cbt->id)->count())->toBeGreaterThan(0); // nothing deleted
-});
-
-it('retries cleanly: calling it again after a closed-but-not-purged CBT only does the report+cleanup half', function () {
+it('retries cleanly: calling it again after a closed-but-not-purged CBT only does the cleanup half', function () {
     ['cbt' => $cbt, 'officer' => $officer] = closeSessionScenario();
 
     $cbt->close($officer); // simulate "closed, but the cleanup step never ran yet"
-    expect($cbt->fresh()->report_path)->toBeNull();
+    expect($cbt->fresh()->isDataPurged())->toBeFalse();
 
     app(CloseCbtSession::class)->handle($cbt->fresh(), $officer);
 
     $fresh = $cbt->fresh();
-    expect($fresh->report_path)->not->toBeNull()->and($fresh->isDataPurged())->toBeTrue();
+    expect($fresh->isDataPurged())->toBeTrue();
 
     // calling it yet again (fully purged) is a safe no-op
     app(CloseCbtSession::class)->handle($fresh, $officer);
-    expect($fresh->fresh()->report_path)->toBe($fresh->report_path);
+    expect($fresh->fresh()->data_purged_at)->toEqual($fresh->data_purged_at);
 });
 
 it('refuses to close anything that is not live', function () {
@@ -137,32 +105,4 @@ it('refuses to close anything that is not live', function () {
 
     expect(fn () => app(CloseCbtSession::class)->handle($draft, User::factory()->create()))
         ->toThrow(DomainException::class, 'Only a live CBT');
-});
-
-it('saves a real PDF to disk as the closure report, before any data is deleted', function () {
-    ['cbt' => $cbt, 'officer' => $officer] = closeSessionScenario();
-
-    app(CloseCbtSession::class)->handle($cbt, $officer);
-
-    $path = $cbt->fresh()->report_path;
-
-    expect($path)->toContain('cbt-reports/')
-        ->and(Storage::disk('local')->get($path))->toStartWith('%PDF');
-});
-
-it('includes every question and each student\'s own answers in the report, built before cleanup', function () {
-    ['cbt' => $cbt, 'officer' => $officer, 'ada' => $ada] = closeSessionScenario();
-
-    // captured independently, before CloseCbtSession deletes the source rows
-    $report = app(BuildCbtExamReport::class)->handle($cbt->fresh());
-
-    expect($report['questions'])->toHaveCount(1)
-        ->and($report['students'])->toHaveCount(1)
-        ->and($report['students'][0]['matric'])->toBe('CSC/1/001')
-        ->and($report['students'][0]['answers'][0]['selected'])->toBe('A')
-        ->and($report['students'][0]['answers'][0]['correct'])->toBeTrue()
-        ->and($report['students'][0]['score'])->toBe(10.0);
-
-    $pdf = app(GenerateCbtExamReportPdf::class)->handle($report);
-    expect($pdf->output())->toStartWith('%PDF');
 });

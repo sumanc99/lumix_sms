@@ -33,7 +33,7 @@ class CreateCbtTest extends CreateRecord
 
     protected function getRedirectUrl(): string
     {
-        return CbtTestResource::getUrl('list', ['course' => $this->getRecord()->course_id]);
+        return CbtTestResource::getUrl('view', ['record' => $this->getRecord()]);
     }
 
     /** Path of the uploaded questions file, imported once the CBT exists. */

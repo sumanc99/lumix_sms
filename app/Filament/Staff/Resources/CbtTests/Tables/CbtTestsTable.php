@@ -5,7 +5,6 @@ namespace App\Filament\Staff\Resources\CbtTests\Tables;
 use App\Filament\Staff\Resources\CbtTests\CbtTestActions;
 use App\Models\CbtTest;
 use Filament\Actions\ActionGroup;
-use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
@@ -57,8 +56,7 @@ class CbtTestsTable
                     CbtTestActions::reschedule(),
                     CbtTestActions::downloadScores('pdf'),
                     CbtTestActions::downloadScores('xlsx'),
-                    CbtTestActions::downloadReport(),
-                    DeleteAction::make(),
+                    CbtTestActions::delete(),
                 ]),
             ]);
     }

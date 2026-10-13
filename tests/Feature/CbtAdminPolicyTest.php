@@ -39,18 +39,23 @@ it('lets the Admin write, publish, close and reopen a CBT of their own school wi
 
     expect(Gate::forUser($admin)->allows('update', $draft))->toBeTrue()
         ->and(Gate::forUser($admin)->allows('publish', $draft))->toBeTrue()
-        ->and(Gate::forUser($admin)->allows('reschedule', $draft))->toBeFalse();   // the normal form covers a draft
+        ->and(Gate::forUser($admin)->allows('reschedule', $draft))->toBeFalse()   // the normal form covers a draft
+        ->and(Gate::forUser($admin)->allows('delete', $draft))->toBeTrue();
 
     $live = tap($draft)->update(['status' => 'live']);
 
     expect(Gate::forUser($admin)->allows('close', $live))->toBeTrue()
-        ->and(Gate::forUser($admin)->allows('reschedule', $live))->toBeTrue();
+        ->and(Gate::forUser($admin)->allows('reschedule', $live))->toBeTrue()
+        // a mistake can still be undone while live - nothing is permanent yet
+        ->and(Gate::forUser($admin)->allows('delete', $live))->toBeTrue();
 
     $closed = tap($live)->update(['status' => 'closed']);
 
     expect(Gate::forUser($admin)->allows('downloadScores', $closed))->toBeTrue()
         ->and(Gate::forUser($admin)->allows('reopen', $closed))->toBeTrue()
-        ->and(Gate::forUser($admin)->allows('reschedule', $closed))->toBeTrue();
+        ->and(Gate::forUser($admin)->allows('reschedule', $closed))->toBeTrue()
+        // closing is final: delete is refused the moment results become permanent
+        ->and(Gate::forUser($admin)->allows('delete', $closed))->toBeFalse();
 });
 
 it('does not let an Admin of another school touch this CBT', function () {

@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
@@ -48,11 +49,11 @@ class CbtTestActions
 
     /**
      * Closes a live CBT and takes it all the way: attempts still open are
-     * submitted and marked, the results become official, an exam report PDF
-     * is generated and saved, and the CBT's temporary questions, attempts
-     * and answers are then deleted. If the report can't be generated, the
-     * CBT is still closed and its results are still final - only the report
-     * and cleanup are left pending, with "Finish closing" to retry.
+     * submitted and marked, the results become official, and the CBT's
+     * temporary questions, attempts and answers are then deleted - no
+     * report of them is kept anywhere. If cleanup fails, the CBT is still
+     * closed and its results are still final - only cleanup is left
+     * pending, with "Finish closing" to retry.
      */
     public static function close(): Action
     {
@@ -62,42 +63,40 @@ class CbtTestActions
             ->color('gray')
             ->authorize('close')
             ->requiresConfirmation()
-            ->modalDescription('Attempts still in progress are submitted and marked, and the results become official (final). An exam report PDF is generated and saved, and the CBT\'s questions, attempts and answers are then deleted - the official scores and this CBT\'s own history are kept.')
-            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'CBT closed, results finalized and the exam report saved'));
+            ->modalDescription('Attempts still in progress are submitted and marked, and the results become official (final). The CBT\'s questions, attempts and answers are then permanently deleted - only the official scores and this CBT\'s own history are kept.')
+            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'CBT closed and results finalized'));
     }
 
     /**
-     * Shown instead of (or alongside) Close once a CBT is closed but its
-     * report/cleanup did not finish - retries just that half, since
-     * finalization already happened and must never be repeated.
+     * Shown instead of (or alongside) Close once a CBT is closed but
+     * cleanup did not finish - retries just that half, since finalization
+     * already happened and must never be repeated.
      */
     public static function retryCleanup(): Action
     {
         return Action::make('retryCbtCleanup')
-            ->label('Finish closing (retry report & cleanup)')
+            ->label('Finish closing (retry cleanup)')
             ->icon(Heroicon::OutlinedArrowPath)
             ->color('danger')
             ->authorize('retryCleanup')
             ->requiresConfirmation()
-            ->modalDescription('The CBT is already closed and its results are already final. This only retries generating the exam report and deleting the temporary data - nothing about the scores changes.')
-            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'Exam report saved and temporary data cleaned up'));
+            ->modalDescription('The CBT is already closed and its results are already final. This only retries deleting the temporary data - nothing about the scores changes.')
+            ->action(fn (CbtTest $record) => self::run(fn () => app(CloseCbtSession::class)->handle($record, auth()->user()), 'Temporary data cleaned up'));
     }
 
     /**
-     * Downloads the permanent exam report PDF generated when the CBT closed.
+     * Deletes a draft or live CBT outright - never a closed one, since
+     * closing is the moment its results become permanent (see
+     * CbtTestPolicy::delete()). Lets a mistake (wrong course, wrong
+     * questions, published too early) be undone by starting over, rather
+     * than left live or stuck as an abandoned draft.
      */
-    public static function downloadReport(): Action
+    public static function delete(): DeleteAction
     {
-        return Action::make('downloadReport')
-            ->label('Download exam report')
-            ->icon(Heroicon::OutlinedDocumentText)
-            ->color('gray')
-            ->authorize('downloadReport')
-            ->action(fn (CbtTest $record) => response()->streamDownload(
-                fn () => print Storage::disk('local')->get($record->report_path),
-                basename((string) $record->report_path),
-                ['Content-Type' => 'application/pdf'],
-            ));
+        return DeleteAction::make()
+            ->modalDescription(fn (CbtTest $record): string => $record->status === CbtTest::LIVE
+                ? 'This CBT is live: deleting it also deletes its questions and any attempts students have already started - nothing has been scored permanently yet, so nothing official is lost. This cannot be undone.'
+                : 'This deletes the draft and its questions. This cannot be undone.');
     }
 
     /**

@@ -32,9 +32,16 @@ class CbtTestPolicy
         return $this->staffOf($user, $cbt) && $cbt->status === CbtTest::DRAFT;
     }
 
+    /**
+     * Draft or live - never closed. A closed CBT's results are permanent the
+     * moment it closes (see CbtTest::close()'s recordFinalResults()); before
+     * that, deleting it only ever discards provisional attempt data, so a
+     * mistake (wrong course, wrong questions, published too early) can
+     * always be undone by deleting it and starting over.
+     */
     public function delete(User $user, CbtTest $cbt): bool
     {
-        return $this->update($user, $cbt);
+        return $this->staffOf($user, $cbt) && $cbt->status !== CbtTest::CLOSED;
     }
 
     /**
@@ -79,18 +86,9 @@ class CbtTestPolicy
     }
 
     /**
-     * The permanent exam report PDF: the School Admin or Exam Officer of the
-     * CBT's own school, once it has actually been generated.
-     */
-    public function downloadReport(User $user, CbtTest $cbt): bool
-    {
-        return $cbt->report_path !== null && $this->staffOf($user, $cbt);
-    }
-
-    /**
-     * Retrying report generation and cleanup after closing didn't finish the
-     * job: the School Admin or Exam Officer of the CBT's own school, only
-     * once it is closed and only until cleanup actually succeeds.
+     * Retrying cleanup after closing didn't finish the job: the School Admin
+     * or Exam Officer of the CBT's own school, only once it is closed and
+     * only until cleanup actually succeeds.
      */
     public function retryCleanup(User $user, CbtTest $cbt): bool
     {

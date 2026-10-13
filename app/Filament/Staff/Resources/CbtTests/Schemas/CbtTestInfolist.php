@@ -41,9 +41,8 @@ class CbtTestInfolist
                         TextEntry::make('cleanup_status')
                             ->label('Temporary data')
                             ->state(fn (CbtTest $record): string => match (true) {
-                                $record->isDataPurged() => 'Deleted - see the exam report',
-                                $record->status === CbtTest::CLOSED && $record->report_path === null => 'Cleanup pending (report generation failed) - use "Finish closing"',
-                                $record->status === CbtTest::CLOSED => 'Report saved, cleanup pending',
+                                $record->isDataPurged() => 'Deleted',
+                                $record->status === CbtTest::CLOSED => 'Cleanup pending - use "Finish closing"',
                                 default => 'Kept while the CBT is open',
                             })
                             ->visible(fn (CbtTest $record): bool => $record->status !== CbtTest::DRAFT)
@@ -93,9 +92,9 @@ class CbtTestInfolist
                     ->columnSpanFull()
                     ->visible(fn (CbtTest $record): bool => $record->isDataPurged())
                     ->schema([
-                        TextEntry::make('report_note')
+                        TextEntry::make('purged_note')
                             ->hiddenLabel()
-                            ->state('This CBT\'s questions and student answers were deleted after it closed. Download the exam report for the full record.'),
+                            ->state('This CBT\'s questions and student answers were permanently deleted after it closed. Only the official scores remain.'),
                     ]),
             ]);
     }

@@ -20,11 +20,12 @@ class ViewCbtTest extends ViewRecord
                 ->after(fn () => $this->redirect(CbtTestResource::getUrl('view', ['record' => $this->getRecord()]))),
             CbtTestActions::publish(),
             CbtTestActions::scoreDownloads(),
-            CbtTestActions::downloadReport(),
             CbtTestActions::reopen(),
             CbtTestActions::close(),
             CbtTestActions::retryCleanup(),
             CbtTestActions::reschedule(),
+            CbtTestActions::delete()
+                ->successRedirectUrl(fn (): string => CbtTestResource::getUrl('index')),
         ];
     }
 }

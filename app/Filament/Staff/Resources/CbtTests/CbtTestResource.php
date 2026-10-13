@@ -5,16 +5,13 @@ namespace App\Filament\Staff\Resources\CbtTests;
 use App\Filament\Staff\Resources\CbtTests\Pages\CreateCbtTest;
 use App\Filament\Staff\Resources\CbtTests\Pages\EditCbtTest;
 use App\Filament\Staff\Resources\CbtTests\Pages\ListCbtTests;
-use App\Filament\Staff\Resources\CbtTests\Pages\SelectCourse;
-use App\Filament\Staff\Resources\CbtTests\Pages\SelectDepartment;
-use App\Filament\Staff\Resources\CbtTests\Pages\SelectLevel;
+use App\Filament\Staff\Resources\CbtTests\Pages\ViewCbtAttempts;
 use App\Filament\Staff\Resources\CbtTests\Pages\ViewCbtTest;
 use App\Filament\Staff\Resources\CbtTests\RelationManagers\AttemptsRelationManager;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestForm;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestInfolist;
 use App\Filament\Staff\Resources\CbtTests\Tables\CbtTestsTable;
 use App\Models\CbtTest;
-use App\Models\Course;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -70,30 +67,13 @@ class CbtTestResource extends Resource
             ->whereHas('course', fn (Builder $courses) => $courses->where('school_id', $user->school_id));
     }
 
-    /**
-     * The courses this user can reach CBTs through: every course of their school.
-     *
-     * @return Builder<Course>
-     */
-    public static function getVisibleCoursesQuery(): Builder
-    {
-        return Course::query()->where('school_id', auth()->user()->school_id);
-    }
-
-    public static function getDrillDown(): CbtDrillDown
-    {
-        return new CbtDrillDown(static::getVisibleCoursesQuery(), static::getEloquentQuery());
-    }
-
     public static function getPages(): array
     {
         return [
-            'index' => SelectDepartment::route('/'),
-            'levels' => SelectLevel::route('/department/{department}'),
-            'courses' => SelectCourse::route('/department/{department}/level/{level}'),
-            'list' => ListCbtTests::route('/course/{course}'),
+            'index' => ListCbtTests::route('/'),
             'create' => CreateCbtTest::route('/create'),
             'view' => ViewCbtTest::route('/{record}'),
+            'attempts' => ViewCbtAttempts::route('/{record}/attempts'),
             'edit' => EditCbtTest::route('/{record}/edit'),
         ];
     }
