@@ -163,7 +163,18 @@ class BulkCreateUsers extends Page
      */
     protected function createUsers(array $rows): void
     {
+        // hashing each row's password (bcrypt) is the dominant cost for a
+        // large import - this keeps a few hundred rows from hitting PHP's
+        // default 30s request limit; 0 = no limit, since the row count (and
+        // this server's hashing speed) can vary widely
+        set_time_limit(0);
+
         $schoolId = auth()->user()->school_id;
+
+        // one query each instead of two per row, so a large import doesn't
+        // also multiply its database round-trips by the row count
+        $existingEmails = User::query()->pluck('email')->map(fn (string $email): string => Str::lower($email))->flip();
+        $existingStaffIds = User::query()->whereNotNull('staff_id')->pluck('staff_id')->map(fn (string $id): string => Str::lower($id))->flip();
 
         $created = [];
         $failed = [];
@@ -193,8 +204,8 @@ class BulkCreateUsers extends Page
             $staffIdKey = $staffId !== null ? Str::lower($staffId) : null;
 
             if (
-                in_array($email, $seenEmails, true)
-                || ($staffIdKey !== null && in_array($staffIdKey, $seenStaffIds, true))
+                isset($seenEmails[$email])
+                || ($staffIdKey !== null && isset($seenStaffIds[$staffIdKey]))
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): duplicate in this list.";
 
@@ -202,8 +213,8 @@ class BulkCreateUsers extends Page
             }
 
             if (
-                User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()
-                || ($staffId !== null && User::query()->whereRaw('LOWER(staff_id) = ?', [$staffIdKey])->exists())
+                $existingEmails->has($email)
+                || ($staffIdKey !== null && $existingStaffIds->has($staffIdKey))
             ) {
                 $failed[] = "Row {$rowNumber} ({$email}): already exists.";
 
@@ -227,10 +238,10 @@ class BulkCreateUsers extends Page
                 continue;
             }
 
-            $seenEmails[] = $email;
+            $seenEmails[$email] = true;
 
             if ($staffIdKey !== null) {
-                $seenStaffIds[] = $staffIdKey;
+                $seenStaffIds[$staffIdKey] = true;
             }
 
             $created[] = $email;

@@ -184,9 +184,24 @@ class BulkCreateStudents extends Page
      */
     protected function createStudents(array $rows): void
     {
+        // hashing each row's password (bcrypt) is the dominant cost for a
+        // large import - this keeps a few hundred rows from hitting PHP's
+        // default 30s request limit; 0 = no limit, since the row count (and
+        // this server's hashing speed) can vary widely
+        set_time_limit(0);
+
         $schoolId = auth()->user()->school_id;
         $departmentIds = Department::query()->where('school_id', $schoolId)->pluck('id')->all();
         $levelOptions = Level::optionsForSchool($schoolId);
+
+        // one query each instead of two per row, so a large import doesn't
+        // also multiply its database round-trips by the row count
+        $existingEmails = Student::query()->pluck('email')->map(fn (string $email): string => Str::lower($email))->flip();
+        $existingMatricKeys = Student::query()
+            ->where('school_id', $schoolId)
+            ->get(['department_id', 'matric_number'])
+            ->map(fn (Student $student): string => $student->department_id.'|'.Str::lower($student->matric_number))
+            ->flip();
 
         $created = [];
         $failed = [];
@@ -222,20 +237,13 @@ class BulkCreateStudents extends Page
 
             $matricKey = $departmentId.'|'.Str::lower($matricNumber);
 
-            if (in_array($email, $seenEmails, true) || in_array($matricKey, $seenMatricNumbers, true)) {
+            if (isset($seenEmails[$email]) || isset($seenMatricNumbers[$matricKey])) {
                 $failed[] = "Row {$rowNumber} ({$email}): duplicate in this list.";
 
                 continue;
             }
 
-            if (
-                Student::query()->whereRaw('LOWER(email) = ?', [$email])->exists()
-                || Student::query()
-                    ->where('school_id', $schoolId)
-                    ->where('department_id', $departmentId)
-                    ->whereRaw('LOWER(matric_number) = ?', [Str::lower($matricNumber)])
-                    ->exists()
-            ) {
+            if ($existingEmails->has($email) || $existingMatricKeys->has($matricKey)) {
                 $failed[] = "Row {$rowNumber} ({$email}): already exists.";
 
                 continue;
@@ -257,8 +265,8 @@ class BulkCreateStudents extends Page
                 continue;
             }
 
-            $seenEmails[] = $email;
-            $seenMatricNumbers[] = $matricKey;
+            $seenEmails[$email] = true;
+            $seenMatricNumbers[$matricKey] = true;
             $created[] = $email;
         }
 
