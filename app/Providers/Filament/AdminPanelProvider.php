@@ -30,6 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->defaultThemeMode(ThemeMode::Light)
             ->favicon(asset('favicon.svg'))
+            ->globalSearch(false)
             ->login(RedirectToSharedLogin::class)
             ->colors([
                 'primary' => Color::Gray,

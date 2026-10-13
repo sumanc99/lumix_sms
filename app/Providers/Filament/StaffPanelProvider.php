@@ -27,6 +27,7 @@ class StaffPanelProvider extends PanelProvider
             ->path('staff')
             ->defaultThemeMode(ThemeMode::Light)
             ->favicon(asset('favicon.svg'))
+            ->globalSearch(false)
             ->login(RedirectToSharedLogin::class)
             ->colors([
                 'primary' => Color::Gray,
