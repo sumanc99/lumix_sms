@@ -1,13 +1,56 @@
 <x-filament-panels::page>
     <x-filament::section>
-        <x-filament::input.wrapper>
-            <x-filament::input.select wire:model.live="studentId">
-                <option value="">Select a student…</option>
-                @foreach ($this->getStudentOptions() as $id => $label)
-                    <option value="{{ $id }}">{{ $label }}</option>
-                @endforeach
-            </x-filament::input.select>
-        </x-filament::input.wrapper>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem;">
+            <x-filament::input.wrapper>
+                <x-filament::input
+                    type="search"
+                    wire:model.live.debounce.300ms="studentSearch"
+                    placeholder="Search by name or matric number…"
+                />
+            </x-filament::input.wrapper>
+
+            <x-filament::input.wrapper>
+                <x-filament::input.select wire:model.live="filterProgrammeType">
+                    <option value="">Any programme</option>
+                    @foreach ($this->getProgrammeTypeOptions() as $value => $label)
+                        <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+
+            <x-filament::input.wrapper>
+                <x-filament::input.select wire:model.live="filterDepartmentId">
+                    <option value="">Any department</option>
+                    @foreach ($this->getDepartmentOptions() as $id => $label)
+                        <option value="{{ $id }}">{{ $label }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+
+            <x-filament::input.wrapper>
+                <x-filament::input.select wire:model.live="filterLevel">
+                    <option value="">Any level</option>
+                    @foreach ($this->getLevelOptions() as $code => $label)
+                        <option value="{{ $code }}">{{ $label }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+        </div>
+
+        <div style="margin-top: 1rem;">
+            <x-filament::input.wrapper>
+                <x-filament::input.select wire:model.live="studentId">
+                    <option value="">
+                        {{ $this->studentSearch || $this->filterDepartmentId || $this->filterProgrammeType || $this->filterLevel
+                            ? 'Select a student…'
+                            : 'Type a search, or pick a programme, department or level above…' }}
+                    </option>
+                    @foreach ($this->getStudentOptions() as $id => $label)
+                        <option value="{{ $id }}">{{ $label }}</option>
+                    @endforeach
+                </x-filament::input.select>
+            </x-filament::input.wrapper>
+        </div>
     </x-filament::section>
 
     @if ($this->studentId)

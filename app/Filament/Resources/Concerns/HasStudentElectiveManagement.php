@@ -6,6 +6,8 @@ use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
+use App\Models\Department;
+use App\Models\Level;
 use App\Models\Student;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -32,21 +34,83 @@ trait HasStudentElectiveManagement
 {
     public ?int $studentId = null;
 
+    public ?string $studentSearch = null;
+
+    public ?int $filterDepartmentId = null;
+
+    public ?string $filterProgrammeType = null;
+
+    public ?string $filterLevel = null;
+
     protected static ?string $title = 'Manage Student Elective';
 
     protected static ?string $navigationLabel = 'Manage Student Elective';
 
     /**
+     * The student list is never shown unfiltered (a school can have hundreds
+     * of students) - type a search, or pick at least one of programme type,
+     * department or level, and this narrows to a manageable list; capped at
+     * 50 even then, so a broad filter still can't render a huge dropdown.
+     *
      * @return array<int, string>
      */
     public function getStudentOptions(): array
     {
+        if (! $this->studentSearch && ! $this->filterDepartmentId && ! $this->filterProgrammeType && ! $this->filterLevel) {
+            return [];
+        }
+
         return Student::query()
             ->where('school_id', auth()->user()->school_id)
+            ->when($this->filterDepartmentId, fn ($query) => $query->where('department_id', $this->filterDepartmentId))
+            ->when($this->filterProgrammeType, fn ($query) => $query->whereHas(
+                'department',
+                fn ($query) => $query->where('programme_type', $this->filterProgrammeType),
+            ))
+            ->when($this->filterLevel, fn ($query) => $query->where('level', $this->filterLevel))
+            ->when($this->studentSearch, fn ($query) => $query->where(
+                fn ($query) => $query
+                    ->where('name', 'like', '%'.$this->studentSearch.'%')
+                    ->orWhere('matric_number', 'like', '%'.$this->studentSearch.'%'),
+            ))
             ->orderBy('name')
+            ->limit(50)
             ->get()
             ->mapWithKeys(fn (Student $student): array => [$student->id => "{$student->matric_number} — {$student->name}"])
             ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getProgrammeTypeOptions(): array
+    {
+        return Department::PROGRAMME_TYPES;
+    }
+
+    /**
+     * Departments of this school, narrowed to the chosen programme type if
+     * one is picked - so picking "Diploma" first only offers Diploma
+     * departments to choose from next.
+     *
+     * @return array<int, string>
+     */
+    public function getDepartmentOptions(): array
+    {
+        return Department::query()
+            ->where('school_id', auth()->user()->school_id)
+            ->when($this->filterProgrammeType, fn ($query) => $query->where('programme_type', $this->filterProgrammeType))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getLevelOptions(): array
+    {
+        return Level::optionsForSchool(auth()->user()->school_id);
     }
 
     public function getSelectedStudent(): ?Student
