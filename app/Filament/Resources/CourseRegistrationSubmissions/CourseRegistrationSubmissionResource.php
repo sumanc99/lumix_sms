@@ -35,7 +35,7 @@ class CourseRegistrationSubmissionResource extends Resource
 
     protected static ?string $modelLabel = 'course list';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 11;
 
     public static function table(Table $table): Table
     {
