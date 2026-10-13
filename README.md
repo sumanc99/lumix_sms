@@ -135,8 +135,8 @@ Lumix uses four [Filament](https://filamentphp.com) panels (server-rendered, Liv
 | Panel                    | Path       | Guard     | Who may enter (`canAccessPanel`) | Contains                                                                                                                                                                                        |
 | ------------------------ | ---------- | --------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Lumix**                | `/lumix`   | `web`     | Super Admin                       | Schools, Users (creates each school's Admin)                                                                                                                                                      |
-| **Admin** (School Admin) | `/admin`   | `web`     | Admin                             | School dashboard stats; Faculties, Departments, Levels, Academic Sessions, Users (creates Exam Officers), Students, Courses, Course-registration review, Manage Student Elective, CBT Tests; bulk create for faculties/departments/users/students |
-| **Staff**                | `/staff`   | `web`     | Admin or Exam Officer             | Courses (read-only with assessments and sheets), Students, Course-registration review, Manage Student Elective, CBT Tests                                                                        |
+| **Admin** (School Admin) | `/admin`   | `web`     | Admin                             | School dashboard stats; Faculties, Departments, Levels, Academic Sessions, Users (creates Exam Officers), Students, Courses, Course-registration review, Manage Student Elective, CBT Tests, Manage Live CBTs, Manage Closed CBTs; bulk create for faculties/departments/users/students |
+| **Staff**                | `/staff`   | `web`     | Admin or Exam Officer             | Courses (read-only with assessments and sheets), Students, Course-registration review, Manage Student Elective, CBT Tests, Manage Live CBTs, Manage Closed CBTs                                  |
 | **Student**              | `/student` | `student` | Any student                       | Course Registration page (two semesters), My Courses (approved ones, with PDF download), link to CBT Tests                                                                                       |
 Two guards, one session cookie: staff authenticate on `web` (`users` table), students on `student` (`students` table). Each guard keeps its own login key, and panels use `AuthenticateSession` with their own guard.
 
@@ -210,10 +210,12 @@ A student's list for a session is a `CourseRegistrationSubmission` (`draft → s
 - **Session selection:** the academic session is an explicit, required choice on the creation form (current session or its linked semester sibling) — it is never silently auto-derived, so a CBT can be created for either half of the year.
 - **Taking** (Student, React screens under `/cbt`): server-authoritative timer, autosaving answers with per-question revisions, offline queue, one active browser window per attempt (deliberate takeover, up to 3 times, logged), tab-switch detection with warnings then automatic submission, submit with confirmation. Correct answers never reach the browser; students are not shown their score. See [6.3](#63-taking-a-cbt-student-side).
 - **Scoring:** on submission the server grades mcq/true-false and stores the score on the attempt — this is always **provisional**, however it was reached (manual submit, time-expiry, a violation auto-submit, or a retake's own re-submission). It never becomes the permanent `AssessmentResult` until the CBT is actually closed; see [6.3](#63-taking-a-cbt-student-side) and [5.8](#58-assessments-and-results).
-- **Retakes:** the Admin or Exam Officer can grant a retake on any already-ended attempt (any reason — student submit, time-out, or a violation), as long as the CBT is still live and the student still holds an approved registration for the course/session. It resets the same attempt row in place (new `attempt_number`, answers cleared, fresh deadline) rather than creating a second one, and permanently records who authorized it and why on the CBT's own event history (`cbt_test_events`) — this survives the temporary-data cleanup below, unlike the attempt's own event log.
-- **Closing:** besides finalizing in-progress attempts and the Assessment, closing a CBT also generates and verifies a permanent exam report PDF (every question, every student's own answers, scaled scores) and then deletes the CBT's temporary data — questions, options, attempts, answers, and the attempt-level activity log. If report generation or the cleanup itself fails, the CBT stays closed with its scores safely finalized and a "finish closing" retry action available; nothing temporary is deleted until the report is confirmed saved. Once that cleanup has run, the CBT can no longer be reopened.
-- **Review of attempts:** the CBT page has an _Attempts_ tab (status, how it ended, violations, activity log) and actions to reset a student's session lock or grant a retake; it is hidden once the CBT's data has been purged.
-- **Score sheets and reports:** a scores-only PDF/Excel for a closed CBT, plus the full exam report PDF generated at closure (Admin or Exam Officer of the school).
+- **Retakes:** the Admin or Exam Officer can grant a retake on any already-ended attempt (any reason — student submit, time-out, or a violation), as long as the CBT is still live and the student still holds an approved registration for the course/session (re-checked at the moment of granting). It resets the same attempt row in place (new `attempt_number`, answers cleared, fresh deadline) rather than creating a second one, and permanently records who authorized it and why on the CBT's own event history (`cbt_test_events`) — this survives the temporary-data cleanup below, unlike the attempt's own event log.
+- **Closing:** besides finalizing in-progress attempts and the Assessment, closing a CBT deletes its temporary data — questions, options, attempts, answers, and the attempt-level activity log. No report of any of it is kept anywhere; only the permanent score (`AssessmentResult`) and the CBT's own event history survive. If the cleanup delete itself fails, the CBT stays closed with its scores safely finalized and a "finish closing" retry action available. Once that cleanup has run, the CBT can no longer be reopened.
+- **Deleting:** a draft or a **live** CBT can be deleted outright (not a closed one) — closing is the exact point scores become permanent, so deleting anything before that only ever discards provisional attempt data, letting a mistake (wrong course, wrong questions, published too early) be undone by starting over.
+- **Review of attempts:** the CBT's own page has an _Attempts_ tab (status, how it ended, violations, activity log) and actions to reset a student's session lock or grant a retake; it is hidden once the CBT's data has been purged. "View students" on Manage Live CBTs (below) jumps straight to just this, without the CBT's own details/questions above it.
+- **Score sheets:** a scores-only PDF/Excel for a closed CBT (Admin or Exam Officer of the school).
+- **Finding a CBT:** CBT Tests itself (see [4](#4-panels-and-authentication)) is one flat, searchable table covering every status, including drafts — it's where a CBT is authored (created, written, published). Two further pages skip it entirely for the common day-to-day cases: **Manage Live CBTs** (every live CBT of the school, with Close/Reschedule/"View students") and **Manage Closed CBTs** (every closed CBT, with Reopen/"Finish closing"/score downloads) — both reachable from the sidebar in either the Admin or Staff panel, same as CBT Tests itself.
 
 ### 5.8 Assessments and results
 
@@ -265,7 +267,7 @@ Approved courses                     student can print them (current session, or
                                      approved registration is required to take a CBT and to receive results
 ```
 
-Separately, and at any time regardless of the list's status: the Admin or Exam Officer can open the **Manage Student Elective** sidebar page, pick a student, and assign a new elective or swap an existing one — already approved, with no submit/review step, since it is a staff action rather than the student's own.
+Separately, and at any time regardless of the list's status: the Admin or Exam Officer can open the **Manage Student Elective** sidebar page, pick a student, and assign a new elective or swap an existing one — already approved, with no submit/review step, since it is a staff action rather than the student's own. The student picker is never an unfiltered dropdown (some schools have hundreds of students) — it stays empty until a search (name or matric number) or a programme/department/level filter is used, capped at 50 results.
 
 Eligible courses: department courses of the school, plus faculty and school-wide electives open to the student's department, restricted to the session's semester and to the student's level or lower.
 
@@ -279,17 +281,18 @@ Admin or Exam Officer creates CBT (draft) ── explicit academic session (curr
 live      an Assessment is created for the CBT (any number of CBTs may be live in a school at once)
    │      students registered (approved) for the course in that session can take it
    │      (optional, any time while live) Admin/Exam Officer grants a retake on an already-ended attempt
+   │      (optional, any time while live) Admin/Exam Officer deletes the CBT outright - a mistake can
+   │      still be undone by starting over, since nothing is permanent until it closes
    ▼ Close (Admin or Exam Officer)
 closed    1. unfinished attempts are auto-submitted and graded
           2. every finalized attempt's current score is recorded as the official AssessmentResult, and the
              assessment is finalized — this is the one point scores become permanent
-          3. an exam report PDF (every question, every student's answers) is generated and verified
-          4. only once that report is confirmed saved: questions, options, attempts, answers and the
-             attempt-level activity log are deleted — a failure at (3) or (4) leaves the CBT closed with
-             its scores safely finalized and a "finish closing" retry action, nothing deleted yet
-   ▼ (optional, only before step 4 has run) "Reopen": back to live, no closing time, only for students
+          3. questions, options, attempts, answers and the attempt-level activity log are deleted - no
+             report of them is kept anywhere; a failed delete leaves the CBT closed with its scores
+             safely finalized and a "finish closing" retry action, nothing deleted yet
+   ▼ (optional, only before step 3 has run) "Reopen": back to live, no closing time, only for students
      with no attempt — disabled once the temporary data above has been cleaned up
-Score sheet (PDF / Excel) and the closure's exam report PDF
+Score sheet (PDF / Excel) - the only downloadable record left once a CBT closes
 ```
 
 There is no `pending_review` step and no separate author/reviewer role — a draft publishes straight to live.
@@ -342,7 +345,7 @@ schools ─┬─< faculties (programme_type) ─< departments (programme_type, 
 students ─< course_registration_submissions   (student + session: draft/submitted/approved/rejected)
 students ─< course_registrations >─ courses   (student + course + session: pending/approved/rejected, is_carryover, source)
 
-courses ─< cbt_tests (course + session; type test|exam; status draft|live|closed; report_path/data_purged_at once closed)
+courses ─< cbt_tests (course + session; type test|exam; status draft|live|closed; data_purged_at once cleanup runs)
 cbt_tests ─< cbt_questions ─< cbt_options            (is_correct is server-only; deleted once the CBT's data is purged)
 cbt_tests ─< cbt_attempts >─ students                (unique per cbt + student; expires_at, session token, violations, attempt_number for retakes)
 cbt_attempts ─< cbt_answers >─ cbt_questions         (unique per attempt + question; revision, flagged)
@@ -406,15 +409,15 @@ Sessions, cache and the queue default to the **database** driver; mail is set to
 app/
 ├── Actions/            Single-purpose service classes (exports, imports, CBT taking, panel-access resolution)
 │   ├── Auth/           ResolvePanelAccess — which panels may this person enter?
-│   ├── Cbt/            Start/Save/Submit attempts, session lock, events, paper builder, expiry sweeper, CloseCbtSession (finalize → report → cleanup)
+│   ├── Cbt/            Start/Save/Submit attempts, session lock, events, paper builder, expiry sweeper, CloseCbtSession (finalize → cleanup)
 │   └── Fortify/        Shared-login pipeline step, password rules
 ├── Console/Commands/   cbt:finalize-expired, lumix:install
 ├── Filament/
 │   ├── Lumix/Resources/    Lumix panel: Schools, Users (creates Admins)
-│   ├── Resources/          Admin panel resources (+ Concerns: drill-down, spreadsheet import, HasStudentElectiveManagement)
-│   ├── Pages/              Admin panel: ManageStudentElective
+│   ├── Resources/          Admin panel resources (+ Concerns: drill-down, spreadsheet import, HasStudentElectiveManagement, HasLiveCbtManagement, HasClosedCbtManagement)
+│   ├── Pages/              Admin panel: ManageStudentElective, ManageLiveCbts, ManageClosedCbts
 │   ├── Widgets/            Admin dashboard stats
-│   ├── Staff/              Staff panel: Resources (Courses, Students, CbtTests, registrations), Pages (ManageStudentElective)
+│   ├── Staff/              Staff panel: Resources (Courses, Students, CbtTests, registrations), Pages (ManageStudentElective, ManageLiveCbts, ManageClosedCbts)
 │   └── Student/            Student panel: Pages (CourseRegistration), Resources (Courses)
 ├── Http/
 │   ├── Controllers/    Auth (panel selection), Settings, Student (CBT screens + JSON endpoints)
@@ -676,7 +679,7 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 - Academic structure (faculties/departments each tagged Degree or Diploma, levels, sessions linked in sibling-semester pairs), staff and student management (single and bulk).
 - Course management with three scopes, programme inherited automatically from department/faculty.
 - Course registration: automatic core-course allocation and approval on level change (both semesters at once), self-registration of electives, carry-overs, Admin/Exam Officer review, bulk approval, direct elective assignment/swap via a dedicated page, PDF of approved courses (current or a previous session).
-- CBT authoring (form and Excel/CSV import, explicit session choice) with direct publish (no separate review step; any number of CBTs may be live per school at once), retakes (any ended reason, permanently audited), reopen (until cleanup has run), attempts review, score sheets, and a closure pipeline that generates a verified exam report PDF before deleting temporary attempt data.
+- CBT authoring (form and Excel/CSV import, explicit session choice) with direct publish (no separate review step; any number of CBTs may be live per school at once), retakes (any ended reason, permanently audited), reopen (until cleanup has run), deleting a draft or live CBT outright, attempts review, score sheets, and a closure pipeline that deletes temporary attempt data (no report of it is kept). A flat, searchable CBT Tests table plus standalone Manage Live CBTs / Manage Closed CBTs pages, in both the Admin and Staff panels.
 - Student CBT taking screen (server timer, autosave with revisions, offline queue, single active window, violation handling, submission) — scores stay provisional on the attempt and only become the official result when the CBT closes.
 - Assessments and results: manual/CBT assessments, marks-sheet download/upload with all-or-nothing validation, audited changes, attendance and CA sheets.
 - Minimal public landing page (logo, app name, a single login button); light theme by default (dark is opt-in).
