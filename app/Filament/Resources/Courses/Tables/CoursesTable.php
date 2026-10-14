@@ -49,9 +49,11 @@ class CoursesTable
             ])
             ->recordActions([
                 EditAction::make(),
-                // Deleting a course would also delete every registration made on it.
-                DeleteAction::make()
-                    ->hidden(fn (Course $record): bool => $record->registrations()->exists()),
+                // TEMPORARY: normally hidden once a course has any registrations,
+                // since deleting it cascades through them (and any CBTs/results) too -
+                // re-add `->hidden(fn (Course $record): bool => $record->registrations()->exists())`
+                // once the one-off cleanup this was enabled for is done.
+                DeleteAction::make(),
             ]);
     }
 }
