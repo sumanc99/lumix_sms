@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/cbt/format';
 import type { CbtCard } from '@/lib/cbt/types';
-import { show } from '@/routes/student/cbt';
+import { demo, show } from '@/routes/student/cbt';
 
 const statusLabels: Record<
     CbtCard['status'],
@@ -32,11 +32,17 @@ export default function CbtIndex({ cbts }: { cbts: CbtCard[] }) {
         <>
             <Head title="CBT Tests" />
             <div className="space-y-6">
-                <div>
-                    <h1 className="text-2xl font-semibold">CBT Tests</h1>
-                    <p className="text-muted-foreground text-sm">
-                        Tests and exams for the courses you are registered for.
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl font-semibold">CBT Tests</h1>
+                        <p className="text-muted-foreground text-sm">
+                            Tests and exams for the courses you are registered
+                            for.
+                        </p>
+                    </div>
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={demo.url()}>See how it works</Link>
+                    </Button>
                 </div>
 
                 {cbts.length === 0 ? (

@@ -44,6 +44,17 @@ class CbtController extends Controller
         ]);
     }
 
+    /**
+     * A self-contained walkthrough of the taking screen - fixed sample
+     * questions, no real attempt, no server round-trips - so a student can
+     * see how answering, flagging, navigating and submitting feels before
+     * ever starting a real test or exam.
+     */
+    public function demo(): Response
+    {
+        return Inertia::render('student/cbt/demo');
+    }
+
     public function show(Request $request, FinalizeExpiredCbtAttempts $expiry, int $cbt): Response
     {
         $student = $this->student($request);
