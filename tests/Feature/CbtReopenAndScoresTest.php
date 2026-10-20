@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\BuildCbtScoreSheet;
+use App\Actions\Cbt\CloseCbtSession;
 use App\Actions\GenerateCbtScoreSheetPdf;
 use App\Actions\GenerateCbtScoreSheetXlsx;
 use App\Models\AcademicSession;
@@ -237,6 +238,22 @@ it('builds the score sheet from the stored, finalized results of the students wh
     ])
         ->and($sheet)->toMatchArray(['schoolName' => 'Crestwood University', 'registered' => 3, 'withoutResult' => 0, 'reopened' => 0, 'semester' => 'First Semester'])
         ->and($sheet['rows'][0]['percent'])->toBe(80.0);
+});
+
+it('still includes every result in the score sheet after cleanup has purged the attempts', function () {
+    ['cbt' => $cbt, 'officer' => $officer] = closedCbtScenario();
+
+    // the real production path: cleanup deletes cbt_attempts, which nulls
+    // assessment_results.cbt_attempt_id (nullOnDelete) - the score itself
+    // must still show up in the sheet after this runs
+    app(CloseCbtSession::class)->handle($cbt->fresh(), $officer);
+
+    expect(AssessmentResult::whereNotNull('cbt_attempt_id')->count())->toBe(0); // confirms the column really was nulled
+
+    $sheet = app(BuildCbtScoreSheet::class)->handle($cbt->fresh(), $officer);
+
+    expect($sheet['rows'])->toHaveCount(2)
+        ->and($sheet['rows']->pluck('score')->all())->toBe([16.0, 8.0]);
 });
 
 it('labels an exam CBT as an exam and lists only finalized attempts with official results', function () {

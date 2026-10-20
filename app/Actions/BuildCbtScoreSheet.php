@@ -38,7 +38,6 @@ class BuildCbtScoreSheet
 
         $results = AssessmentResult::query()
             ->where('assessment_id', $assessment->id)
-            ->whereNotNull('cbt_attempt_id')
             ->with(['student', 'cbtAttempt'])
             ->get()
             ->sortBy(fn (AssessmentResult $result): string => mb_strtolower($result->student->name))
