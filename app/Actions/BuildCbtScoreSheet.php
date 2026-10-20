@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\AssessmentResult;
 use App\Models\CbtAttempt;
 use App\Models\CbtTest;
+use App\Models\Course;
 use App\Models\CourseRegistration;
 use App\Models\Level;
 use App\Models\User;
@@ -36,6 +37,11 @@ class BuildCbtScoreSheet
         $type = $cbt->type === CbtTest::TYPE_EXAM ? 'Exam' : 'Test';
         $max = (float) $assessment->max_score;
 
+        [$faculty, $department] = match ($course->scope) {
+            Course::SCOPE_DEPARTMENT => [$course->faculty?->name ?? '—', $course->department->labelWithProgramme()],
+            default => [$course->faculty?->name ?? '—', 'Faculty elective (shared)'],
+        };
+
         $results = AssessmentResult::query()
             ->where('assessment_id', $assessment->id)
             ->with(['student', 'cbtAttempt'])
@@ -63,6 +69,8 @@ class BuildCbtScoreSheet
         return [
             'schoolName' => $school->name,
             'logo' => $school->logoDataUri(),
+            'faculty' => $faculty,
+            'department' => $department,
             'cbtTitle' => $cbt->title,
             'type' => $type,
             'courseCode' => $course->code,

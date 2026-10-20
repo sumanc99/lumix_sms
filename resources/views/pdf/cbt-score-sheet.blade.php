@@ -25,6 +25,10 @@
 
     <table class="info">
         <tr>
+            <th>Faculty</th><td>{{ $faculty }}</td>
+            <th>Department</th><td>{{ $department }}</td>
+        </tr>
+        <tr>
             <th>CBT</th><td>{{ $cbtTitle }}</td>
             <th>Type</th><td>{{ $type }}</td>
         </tr>
