@@ -159,6 +159,13 @@ class CbtAttempt extends Model
             'finalized_reason' => $reason ?? ($auto ? 'time_expired' : 'student'),
             'session_token' => null,
         ]);
+
+        CbtAccessCode::where('attempt_id', $this->id)->update(['status' => CbtAccessCode::USED, 'used_at' => now()]);
+    }
+
+    public function accessCode(): HasOne
+    {
+        return $this->hasOne(CbtAccessCode::class, 'attempt_id');
     }
 
     /**
@@ -172,8 +179,14 @@ class CbtAttempt extends Model
      * (permanent) history, so it survives the attempt data being cleaned up
      * after the CBT closes. The CBT itself must still be live - reopen it
      * first if it has already closed.
+     *
+     * The student's access code is reset too (or issued fresh, if somehow
+     * missing): a retake is a new sitting, so it needs the officer to hand
+     * out a new code in the hall again before the student can resume.
+     *
+     * @return string the new access code's plaintext, to hand to the student
      */
-    public function allowRetake(User $by, string $reason): void
+    public function allowRetake(User $by, string $reason): string
     {
         if (! $this->isFinalized()) {
             throw new DomainException('Only an attempt that has already ended can be given a retake.');
@@ -205,7 +218,7 @@ class CbtAttempt extends Model
             $expires = $cbt->ends_at->copy();
         }
 
-        DB::transaction(function () use ($by, $reason, $expires, $cbt): void {
+        return DB::transaction(function () use ($by, $reason, $expires, $cbt): string {
             $previousScore = $this->score;
             $previousReason = $this->finalized_reason;
             $previousViolations = $this->violation_count;
@@ -229,6 +242,15 @@ class CbtAttempt extends Model
                 'attempt_number' => $previousAttemptNumber + 1,
             ]);
 
+            $accessCode = CbtAccessCode::query()
+                ->where('cbt_test_id', $cbt->id)
+                ->where('student_id', $this->student_id)
+                ->first();
+
+            $newCode = $accessCode !== null
+                ? $accessCode->resetForRetake()
+                : CbtAccessCode::issueFor($cbt, $this->student, $by, $cbt->ends_at)['plaintext'];
+
             $this->recordEvent('retake_granted', false, [
                 'granted_by' => $by->id,
                 'granted_by_name' => $by->name,
@@ -249,6 +271,8 @@ class CbtAttempt extends Model
                 'previous_score' => $previousScore !== null ? (float) $previousScore : null,
                 'previous_finalized_reason' => $previousReason,
             ]);
+
+            return $newCode;
         });
     }
 }

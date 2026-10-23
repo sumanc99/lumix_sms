@@ -7,6 +7,7 @@ use App\Filament\Staff\Resources\CbtTests\Pages\EditCbtTest;
 use App\Filament\Staff\Resources\CbtTests\Pages\ListCbtTests;
 use App\Filament\Staff\Resources\CbtTests\Pages\ViewCbtAttempts;
 use App\Filament\Staff\Resources\CbtTests\Pages\ViewCbtTest;
+use App\Filament\Staff\Resources\CbtTests\RelationManagers\AccessCodesRelationManager;
 use App\Filament\Staff\Resources\CbtTests\RelationManagers\AttemptsRelationManager;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestForm;
 use App\Filament\Staff\Resources\CbtTests\Schemas\CbtTestInfolist;
@@ -46,6 +47,7 @@ class CbtTestResource extends Resource
     public static function getRelations(): array
     {
         return [
+            AccessCodesRelationManager::class,
             AttemptsRelationManager::class,
         ];
     }

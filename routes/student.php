@@ -34,6 +34,6 @@ Route::prefix('cbt')->name('student.cbt.')->group(function () {
         });
 
         Route::get('{cbt}', [CbtController::class, 'show'])->whereNumber('cbt')->name('show');
-        Route::post('{cbt}/start', [CbtController::class, 'start'])->whereNumber('cbt')->middleware('throttle:cbt-start')->name('start');
+        Route::post('{cbt}/start', [CbtController::class, 'start'])->whereNumber('cbt')->middleware(['throttle:cbt-start', 'throttle:cbt-code'])->name('start');
     });
 });

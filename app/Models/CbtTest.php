@@ -144,6 +144,11 @@ class CbtTest extends Model
         return $this->hasMany(CbtAttempt::class);
     }
 
+    public function accessCodes(): HasMany
+    {
+        return $this->hasMany(CbtAccessCode::class);
+    }
+
     /**
      * Total of the question marks; what the students' raw scores are out of.
      */

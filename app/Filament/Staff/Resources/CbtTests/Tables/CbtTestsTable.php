@@ -54,6 +54,7 @@ class CbtTestsTable
                     CbtTestActions::retryCleanup(),
                     CbtTestActions::reopen(),
                     CbtTestActions::reschedule(),
+                    CbtTestActions::generateAccessCodes(),
                     CbtTestActions::downloadScores('pdf'),
                     CbtTestActions::downloadScores('xlsx'),
                     CbtTestActions::delete(),

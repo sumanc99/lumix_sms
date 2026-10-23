@@ -105,6 +105,24 @@ class CbtTestPolicy
         return $this->staffOf($user, $cbt) && $cbt->status !== CbtTest::DRAFT;
     }
 
+    /**
+     * Generating (or topping up) access codes for the hall: only while the
+     * CBT is live, since there is no point issuing a code for a CBT nobody
+     * can start yet.
+     */
+    public function issueAccessCodes(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->status === CbtTest::LIVE && $this->staffOf($user, $cbt);
+    }
+
+    /**
+     * Revoking or regenerating one student's code - same window as issuing.
+     */
+    public function manageAccessCodes(User $user, CbtTest $cbt): bool
+    {
+        return $cbt->status === CbtTest::LIVE && $this->staffOf($user, $cbt);
+    }
+
     protected function staffOf(User $user, CbtTest $cbt): bool
     {
         return ($user->isAdmin() || $user->isExamOfficer()) && $cbt->course->school_id === $user->school_id;

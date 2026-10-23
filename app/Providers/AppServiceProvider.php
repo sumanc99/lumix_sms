@@ -62,6 +62,8 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('cbt-sync', fn (Request $request) => Limit::perMinute(240)->by('cbt-sync:'.($request->user('student')?->id ?? $request->ip())));
         RateLimiter::for('cbt-start', fn (Request $request) => Limit::perMinute(30)->by('cbt-start:'.($request->user('student')?->id ?? $request->ip())));
+        // tighter than cbt-start: this is specifically about guessing an access code, not retrying a legitimate start
+        RateLimiter::for('cbt-code', fn (Request $request) => Limit::perMinutes(10, 10)->by('cbt-code:'.($request->user('student')?->id ?? $request->ip())));
     }
 
     /**

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Student;
 use App\Actions\Cbt\CbtAttemptException;
 use App\Actions\Cbt\FinalizeExpiredCbtAttempts;
 use App\Actions\Cbt\StartCbtAttempt;
+use App\Actions\Cbt\VerifyCbtAccessCode;
 use App\Http\Controllers\Controller;
+use App\Models\CbtAccessCode;
 use App\Models\CbtAttempt;
 use App\Models\CbtTest;
 use App\Models\Student;
@@ -32,7 +34,7 @@ class CbtController extends Controller
             ->sortByDesc('id')
             ->values();
 
-        $attempts = $student->cbtAttempts()->whereIn('cbt_test_id', $cbts->pluck('id'))->get()->each(fn (CbtAttempt $attempt) => $expiry->one($attempt))->keyBy('cbt_test_id');
+        $attempts = $student->cbtAttempts()->whereIn('cbt_test_id', $cbts->pluck('id'))->with('accessCode')->get()->each(fn (CbtAttempt $attempt) => $expiry->one($attempt))->keyBy('cbt_test_id');
 
         return Inertia::render('student/cbt/index', [
             'cbts' => $cbts->map(fn (CbtTest $cbt): array => $this->card($cbt, $attempts->get($cbt->id)))
@@ -59,7 +61,7 @@ class CbtController extends Controller
     {
         $student = $this->student($request);
         $test = $this->visibleCbt($student, $cbt);
-        $attempt = $student->cbtAttempts()->where('cbt_test_id', $test->id)->first();
+        $attempt = $student->cbtAttempts()->where('cbt_test_id', $test->id)->with('accessCode')->first();
 
         if ($attempt) {
             $expiry->one($attempt);
@@ -76,13 +78,15 @@ class CbtController extends Controller
         ]);
     }
 
-    public function start(Request $request, StartCbtAttempt $start, int $cbt): RedirectResponse
+    public function start(Request $request, StartCbtAttempt $start, VerifyCbtAccessCode $verifyCode, int $cbt): RedirectResponse
     {
         $student = $this->student($request);
         $test = $this->visibleCbt($student, $cbt);
 
         try {
+            $accessCode = $verifyCode->handle($student, $test, (string) $request->input('code', ''));
             $attempt = $start->handle($student, $test, $request->ip(), $request->userAgent());
+            $accessCode->activate($attempt, $request->ip(), $request->userAgent());
         } catch (CbtAttemptException $exception) {
             return back()->withErrors(['cbt' => $exception->getMessage()]);
         }
@@ -124,6 +128,14 @@ class CbtController extends Controller
             default => 'available',
         };
 
+        // in_progress after a retake reset their access code back to "issued" -
+        // they need a new one from the officer before they can resume. An
+        // attempt with no access code at all never needed one in the first
+        // place, so it keeps resuming freely.
+        $needsCode = $status === 'in_progress'
+            && $attempt->accessCode !== null
+            && $attempt->accessCode->status !== CbtAccessCode::ACTIVATED;
+
         return [
             'id' => $cbt->id,
             'title' => $cbt->title,
@@ -136,6 +148,7 @@ class CbtController extends Controller
             'status' => $status,
             'submitted_at' => $attempt?->submitted_at?->toIso8601String(),
             'attempt_id' => $attempt?->id,
+            'needs_code' => $needsCode,
             'can_start' => in_array($status, ['available', 'in_progress'], true),
         ];
     }

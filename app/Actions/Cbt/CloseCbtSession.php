@@ -2,6 +2,7 @@
 
 namespace App\Actions\Cbt;
 
+use App\Models\CbtAccessCode;
 use App\Models\CbtAttempt;
 use App\Models\CbtQuestion;
 use App\Models\CbtTest;
@@ -52,6 +53,9 @@ class CloseCbtSession
                 // remaining answers) - see the cbt_* migrations' FK actions
                 CbtAttempt::where('cbt_test_id', $cbt->id)->delete();
                 CbtQuestion::where('cbt_test_id', $cbt->id)->delete();
+                // access codes are not reached by either of the cascades above -
+                // they are keyed by (cbt_test_id, student_id), not by attempt or question
+                CbtAccessCode::where('cbt_test_id', $cbt->id)->delete();
             });
         } catch (Throwable $exception) {
             $cbt->recordEvent('cleanup_failed', $by, null, null, $exception->getMessage());

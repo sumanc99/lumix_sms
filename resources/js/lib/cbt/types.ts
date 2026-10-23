@@ -88,5 +88,6 @@ export type CbtCard = CbtInfo & {
     status: 'in_progress' | 'submitted' | 'ended' | 'upcoming' | 'available';
     submitted_at: string | null;
     attempt_id: number | null;
+    needs_code: boolean;
     can_start: boolean;
 };

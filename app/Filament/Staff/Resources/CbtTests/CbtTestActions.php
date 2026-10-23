@@ -4,10 +4,12 @@ namespace App\Filament\Staff\Resources\CbtTests;
 
 use App\Actions\BuildCbtScoreSheet;
 use App\Actions\Cbt\CloseCbtSession;
+use App\Actions\GenerateCbtAccessCodeSheetPdf;
 use App\Actions\GenerateCbtQuestionTemplateXlsx;
 use App\Actions\GenerateCbtScoreSheetPdf;
 use App\Actions\GenerateCbtScoreSheetXlsx;
 use App\Actions\ImportCbtQuestions;
+use App\Actions\IssueCbtAccessCodes;
 use App\Models\CbtTest;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -244,6 +246,36 @@ class CbtTestActions
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->button()
             ->color('gray');
+    }
+
+    /**
+     * Generates (or tops up) one access code per eligible student who
+     * doesn't already have one in use, and immediately downloads them as a
+     * PDF sheet to print or read from in the hall. Nothing but each code's
+     * hash is kept once this response is sent.
+     */
+    public static function generateAccessCodes(): Action
+    {
+        return Action::make('generateAccessCodes')
+            ->label('Generate access codes')
+            ->icon(Heroicon::OutlinedKey)
+            ->color('gray')
+            ->authorize('issueAccessCodes')
+            ->requiresConfirmation()
+            ->modalDescription('Gives every eligible student who does not already have one a fresh access code, and downloads them as a PDF sheet for the exam hall. A student already mid-attempt or who already finished is skipped. Keep this sheet confidential - it unlocks the CBT for whoever holds it.')
+            ->action(function (CbtTest $record) {
+                try {
+                    $sheet = app(IssueCbtAccessCodes::class)->handle($record, auth()->user());
+                } catch (DomainException $exception) {
+                    Notification::make()->warning()->title($exception->getMessage())->send();
+
+                    return null;
+                }
+
+                $pdf = app(GenerateCbtAccessCodeSheetPdf::class)->handle($sheet);
+
+                return response()->streamDownload(fn () => print $pdf->output(), IssueCbtAccessCodes::fileName($sheet, 'pdf'), ['Content-Type' => 'application/pdf']);
+            });
     }
 
     /**

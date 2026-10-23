@@ -116,7 +116,8 @@ export default function CbtIndex({ cbts }: { cbts: CbtCard[] }) {
                                                         href={show.url(cbt.id)}
                                                     >
                                                         {cbt.status ===
-                                                        'in_progress'
+                                                            'in_progress' &&
+                                                        !cbt.needs_code
                                                             ? 'Continue'
                                                             : cbt.can_start
                                                               ? 'View and start'

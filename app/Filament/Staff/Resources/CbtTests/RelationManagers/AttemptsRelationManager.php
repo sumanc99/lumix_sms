@@ -98,21 +98,24 @@ class AttemptsRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->modalDescription('Gives the student a fresh attempt: their answers for this attempt are cleared and a new deadline starts the next time they open it. The violations and score that ended it stay in its history, and this authorization is permanently recorded on the CBT itself.')
+                    ->modalDescription('Gives the student a fresh attempt: their answers for this attempt are cleared and a new deadline starts once they resume. A retake is a new sitting, so their access code resets too - give them the new code shown after this before they go back in. The violations and score that ended it stay in its history, and this authorization is permanently recorded on the CBT itself.')
                     ->schema([
                         Textarea::make('reason')->label('Why is a retake being allowed?')->required()->maxLength(1000),
                     ])
                     ->visible(fn (CbtAttempt $record): bool => $record->isFinalized() && auth()->user()->can('allowRetake', $record->cbtTest))
                     ->action(function (CbtAttempt $record, array $data): void {
                         try {
-                            $record->allowRetake(auth()->user(), $data['reason']);
+                            $newCode = $record->allowRetake(auth()->user(), $data['reason']);
                         } catch (DomainException $exception) {
                             Notification::make()->danger()->persistent()->title('This could not be done')->body($exception->getMessage())->send();
 
                             return;
                         }
 
-                        Notification::make()->title('Retake allowed')->success()->send();
+                        Notification::make()->success()->persistent()
+                            ->title('Retake allowed')
+                            ->body("Give {$record->student->name} this new access code before they resume: {$newCode}")
+                            ->send();
                     }),
                 Action::make('resetSession')
                     ->label('Reset session lock')

@@ -16,6 +16,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { formatDateTime } from '@/lib/cbt/format';
 import type { CbtCard } from '@/lib/cbt/types';
@@ -35,6 +37,7 @@ type Props = {
 export default function CbtShow({ cbt }: Props) {
     const errors = usePage().props.errors as Record<string, string | undefined>;
     const [starting, setStarting] = useState(false);
+    const [code, setCode] = useState('');
     const isExam = cbt.type === 'exam';
 
     return (
@@ -150,7 +153,9 @@ export default function CbtShow({ cbt }: Props) {
                                     </Button>
                                 ) : null}
                             </div>
-                        ) : cbt.status === 'in_progress' && cbt.attempt_id ? (
+                        ) : cbt.status === 'in_progress' &&
+                          cbt.attempt_id &&
+                          !cbt.needs_code ? (
                             <Button asChild>
                                 <Link href={take.url(cbt.attempt_id)}>
                                     Continue {cbt.type}
@@ -158,11 +163,45 @@ export default function CbtShow({ cbt }: Props) {
                             </Button>
                         ) : cbt.can_start ? (
                             <div className="space-y-3">
+                                {cbt.needs_code ? (
+                                    <Alert>
+                                        <ShieldAlertIcon aria-hidden />
+                                        <AlertTitle>
+                                            A retake was allowed
+                                        </AlertTitle>
+                                        <AlertDescription>
+                                            This is a new sitting, so you need
+                                            a new access code from your Exam
+                                            Officer before you can go back in.
+                                        </AlertDescription>
+                                    </Alert>
+                                ) : null}
+                                <div className="max-w-xs space-y-1.5">
+                                    <Label htmlFor="access-code">
+                                        Access code
+                                    </Label>
+                                    <Input
+                                        id="access-code"
+                                        autoComplete="off"
+                                        autoCapitalize="characters"
+                                        placeholder="Ask your Exam Officer"
+                                        className="font-mono tracking-widest uppercase"
+                                        value={code}
+                                        onChange={(e) =>
+                                            setCode(e.target.value)
+                                        }
+                                    />
+                                    <p className="text-muted-foreground text-xs">
+                                        Get this from your Exam Officer in the
+                                        examination hall - it only works once,
+                                        for you.
+                                    </p>
+                                </div>
                                 <Button
                                     onClick={() =>
                                         router.post(
                                             start.url(cbt.id),
-                                            {},
+                                            { code },
                                             {
                                                 onStart: () =>
                                                     setStarting(true),
@@ -171,10 +210,12 @@ export default function CbtShow({ cbt }: Props) {
                                             },
                                         )
                                     }
-                                    disabled={starting}
+                                    disabled={starting || code.trim() === ''}
                                 >
                                     {starting ? <Spinner /> : null}
-                                    Start {cbt.type}
+                                    {cbt.needs_code
+                                        ? `Resume ${cbt.type}`
+                                        : `Start ${cbt.type}`}
                                 </Button>
                                 {errors.cbt ? (
                                     <p

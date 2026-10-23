@@ -79,6 +79,7 @@ trait HasLiveCbtManagement
                     ->icon('heroicon-o-users')
                     ->color('gray')
                     ->url(fn (CbtTest $record): string => CbtTestResource::getUrl('attempts', ['record' => $record])),
+                CbtTestActions::generateAccessCodes(),
                 CbtTestActions::close(),
                 CbtTestActions::reschedule(),
             ])

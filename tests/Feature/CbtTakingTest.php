@@ -10,6 +10,7 @@ use App\Actions\Cbt\StartCbtAttempt;
 use App\Actions\Cbt\SubmitCbtAttempt;
 use App\Models\AcademicSession;
 use App\Models\AssessmentResult;
+use App\Models\CbtAccessCode;
 use App\Models\CbtAnswer;
 use App\Models\CbtAttempt;
 use App\Models\CbtOption;
@@ -64,6 +65,12 @@ function beginAttempt(array $s): array
     $token = app(ManageAttemptSession::class)->open($attempt);
 
     return [$attempt->fresh(), $token];
+}
+
+/** Issues an access code for the scenario's student and returns the plaintext. */
+function issueAccessCode(array $s): string
+{
+    return CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null)['plaintext'];
 }
 
 /** One answer entry: choose the correct (first) or a wrong (second) option of a question. */
@@ -626,8 +633,9 @@ it('hides a submitted CBT from the list, open or closed', function () {
 
 it('starts an attempt and serves the paper without any answer key, and never caches it', function () {
     $s = takingScenario();
+    $code = issueAccessCode($s);
 
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']))
+    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['code' => $code])
         ->assertRedirect(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()));
 
     $response = $this->get(route('student.cbt.attempts.take', CbtAttempt::firstOrFail()))
@@ -642,7 +650,8 @@ it('starts an attempt and serves the paper without any answer key, and never cac
 
 it('shows a second window a "continue here" screen instead of the questions, and lets it take over on purpose', function () {
     $s = takingScenario();
-    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']));
+    $code = issueAccessCode($s);
+    $this->actingAs($s['student'], 'student')->post(route('student.cbt.start', $s['cbt']), ['code' => $code]);
     $attempt = CbtAttempt::firstOrFail();
     $first = $this->get(route('student.cbt.attempts.take', $attempt))->inertiaProps('token');
 
