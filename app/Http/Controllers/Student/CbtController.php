@@ -82,7 +82,10 @@ class CbtController extends Controller
     {
         $student = $this->student($request);
         $test = $this->visibleCbt($student, $cbt);
-        $code = (string) $request->input('code', '');
+        // normalized once here so verify and activate check the exact same
+        // value - codes are generated from an uppercase-only alphabet, so
+        // case is never meaningful
+        $code = mb_strtoupper(trim((string) $request->input('code', '')));
 
         try {
             $accessCode = $verifyCode->handle($student, $test, $code);

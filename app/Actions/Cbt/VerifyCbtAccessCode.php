@@ -25,7 +25,10 @@ class VerifyCbtAccessCode
      */
     public function handle(Student $student, CbtTest $cbt, string $input): CbtAccessCode
     {
-        $input = trim($input);
+        // codes are generated from an uppercase-only alphabet, so case is never
+        // meaningful - normalizing here means a pasted or oddly-cased entry
+        // still matches, regardless of what the frontend happens to send
+        $input = mb_strtoupper(trim($input));
 
         if ($input === '') {
             throw new CbtAttemptException('code_required', 'Enter the access code given to you by your Exam Officer.', 422);

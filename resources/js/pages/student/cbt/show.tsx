@@ -188,7 +188,9 @@ export default function CbtShow({ cbt }: Props) {
                                         className="font-mono tracking-widest uppercase"
                                         value={code}
                                         onChange={(e) =>
-                                            setCode(e.target.value)
+                                            setCode(
+                                                e.target.value.toUpperCase(),
+                                            )
                                         }
                                     />
                                     <p className="text-muted-foreground text-xs">

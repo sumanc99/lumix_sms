@@ -110,6 +110,15 @@ it('refuses to start without a code, with the wrong code, or with another studen
     expect($issued['code']->fresh()->fail_count)->toBe(1); // only the wrong-code attempt counts as a failure
 });
 
+it('accepts a code regardless of case, since codes are generated from an uppercase-only alphabet', function () {
+    $s = accessCodeScenario();
+    $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
+
+    $accessCode = app(VerifyCbtAccessCode::class)->handle($s['student'], $s['cbt'], ' '.mb_strtolower($issued['plaintext']).' ');
+
+    expect($accessCode->id)->toBe($issued['code']->id);
+});
+
 it('starts the attempt with a correct code, and activating it is recorded on the CBT\'s own history', function () {
     $s = accessCodeScenario();
     $plaintext = issueAccessCodePlaintext($s);
