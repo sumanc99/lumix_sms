@@ -61,10 +61,23 @@ it('refuses to regenerate or revoke a code that has already been activated', fun
     $s = accessCodeScenario();
     $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
     $attempt = CbtAttempt::factory()->create(['cbt_test_id' => $s['cbt']->id, 'student_id' => $s['student']->id]);
-    $issued['code']->activate($attempt, '127.0.0.1', 'test-agent');
+    $issued['code']->activate($attempt, '127.0.0.1', 'test-agent', $issued['plaintext']);
 
     expect(fn () => $issued['code']->fresh()->regenerate())->toThrow(DomainException::class)
         ->and(fn () => $issued['code']->fresh()->revoke($s['officer'], 'test'))->toThrow(DomainException::class);
+});
+
+it('refuses to activate a code that was rotated after it was checked but before activation ran', function () {
+    $s = accessCodeScenario();
+    $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
+    $attempt = CbtAttempt::factory()->create(['cbt_test_id' => $s['cbt']->id, 'student_id' => $s['student']->id]);
+
+    // simulates a concurrent retake resetting the code in the gap between
+    // VerifyCbtAccessCode's judgment and this activation
+    CbtAccessCode::find($issued['code']->id)->resetForRetake();
+
+    expect($issued['code']->activate($attempt, null, null, $issued['plaintext']))->toBeFalse()
+        ->and(CbtAccessCode::find($issued['code']->id)->status)->toBe(CbtAccessCode::ISSUED);
 });
 
 it('locks a code after too many wrong entries', function () {
@@ -159,15 +172,27 @@ it('bulk-issues a code per eligible registered student, skipping one already act
     $second = Student::factory()->create(['school_id' => $s['school']->id, 'department_id' => $s['course']->department_id]);
     CourseRegistration::factory()->approved()->create(['student_id' => $second->id, 'course_id' => $s['course']->id, 'academic_session_id' => $s['session']->id]);
 
-    $existing = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null)['code'];
+    $existingIssued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
     $attempt = CbtAttempt::factory()->create(['cbt_test_id' => $s['cbt']->id, 'student_id' => $s['student']->id]);
-    $existing->activate($attempt, null, null);
+    $existingIssued['code']->activate($attempt, null, null, $existingIssued['plaintext']);
 
     $sheet = app(IssueCbtAccessCodes::class)->handle($s['cbt'], $s['officer']);
 
     expect($sheet['rows'])->toHaveCount(1)
         ->and($sheet['rows'][0]['matric'])->toBe($second->matric_number)
         ->and(CbtAccessCode::where('student_id', $s['student']->id)->first()->status)->toBe(CbtAccessCode::ACTIVATED);
+});
+
+it('tops up a revoked code during bulk issuance, not just a missing one', function () {
+    $s = accessCodeScenario();
+    $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
+    $issued['code']->update(['status' => CbtAccessCode::REVOKED]);
+
+    $sheet = app(IssueCbtAccessCodes::class)->handle($s['cbt'], $s['officer']);
+
+    expect($sheet['rows'])->toHaveCount(1)
+        ->and($sheet['rows'][0]['matric'])->toBe($s['student']->matric_number)
+        ->and(CbtAccessCode::find($issued['code']->id)->status)->toBe(CbtAccessCode::ISSUED);
 });
 
 it('deletes every access code once the cbt closes', function () {
@@ -183,7 +208,7 @@ it('marks the code used once the attempt it unlocked is finalized', function () 
     $s = accessCodeScenario();
     $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
     $attempt = app(StartCbtAttempt::class)->handle($s['student'], $s['cbt']);
-    $issued['code']->activate($attempt, null, null);
+    $issued['code']->activate($attempt, null, null, $issued['plaintext']);
 
     $attempt->finalize();
 
@@ -196,7 +221,7 @@ it('resets the student\'s code to a brand new one when a retake is granted', fun
     $s = accessCodeScenario();
     $issued = CbtAccessCode::issueFor($s['cbt'], $s['student'], $s['officer'], null);
     $attempt = app(StartCbtAttempt::class)->handle($s['student'], $s['cbt']);
-    $issued['code']->activate($attempt, null, null);
+    $issued['code']->activate($attempt, null, null, $issued['plaintext']);
     $attempt->finalize();
 
     $newCode = $attempt->allowRetake($s['officer'], 'Power outage.');

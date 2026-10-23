@@ -82,11 +82,17 @@ class CbtController extends Controller
     {
         $student = $this->student($request);
         $test = $this->visibleCbt($student, $cbt);
+        $code = (string) $request->input('code', '');
 
         try {
-            $accessCode = $verifyCode->handle($student, $test, (string) $request->input('code', ''));
+            $accessCode = $verifyCode->handle($student, $test, $code);
             $attempt = $start->handle($student, $test, $request->ip(), $request->userAgent());
-            $accessCode->activate($attempt, $request->ip(), $request->userAgent());
+
+            // re-checked independently of the verify step above, since the code
+            // can be rotated (e.g. by a retake) in the gap between the two
+            if (! $accessCode->activate($attempt, $request->ip(), $request->userAgent(), $code)) {
+                throw new CbtAttemptException('code_already_used', 'This access code is no longer valid. Ask your Exam Officer for a new one.', 409);
+            }
         } catch (CbtAttemptException $exception) {
             return back()->withErrors(['cbt' => $exception->getMessage()]);
         }
@@ -133,8 +139,7 @@ class CbtController extends Controller
         // attempt with no access code at all never needed one in the first
         // place, so it keeps resuming freely.
         $needsCode = $status === 'in_progress'
-            && $attempt->accessCode !== null
-            && $attempt->accessCode->status !== CbtAccessCode::ACTIVATED;
+            && $attempt->accessCode?->status === CbtAccessCode::ISSUED;
 
         return [
             'id' => $cbt->id,

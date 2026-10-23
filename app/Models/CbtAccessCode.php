@@ -8,6 +8,8 @@ use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -36,6 +38,8 @@ class CbtAccessCode extends Model
      * has to regenerate it.
      */
     public const MAX_FAILURES = 5;
+
+    protected const ALREADY_ACTIVATED_MESSAGE = 'This code has already been used to start an attempt, so %s. Use "Reset session lock" or "Allow retake" instead.';
 
     protected $fillable = [
         'cbt_test_id',
@@ -116,29 +120,55 @@ class CbtAccessCode extends Model
     }
 
     /**
-     * Marks the code used by the attempt it just unlocked. A no-op (returns
-     * false) if another request already activated it first - the race is
-     * harmless since StartCbtAttempt's own unique constraint on (cbt_test_id,
-     * student_id) already guarantees both requests end up on the same attempt.
+     * Marks the code used by the attempt it just unlocked - but only after
+     * an independent, freshly-locked re-check of the submitted plaintext
+     * against whatever is currently in the database, rather than trusting
+     * VerifyCbtAccessCode's earlier judgment. That earlier check and this
+     * activation are necessarily two separate requests/transactions, and in
+     * between them the code can be rotated - most notably, an Exam Officer
+     * granting a retake (CbtAttempt::allowRetake()) resets it to a new one.
+     * Re-verifying here, right before the write, is what actually makes a
+     * stale code (one entered before, but activated after, a retake reset
+     * it) fail instead of silently unlocking the reopened attempt.
+     *
+     * Returns false - a no-op, no exception - when the code is already
+     * activated for this exact attempt (a harmless replayed/duplicate
+     * request), and when the fresh re-check fails for any other reason the
+     * caller should treat that as a refusal.
      */
-    public function activate(CbtAttempt $attempt, ?string $ip, ?string $userAgent): bool
+    public function activate(CbtAttempt $attempt, ?string $ip, ?string $userAgent, string $input): bool
     {
-        $updated = self::query()->whereKey($this->id)->where('status', self::ISSUED)->update([
-            'status' => self::ACTIVATED,
-            'attempt_id' => $attempt->id,
-            'activated_at' => now(),
-            'activated_ip' => $ip,
-            'activated_user_agent' => $userAgent ? mb_substr($userAgent, 0, 255) : null,
-        ]);
+        return DB::transaction(function () use ($attempt, $ip, $userAgent, $input): bool {
+            $fresh = self::query()->whereKey($this->id)->lockForUpdate()->first();
 
-        if ($updated) {
-            $this->cbtTest->recordEvent('access_code_activated', null, null, null, null, [
-                'student_id' => $this->student_id,
-                'cbt_access_code_id' => $this->id,
+            if ($fresh === null) {
+                return false;
+            }
+
+            if ($fresh->status !== self::ISSUED) {
+                // already activated/used - fine only if it was this exact attempt (a harmless repeat)
+                return $fresh->attempt_id === $attempt->id;
+            }
+
+            if (! $fresh->isCorrect($input)) {
+                return false;
+            }
+
+            $fresh->update([
+                'status' => self::ACTIVATED,
+                'attempt_id' => $attempt->id,
+                'activated_at' => now(),
+                'activated_ip' => $ip,
+                'activated_user_agent' => $userAgent ? mb_substr($userAgent, 0, 255) : null,
             ]);
-        }
 
-        return (bool) $updated;
+            $fresh->cbtTest->recordEvent('access_code_activated', null, null, null, null, [
+                'student_id' => $fresh->student_id,
+                'cbt_access_code_id' => $fresh->id,
+            ]);
+
+            return true;
+        });
     }
 
     /**
@@ -164,15 +194,31 @@ class CbtAccessCode extends Model
      * One usable code per student for a live CBT: creates it if the student
      * has none yet, or - if their existing one has not been activated -
      * gives them a fresh plaintext without touching an already-used code.
+     * Safe to call concurrently for the same student (e.g. two overlapping
+     * bulk-issue runs, or a bulk-issue racing a retake's own issueFor()
+     * fallback): a losing insert is retried against the row the winner just
+     * created, instead of surfacing a unique-constraint violation.
      *
      * @return array{code: self, plaintext: string}|null null if the student
      *                                                   already has an activated/used code (nothing to do)
      */
     public static function issueFor(CbtTest $cbt, Student $student, User $by, ?CarbonInterface $expiresAt): ?array
     {
+        try {
+            return self::issueOrTopUp($cbt, $student, $by, $expiresAt);
+        } catch (UniqueConstraintViolationException) {
+            return self::issueOrTopUp($cbt, $student, $by, $expiresAt);
+        }
+    }
+
+    /**
+     * @return array{code: self, plaintext: string}|null
+     */
+    protected static function issueOrTopUp(CbtTest $cbt, Student $student, User $by, ?CarbonInterface $expiresAt): ?array
+    {
         $existing = self::query()->where('cbt_test_id', $cbt->id)->where('student_id', $student->id)->first();
 
-        if ($existing !== null && $existing->status !== self::ISSUED) {
+        if ($existing !== null && in_array($existing->status, [self::ACTIVATED, self::USED], true)) {
             return null;
         }
 
@@ -183,16 +229,10 @@ class CbtAccessCode extends Model
             'student_id' => $student->id,
         ]);
 
-        $accessCode->fill([
-            'code_hash' => Hash::make($plaintext),
-            'status' => self::ISSUED,
+        $accessCode->fill(self::freshlyIssuedAttributes($plaintext) + [
             'issued_by' => $by->id,
             'issued_at' => now(),
             'expires_at' => $expiresAt,
-            'fail_count' => 0,
-            'revoked_by' => null,
-            'revoked_at' => null,
-            'revoke_reason' => null,
         ])->save();
 
         return ['code' => $accessCode, 'plaintext' => $plaintext];
@@ -206,19 +246,11 @@ class CbtAccessCode extends Model
     public function regenerate(): string
     {
         if ($this->status !== self::ISSUED && $this->status !== self::REVOKED) {
-            throw new DomainException('This code has already been used to start an attempt, so it cannot be regenerated. Use "Reset session lock" or "Allow retake" instead.');
+            throw new DomainException(sprintf(self::ALREADY_ACTIVATED_MESSAGE, 'it cannot be regenerated'));
         }
 
         $plaintext = self::generatePlaintext();
-
-        $this->update([
-            'code_hash' => Hash::make($plaintext),
-            'status' => self::ISSUED,
-            'fail_count' => 0,
-            'revoked_by' => null,
-            'revoked_at' => null,
-            'revoke_reason' => null,
-        ]);
+        $this->update(self::freshlyIssuedAttributes($plaintext));
 
         return $plaintext;
     }
@@ -234,17 +266,11 @@ class CbtAccessCode extends Model
     {
         $plaintext = self::generatePlaintext();
 
-        $this->update([
-            'code_hash' => Hash::make($plaintext),
-            'status' => self::ISSUED,
+        $this->update(self::freshlyIssuedAttributes($plaintext) + [
             'activated_at' => null,
             'activated_ip' => null,
             'activated_user_agent' => null,
             'used_at' => null,
-            'fail_count' => 0,
-            'revoked_by' => null,
-            'revoked_at' => null,
-            'revoke_reason' => null,
         ]);
 
         return $plaintext;
@@ -257,7 +283,7 @@ class CbtAccessCode extends Model
     public function revoke(User $by, string $reason): void
     {
         if ($this->status === self::ACTIVATED || $this->status === self::USED) {
-            throw new DomainException('This code has already been used to start an attempt, so revoking it now would not stop that attempt. Use "Reset session lock" or "Allow retake" instead.');
+            throw new DomainException(sprintf(self::ALREADY_ACTIVATED_MESSAGE, 'revoking it now would not stop that attempt'));
         }
 
         $this->update([
@@ -266,5 +292,25 @@ class CbtAccessCode extends Model
             'revoked_at' => now(),
             'revoke_reason' => $reason,
         ]);
+    }
+
+    /**
+     * The fields that make this row read as a fresh, usable code: a new
+     * hash, reset to issued, failure count and any revocation cleared.
+     * Shared by first issuance, regeneration and a retake's reset, so the
+     * three can never quietly drift into producing different "issued" states.
+     *
+     * @return array<string, mixed>
+     */
+    protected static function freshlyIssuedAttributes(string $plaintext): array
+    {
+        return [
+            'code_hash' => Hash::make($plaintext),
+            'status' => self::ISSUED,
+            'fail_count' => 0,
+            'revoked_by' => null,
+            'revoked_at' => null,
+            'revoke_reason' => null,
+        ];
     }
 }
