@@ -163,7 +163,17 @@ trait HasStudentElectiveManagement
             ->whereIn('academic_session_id', $sessionIds)
             ->whereHas('course', fn ($query) => $query->where('is_elective', true))
             ->with(['course', 'academicSession'])
+            ->withExists('assessmentResults')
             ->get();
+    }
+
+    /**
+     * An elective with marks recorded can't be removed or swapped, since its
+     * marks would be deleted with it - so it's shown, but can't be picked.
+     */
+    protected function electiveHasMarks(int|string|null $registrationId): bool
+    {
+        return (bool) $this->getCurrentElectives()->firstWhere('id', (int) $registrationId)?->assessment_results_exists;
     }
 
     /**
@@ -251,9 +261,11 @@ trait HasStudentElectiveManagement
                     ->options(fn (): array => $this->getCurrentElectives()
                         ->mapWithKeys(fn (CourseRegistration $registration): array => [
                             $registration->id => "{$registration->course->code} — {$registration->course->title}".
-                                ($registration->academicSession->semester ? ' ('.ucfirst($registration->academicSession->semester).' Semester)' : ''),
+                                ($registration->academicSession->semester ? ' ('.ucfirst($registration->academicSession->semester).' Semester)' : '').
+                                ($registration->assessment_results_exists ? ' — marks recorded' : ''),
                         ])
                         ->all())
+                    ->disableOptionWhen(fn (string $value): bool => $this->electiveHasMarks($value))
                     ->required(),
                 Select::make('course_id')
                     ->label('New elective')
@@ -285,6 +297,12 @@ trait HasStudentElectiveManagement
 
                 if (! $student || ! $registration || ! $newCourse) {
                     Notification::make()->warning()->title('Could not change elective')->send();
+
+                    return;
+                }
+
+                if ($registration->assessment_results_exists) {
+                    Notification::make()->danger()->title('Could not change elective')->body(CourseRegistration::HAS_MARKS_MESSAGE)->send();
 
                     return;
                 }
@@ -324,9 +342,11 @@ trait HasStudentElectiveManagement
                     ->options(fn (): array => $this->getCurrentElectives()
                         ->mapWithKeys(fn (CourseRegistration $registration): array => [
                             $registration->id => "{$registration->course->code} — {$registration->course->title}".
-                                ($registration->academicSession->semester ? ' ('.ucfirst($registration->academicSession->semester).' Semester)' : ''),
+                                ($registration->academicSession->semester ? ' ('.ucfirst($registration->academicSession->semester).' Semester)' : '').
+                                ($registration->assessment_results_exists ? ' — marks recorded' : ''),
                         ])
                         ->all())
+                    ->disableOptionWhen(fn (string $value): bool => $this->electiveHasMarks($value))
                     ->required(),
             ])
             ->requiresConfirmation()
@@ -337,6 +357,12 @@ trait HasStudentElectiveManagement
 
                 if (! $student || ! $registration) {
                     Notification::make()->warning()->title('Could not remove elective')->send();
+
+                    return;
+                }
+
+                if ($registration->assessment_results_exists) {
+                    Notification::make()->danger()->title('Could not remove that elective')->body(CourseRegistration::HAS_MARKS_MESSAGE)->send();
 
                     return;
                 }

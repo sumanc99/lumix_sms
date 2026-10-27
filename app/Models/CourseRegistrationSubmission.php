@@ -398,7 +398,8 @@ class CourseRegistrationSubmission extends Model
      * added it and whatever its status - the counterpart to
      * addApprovedElective(), for when the student changes their mind.
      * Core courses are never removed this way; they follow the department,
-     * not a staff pick.
+     * not a staff pick. Nor is an elective that already has marks, since
+     * they would be deleted with it.
      */
     public function removeApprovedElective(CourseRegistration $registration): bool
     {
@@ -407,6 +408,10 @@ class CourseRegistrationSubmission extends Model
         }
 
         if (! $registration->course->is_elective) {
+            return false;
+        }
+
+        if ($registration->hasRecordedMarks()) {
             return false;
         }
 

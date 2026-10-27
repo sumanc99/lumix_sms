@@ -49,11 +49,9 @@ class CoursesTable
             ])
             ->recordActions([
                 EditAction::make(),
-                // TEMPORARY: normally hidden once a course has any registrations,
-                // since deleting it cascades through them (and any CBTs/results) too -
-                // re-add `->hidden(fn (Course $record): bool => $record->registrations()->exists())`
-                // once the one-off cleanup this was enabled for is done.
-                DeleteAction::make(),
+                // the policy refuses a course with registrations; show why instead of hiding it
+                DeleteAction::make()
+                    ->authorizationTooltip(),
             ]);
     }
 }

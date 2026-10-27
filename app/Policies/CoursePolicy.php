@@ -5,9 +5,12 @@ namespace App\Policies;
 use App\Models\Course;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class CoursePolicy
 {
+    public const HAS_REGISTRATIONS_MESSAGE = 'Students are registered for this course, so it can\'t be deleted. Deleting it would also delete their registrations and any marks recorded for them.';
+
     /**
      * Courses are read-only everywhere they're exposed:
      *
@@ -51,9 +54,21 @@ class CoursePolicy
         return $this->canManage($user, $course);
     }
 
-    public function delete(User|Student $user, Course $course): bool
+    /**
+     * Deleting a course cascades through its registrations and every mark
+     * recorded against them, so a course anyone has registered for is kept.
+     */
+    public function delete(User|Student $user, Course $course): Response
     {
-        return $this->canManage($user, $course);
+        if (! $this->canManage($user, $course)) {
+            return Response::deny();
+        }
+
+        if ($course->registrations()->exists()) {
+            return Response::deny(self::HAS_REGISTRATIONS_MESSAGE);
+        }
+
+        return Response::allow();
     }
 
     public function deleteAny(User|Student $user): bool

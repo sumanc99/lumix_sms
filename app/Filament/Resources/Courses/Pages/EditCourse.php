@@ -27,11 +27,9 @@ class EditCourse extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            // TEMPORARY: normally hidden once the course has any registrations,
-            // since deleting it cascades through them (and any CBTs/results) too -
-            // re-add `->hidden(fn (): bool => $this->getRecord()->registrations()->exists())`
-            // once the one-off cleanup this was enabled for is done.
+            // the policy refuses a course with registrations; show why instead of hiding it
             DeleteAction::make()
+                ->authorizationTooltip()
                 ->before(function (): void {
                     $this->deleteRedirectUrl = $this->listUrl();
                 })
