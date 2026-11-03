@@ -77,8 +77,8 @@ class CourseRegistrationSubmission extends Model
     }
 
     /**
-     * Allocates core courses to every student of a department (optionally
-     * just one level) for a session. Lists that are already submitted or
+     * Allocates core courses to every active student of a department
+     * (optionally just one level) for a session. Lists that are already submitted or
      * approved are left alone.
      *
      * @return array{students: int, courses: int}
@@ -89,6 +89,7 @@ class CourseRegistrationSubmission extends Model
             ->where('school_id', $department->school_id)
             ->where('department_id', $department->id)
             ->whereNotNull('level')
+            ->where('academic_status', Student::ACTIVE)
             ->when($levelCode !== null, fn (Builder $query) => $query->where('level', $levelCode))
             ->get();
 
@@ -111,7 +112,7 @@ class CourseRegistrationSubmission extends Model
     }
 
     /**
-     * The Admin's one-click path: for every student of a department (optionally
+     * The Admin's one-click path: for every active student of a department (optionally
      * one level), registers and immediately approves their department's core
      * courses at their level this semester - with no submit or separate
      * review step. Electives are not included; the caller is the approval.
@@ -129,6 +130,7 @@ class CourseRegistrationSubmission extends Model
             ->where('school_id', $department->school_id)
             ->where('department_id', $department->id)
             ->whereNotNull('level')
+            ->where('academic_status', Student::ACTIVE)
             ->when($levelCode !== null, fn (Builder $query) => $query->where('level', $levelCode))
             ->get();
 
@@ -254,7 +256,8 @@ class CourseRegistrationSubmission extends Model
 
         $student = $this->student;
 
-        if (blank($student->level)) {
+        // graduated or withdrawn students get nothing allocated
+        if (blank($student->level) || ! $student->isActive()) {
             return 0;
         }
 
@@ -296,7 +299,8 @@ class CourseRegistrationSubmission extends Model
 
         $student = $this->student;
 
-        if (blank($student->level)) {
+        // graduated or withdrawn students get nothing allocated
+        if (blank($student->level) || ! $student->isActive()) {
             return 0;
         }
 

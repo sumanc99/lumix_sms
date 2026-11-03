@@ -20,9 +20,38 @@ class Student extends Authenticatable implements FilamentUser
 {
     use HasFactory, Notifiable;
 
+    public const ACTIVE = 'active';
+
+    public const GRADUATED = 'graduated';
+
+    public const WITHDRAWN = 'withdrawn';
+
+    /**
+     * Whether a student is still studying, keyed by the value stored on
+     * academic_status. Only active students get core courses allocated.
+     */
+    public const ACADEMIC_STATUSES = [
+        self::ACTIVE => 'Active',
+        self::GRADUATED => 'Graduated',
+        self::WITHDRAWN => 'Withdrawn',
+    ];
+
+    /**
+     * Why the next level change is made, written to its level-history row
+     * (with promotionDecisionId when a promotion makes it). Not stored on the
+     * student; cleared once the row is written.
+     */
+    public ?string $levelChangeReason = null;
+
+    public ?int $levelChangePromotionDecisionId = null;
+
     protected $fillable = [
         'school_id', 'department_id', 'matric_number', 'name',
-        'email', 'password', 'level',
+        'email', 'password', 'level', 'entry_level_code', 'entry_academic_year', 'academic_status',
+    ];
+
+    protected $attributes = [
+        'academic_status' => self::ACTIVE,
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -55,6 +84,19 @@ class Student extends Authenticatable implements FilamentUser
             ->where('department_id', $departmentId);
     }
 
+    /**
+     * "2023/2024": two consecutive years, the same way sessions write their
+     * academic year.
+     */
+    public static function isAcademicYear(string $value): bool
+    {
+        if (! preg_match('/^(\d{4})\/(\d{4})$/', $value, $years)) {
+            return false;
+        }
+
+        return (int) $years[2] === (int) $years[1] + 1;
+    }
+
     public function school(): BelongsTo
     {
         return $this->belongsTo(School::class);
@@ -68,6 +110,16 @@ class Student extends Authenticatable implements FilamentUser
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    public function levelHistories(): HasMany
+    {
+        return $this->hasMany(StudentLevelHistory::class);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->academic_status === self::ACTIVE;
     }
 
     public function courseRegistrations(): HasMany

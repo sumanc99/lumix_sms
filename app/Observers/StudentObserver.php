@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\AcademicSession;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Student;
+use App\Models\StudentLevelHistory;
 use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\Auth;
@@ -19,17 +20,38 @@ use Illuminate\Support\Facades\Auth;
  * submitting it for review. Only draft or rejected lists are touched; a list
  * already submitted and awaiting review is left as it is. Nothing happens
  * without a signed-in Admin or Exam Officer (e.g. a seeder or factory
- * creating students directly).
+ * creating students directly). Students who are not active (graduated or
+ * withdrawn) get nothing allocated.
+ *
+ * Every level set or change, from anywhere, is also written to
+ * student_level_histories.
  */
 class StudentObserver
 {
-    public function saved(Student $student): void
+    public function created(Student $student): void
     {
-        if (blank($student->level) || $student->department_id === null) {
-            return;
+        if (filled($student->level)) {
+            $this->levelSet($student, null);
         }
+    }
 
-        if (! $student->wasRecentlyCreated && ! $student->wasChanged('level')) {
+    /**
+     * Not saved(): wasRecentlyCreated stays true on the instance after it is
+     * created, so a later save of the same object would look like a new
+     * student. updated() only runs for real updates.
+     */
+    public function updated(Student $student): void
+    {
+        if ($student->wasChanged('level')) {
+            $this->levelSet($student, $student->getOriginal('level'));
+        }
+    }
+
+    private function levelSet(Student $student, ?string $from): void
+    {
+        $this->recordLevelChange($student, $from);
+
+        if (blank($student->level) || $student->department_id === null || ! $student->isActive()) {
             return;
         }
 
@@ -46,6 +68,27 @@ class StudentObserver
         foreach (array_filter([$current, $current->siblingSemester()]) as $session) {
             $this->allocate($student, $session);
         }
+    }
+
+    private function recordLevelChange(Student $student, ?string $from): void
+    {
+        $user = Auth::guard('web')->user();
+
+        StudentLevelHistory::create([
+            'school_id' => $student->school_id,
+            'student_id' => $student->id,
+            'from_level_code' => $from,
+            'to_level_code' => $student->level,
+            'academic_year' => AcademicSession::currentFor($student->school_id)?->academic_year,
+            'promotion_decision_id' => $student->levelChangePromotionDecisionId,
+            'changed_by' => $user instanceof User ? $user->name : 'System',
+            'user_id' => $user instanceof User ? $user->id : null,
+            'reason' => $student->levelChangeReason,
+            'changed_at' => now(),
+        ]);
+
+        $student->levelChangeReason = null;
+        $student->levelChangePromotionDecisionId = null;
     }
 
     private function allocate(Student $student, AcademicSession $session): void

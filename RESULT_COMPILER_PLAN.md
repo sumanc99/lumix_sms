@@ -69,13 +69,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Phase 1 – prerequisites (remaining releases)
 
-### Release B2 – student fields and level history
-- `students.entry_level_code`, `entry_academic_year`, `academic_status` (active | graduated | withdrawn).
-- `student_level_histories` (student, from, to, academic_year, promotion_decision_id nullable, changed_by, reason);
-  `StudentObserver` writes a row on every level change.
-- No automatic core-course allocation for students who aren't active.
-- Student form: entry level, entry year, status.
-
 ### Release B3 – progression paths
 - `progression_paths` (school, name, programme_type, semesters_per_year = 2),
   `progression_path_levels` (path, school, level_code, position, is_final), `departments.progression_path_id`.
@@ -192,6 +185,8 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Phase 5 – promotion
 
+- Add the foreign key `student_level_histories.promotion_decision_id` → `promotion_decisions` (column exists since B2;
+  set `$student->levelChangePromotionDecisionId` / `levelChangeReason` before changing the level).
 - `promotion_decisions` (unique student + academic_year; policy version, recommended outcome,
   criteria_report, final outcome, override reason, status recommended|approved|rejected|applied|superseded).
 - Evaluate when every semester of the year is finalized; outstanding = failed with no later pass (by repeat

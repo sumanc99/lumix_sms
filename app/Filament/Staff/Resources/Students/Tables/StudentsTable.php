@@ -3,10 +3,12 @@
 namespace App\Filament\Staff\Resources\Students\Tables;
 
 use App\Filament\Resources\Concerns\ProgrammeMismatchWarning;
+use App\Models\Student;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -24,9 +26,17 @@ class StudentsTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
+                TextColumn::make('academic_status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => Student::ACADEMIC_STATUSES[$state] ?? $state)
+                    ->color(fn (string $state): string => $state === Student::ACTIVE ? 'success' : 'gray'),
                 ProgrammeMismatchWarning::column("This student's level is set up for the other programme (Degree or Diploma) than their department."),
             ])
             ->filters([
+                SelectFilter::make('academic_status')
+                    ->label('Status')
+                    ->options(Student::ACADEMIC_STATUSES),
                 ProgrammeMismatchWarning::filter(),
             ])
             ->recordActions([
