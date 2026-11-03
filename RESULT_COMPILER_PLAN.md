@@ -18,8 +18,8 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Waiting on someone else
 
-- **Production, after deploying Release A** (migrations + backfill), for every school:
-  1. `php artisan migrate --force`
+- **Production backfill** (Release A migrations already ran on production), for every school:
+  1. (done) migrations
   2. `php artisan lumix:set-level-programme-types <school id|slug> --map="100L,200L,300L,400L,500L=degree" --map="D1,D2,D3=diploma" --dry-run`
   3. Same with `--by="Name"` instead of `--dry-run`; output must not end with "still have no programme type".
   Release C can't ship until no level anywhere is empty.
@@ -68,23 +68,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 - HND later is configuration-only only if it shares the Diploma rules.
 
 ## Phase 1 – prerequisites (remaining releases)
-
-### Release B1 – levels screens and ranking fix
-- Level model: `PROGRAMME_TYPES` constant, `programme_type` fillable.
-- Level form: programme type required on create, and on edit when empty (can't save without it).
-  Levels list: programme-type column, "Not set" warning badge, filter.
-- Refuse changing programme type of a level in use (students, courses, registrations; paths once B3 exists),
-  with a message. Setting it where it's empty is allowed. UI changes write `level_programme_type_changes`
-  with `source = admin`, `user_id`, `changed_by` = user's name.
-- `CourseRegistrationSubmission::levelRanks()` / `eligibleCourses()` / `createRegistration()`: rank only
-  levels whose programme type equals the student's department's. If the student's own level isn't among
-  them (unset or mismatched), use only their own level and `is_carryover = false`. Never compare Degree
-  with Diploma.
-- Warning badge + filter "Programme mismatch" on Students lists (level type ≠ department type) and Courses
-  lists (level type ≠ course programme type), both panels. Warning only.
-- `Level::isInUse()` also counts registrations.
-- Tests: form rule is covered by model/policy-level tests (no Filament tests); refusal for in-use levels;
-  levelRanks never mixes Degree and Diploma; unset level → own level only; mismatch detection.
 
 ### Release B2 – student fields and level history
 - `students.entry_level_code`, `entry_academic_year`, `academic_status` (active | graduated | withdrawn).

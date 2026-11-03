@@ -9,7 +9,9 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class LevelsTable
 {
@@ -22,6 +24,17 @@ class LevelsTable
                     ->searchable(),
                 TextColumn::make('code')
                     ->searchable(),
+                TextColumn::make('programme_type')
+                    ->label('Programme')
+                    ->badge()
+                    // an empty type still shows, as a warning badge
+                    ->default('none')
+                    ->formatStateUsing(fn (?string $state): string => Level::PROGRAMME_TYPES[$state] ?? 'Not set')
+                    ->color(fn (?string $state): string => match ($state) {
+                        'degree' => 'info',
+                        'diploma' => 'warning',
+                        default => 'danger',
+                    }),
                 TextColumn::make('sort_order')
                     ->label('Order')
                     ->sortable(),
@@ -35,7 +48,14 @@ class LevelsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                //
+                SelectFilter::make('programme_type')
+                    ->label('Programme')
+                    ->options(Level::PROGRAMME_TYPES + ['none' => 'Not set'])
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        null, '' => $query,
+                        'none' => $query->whereNull('programme_type'),
+                        default => $query->where('programme_type', $data['value']),
+                    }),
             ])
             ->recordActions([
                 EditAction::make(),
@@ -53,8 +73,8 @@ class LevelsTable
     }
 
     /**
-     * A level that students or courses still use cannot be deleted, otherwise
-     * they would be left with a level that no longer exists.
+     * A level that students, courses or registrations still use cannot be
+     * deleted, otherwise they would be left with a level that no longer exists.
      */
     public static function haltIfInUse(Level $level, DeleteAction|DeleteBulkAction $action): void
     {
@@ -65,7 +85,7 @@ class LevelsTable
         Notification::make()
             ->danger()
             ->title('Cannot delete '.$level->name)
-            ->body('Students or courses are still assigned to this level.')
+            ->body('Students, courses or course registrations still use this level.')
             ->send();
 
         $action->cancel();

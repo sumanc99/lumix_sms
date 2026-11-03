@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Levels\Schemas;
 
+use App\Models\Level;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\Rules\Unique;
@@ -33,6 +35,15 @@ class LevelForm
                         ignoreRecord: true,
                         modifyRuleUsing: fn (Unique $rule) => $rule->where('school_id', auth()->user()->school_id),
                     ),
+                Select::make('programme_type')
+                    ->label('Programme type')
+                    ->options(Level::PROGRAMME_TYPES)
+                    ->required()
+                    // once students, courses or registrations use the level, its type is fixed
+                    ->disabled(fn (?Level $record): bool => $record !== null && filled($record->programme_type) && $record->isInUse())
+                    ->helperText(fn (?Level $record): string => $record !== null && filled($record->programme_type) && $record->isInUse()
+                        ? Level::PROGRAMME_TYPE_IN_USE_MESSAGE
+                        : 'Degree and Diploma levels are kept apart: a student only takes carryover courses from levels of their own programme.'),
                 TextInput::make('sort_order')
                     ->numeric()
                     ->integer()

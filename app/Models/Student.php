@@ -6,9 +6,11 @@ use App\Observers\StudentObserver;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Validation\Rules\Unique;
@@ -89,6 +91,63 @@ class Student extends Authenticatable implements FilamentUser
     public function hasActiveAccount(): bool
     {
         return $this->school?->is_active !== false;
+    }
+
+    /**
+     * Adds the programme types of the student's level and department as
+     * level_programme_type and department_programme_type, so lists can show
+     * hasProgrammeMismatch() without a query per row.
+     *
+     * @param  Builder<Student>  $query
+     */
+    public function scopeWithProgrammeTypes(Builder $query): void
+    {
+        $query->addSelect([
+            'level_programme_type' => Level::query()
+                ->select('programme_type')
+                ->whereColumn('levels.school_id', 'students.school_id')
+                ->whereColumn('levels.code', 'students.level')
+                ->limit(1),
+            'department_programme_type' => Department::query()
+                ->select('programme_type')
+                ->whereColumn('departments.id', 'students.department_id')
+                ->limit(1),
+        ]);
+    }
+
+    /**
+     * Students whose level is typed for one programme while their department
+     * is in the other. Only a warning: nothing is blocked because of it.
+     *
+     * @param  Builder<Student>  $query
+     */
+    public function scopeWithProgrammeMismatch(Builder $query): void
+    {
+        $query->whereExists(fn (QueryBuilder $mismatch) => $mismatch
+            ->selectRaw('1')
+            ->from('levels')
+            ->crossJoin('departments')
+            ->whereColumn('levels.school_id', 'students.school_id')
+            ->whereColumn('levels.code', 'students.level')
+            ->whereColumn('departments.id', 'students.department_id')
+            ->whereColumn('levels.programme_type', '<>', 'departments.programme_type'));
+    }
+
+    /**
+     * True when both the level and the department have a programme type and
+     * they differ. Uses the values added by withProgrammeTypes() when present.
+     */
+    public function hasProgrammeMismatch(): bool
+    {
+        $levelType = array_key_exists('level_programme_type', $this->attributes)
+            ? $this->attributes['level_programme_type']
+            : Level::query()->where('school_id', $this->school_id)->where('code', $this->level)->value('programme_type');
+
+        $departmentType = array_key_exists('department_programme_type', $this->attributes)
+            ? $this->attributes['department_programme_type']
+            : Department::query()->whereKey($this->department_id)->value('programme_type');
+
+        return filled($levelType) && filled($departmentType) && $levelType !== $departmentType;
     }
 
     public function canAccessPanel(Panel $panel): bool

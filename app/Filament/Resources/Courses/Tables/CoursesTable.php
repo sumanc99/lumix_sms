@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Courses\Tables;
 
+use App\Filament\Resources\Concerns\ProgrammeMismatchWarning;
 use App\Models\Course;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -9,12 +10,14 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class CoursesTable
 {
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withLevelProgrammeType())
             ->defaultSort('code')
             ->columns([
                 TextColumn::make('code')
@@ -39,6 +42,7 @@ class CoursesTable
                 IconColumn::make('is_elective')
                     ->label('Elective')
                     ->boolean(),
+                ProgrammeMismatchWarning::column("This course's level is set up for the other programme (Degree or Diploma) than the course."),
             ])
             ->filters([
                 SelectFilter::make('semester')
@@ -46,6 +50,7 @@ class CoursesTable
                 SelectFilter::make('programme_type')
                     ->label('Programme')
                     ->options(Course::PROGRAMME_TYPES),
+                ProgrammeMismatchWarning::filter(),
             ])
             ->recordActions([
                 EditAction::make(),

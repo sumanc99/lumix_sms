@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Levels\Pages;
 
+use App\Actions\ChangeLevelProgrammeType;
 use App\Actions\GenerateSpreadsheetTemplateXlsx;
 use App\Filament\Resources\Concerns\ImportsSpreadsheetRows;
 use App\Filament\Resources\Levels\LevelResource;
@@ -9,11 +10,13 @@ use App\Models\Level;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -64,13 +67,17 @@ class BulkCreateLevels extends Page
                             ->maxLength(20)
                             ->alphaDash()
                             ->helperText('Short value saved on each student, e.g. "100L". Cannot be changed later.'),
+                        Select::make('programme_type')
+                            ->label('Programme type')
+                            ->options(Level::PROGRAMME_TYPES)
+                            ->required(),
                         TextInput::make('sort_order')
                             ->numeric()->integer()->minValue(0)->default(0)
                             ->helperText('Lower numbers appear first.'),
                     ])
                     ->addActionLabel('Add another level')
                     ->defaultItems(1)
-                    ->columns(3),
+                    ->columns(4),
             ])
             ->statePath('data');
     }
@@ -85,12 +92,13 @@ class BulkCreateLevels extends Page
                 ->action(function () {
                     $path = app(GenerateSpreadsheetTemplateXlsx::class)->handle(
                         'Levels',
-                        ['Name', 'Code', 'Sort Order'],
+                        ['Name', 'Code', 'Programme Type', 'Sort Order'],
                         [
                             'How to fill in the Levels sheet',
                             'One level per row, starting on row 2. Do not change the column headings.',
                             'Name: required, e.g. "100 Level". Shown to users.',
                             'Code: required, e.g. "100L". This is the short value saved on each student and course; it cannot be changed after the level is created.',
+                            'Programme Type: required, Degree or Diploma. Degree and Diploma levels are kept apart, so a student only takes carryover courses from levels of their own programme.',
                             'Sort Order: optional whole number, 0 or more. Lower numbers appear first. Leave blank for 0.',
                             'Name and Code must each be unique within this school.',
                         ],
@@ -110,7 +118,7 @@ class BulkCreateLevels extends Page
                 ->schema([
                     FileUpload::make('file')
                         ->label('CSV or Excel file')
-                        ->helperText('Columns: name, code, sort_order (optional)')
+                        ->helperText('Columns: name, code, programme_type (Degree or Diploma), sort_order (optional)')
                         ->acceptedFileTypes([
                             'text/csv',
                             'text/plain',
@@ -130,6 +138,7 @@ class BulkCreateLevels extends Page
                     $this->createLevels(array_map(fn (array $row): array => [
                         'name' => $row['name'] ?? '',
                         'code' => $row['code'] ?? '',
+                        'programme_type' => $row['programme_type'] ?? '',
                         'sort_order' => $row['sort_order'] ?? '0',
                     ], $rows));
                 }),
@@ -149,7 +158,7 @@ class BulkCreateLevels extends Page
     }
 
     /**
-     * @param  array<int, array{name?: string, code?: string, sort_order?: int|string|null}>  $rows
+     * @param  array<int, array{name?: string, code?: string, programme_type?: string|null, sort_order?: int|string|null}>  $rows
      */
     protected function createLevels(array $rows): void
     {
@@ -164,6 +173,7 @@ class BulkCreateLevels extends Page
             $rowNumber = $index + 1;
             $name = trim((string) ($row['name'] ?? ''));
             $code = trim((string) ($row['code'] ?? ''));
+            $programmeType = Str::lower(trim((string) ($row['programme_type'] ?? '')));
             $sortOrder = trim((string) ($row['sort_order'] ?? ''));
             $sortOrder = $sortOrder === '' ? 0 : (int) $sortOrder;
 
@@ -175,6 +185,12 @@ class BulkCreateLevels extends Page
 
             if (! preg_match('/^[A-Za-z0-9_-]+$/', $code)) {
                 $failed[] = "Row {$rowNumber} ({$code}): code may only contain letters, numbers, dashes and underscores.";
+
+                continue;
+            }
+
+            if (! array_key_exists($programmeType, Level::PROGRAMME_TYPES)) {
+                $failed[] = "Row {$rowNumber} ({$code}): programme type must be Degree or Diploma.";
 
                 continue;
             }
@@ -195,12 +211,17 @@ class BulkCreateLevels extends Page
             }
 
             try {
-                Level::create([
-                    'school_id' => $schoolId,
-                    'name' => $name,
-                    'code' => $code,
-                    'sort_order' => $sortOrder,
-                ]);
+                DB::transaction(function () use ($schoolId, $name, $code, $sortOrder, $programmeType): void {
+                    $level = Level::create([
+                        'school_id' => $schoolId,
+                        'name' => $name,
+                        'code' => $code,
+                        'sort_order' => $sortOrder,
+                    ]);
+
+                    // recorded with who chose it, like a single new level
+                    app(ChangeLevelProgrammeType::class)->handle($level, $programmeType, auth()->user());
+                });
             } catch (Throwable) {
                 $failed[] = "Row {$rowNumber} ({$code}): could not be created.";
 

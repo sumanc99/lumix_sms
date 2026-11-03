@@ -2,17 +2,20 @@
 
 namespace App\Filament\Staff\Resources\Students\Tables;
 
+use App\Filament\Resources\Concerns\ProgrammeMismatchWarning;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class StudentsTable
 {
     public static function configure(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withProgrammeTypes())
             ->columns([
                 TextColumn::make('matric_number')
                     ->searchable(),
@@ -21,9 +24,10 @@ class StudentsTable
                 TextColumn::make('email')
                     ->label('Email address')
                     ->searchable(),
+                ProgrammeMismatchWarning::column("This student's level is set up for the other programme (Degree or Diploma) than their department."),
             ])
             ->filters([
-                //
+                ProgrammeMismatchWarning::filter(),
             ])
             ->recordActions([
                 EditAction::make(),

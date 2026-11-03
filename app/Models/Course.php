@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class Course extends Model
 {
@@ -106,6 +107,52 @@ class Course extends Model
             ->where(fn (Builder $query) => $query
                 ->whereNotNull('department_id')
                 ->orWhere(fn (Builder $query) => $query->facultyElectives()->whereHas('eligibleDepartments', $listsDepartment)));
+    }
+
+    /**
+     * Adds the programme type of the course's level as level_programme_type,
+     * so lists can show hasProgrammeMismatch() without a query per row.
+     *
+     * @param  Builder<Course>  $query
+     */
+    public function scopeWithLevelProgrammeType(Builder $query): void
+    {
+        $query->addSelect([
+            'level_programme_type' => Level::query()
+                ->select('programme_type')
+                ->whereColumn('levels.school_id', 'courses.school_id')
+                ->whereColumn('levels.code', 'courses.level_code')
+                ->limit(1),
+        ]);
+    }
+
+    /**
+     * Courses whose level is typed for one programme while the course belongs
+     * to the other. Only a warning: nothing is blocked because of it.
+     *
+     * @param  Builder<Course>  $query
+     */
+    public function scopeWithProgrammeMismatch(Builder $query): void
+    {
+        $query->whereExists(fn (QueryBuilder $mismatch) => $mismatch
+            ->selectRaw('1')
+            ->from('levels')
+            ->whereColumn('levels.school_id', 'courses.school_id')
+            ->whereColumn('levels.code', 'courses.level_code')
+            ->whereColumn('levels.programme_type', '<>', 'courses.programme_type'));
+    }
+
+    /**
+     * True when both the course and its level have a programme type and they
+     * differ. Uses the value added by withLevelProgrammeType() when present.
+     */
+    public function hasProgrammeMismatch(): bool
+    {
+        $levelType = array_key_exists('level_programme_type', $this->attributes)
+            ? $this->attributes['level_programme_type']
+            : Level::query()->where('school_id', $this->school_id)->where('code', $this->level_code)->value('programme_type');
+
+        return filled($levelType) && filled($this->programme_type) && $levelType !== $this->programme_type;
     }
 
     /**

@@ -503,23 +503,33 @@ class CourseRegistrationSubmission extends Model
             'approved_at' => $status === 'approved' ? now() : null,
             'student_level_code' => $student->level,
             'course_level_code' => $course->level_code,
-            'is_carryover' => ($ranks[$course->level_code] ?? 0) < ($ranks[$student->level] ?? 0),
+            'is_carryover' => isset($ranks[$course->level_code], $ranks[$student->level]) && $ranks[$course->level_code] < $ranks[$student->level],
         ]);
     }
 
     /**
-     * Level codes of the student's school mapped to their order, so "lower
-     * level" is decided by the school's own sort order.
+     * Level codes the student's programme uses, mapped to their order, so
+     * "lower level" is decided by the school's own sort order and a Degree
+     * level is never compared with a Diploma one. When the student's own
+     * level is not among them (its type is unset or differs from their
+     * department's), only that level is offered and nothing is a carryover.
      *
      * @return array<string, int>
      */
     protected function levelRanks(): array
     {
-        return Level::query()
-            ->where('school_id', $this->student->school_id)
-            ->pluck('sort_order', 'code')
-            ->map(fn ($order): int => (int) $order)
-            ->all();
+        $student = $this->student;
+
+        if (blank($student->level)) {
+            return [];
+        }
+
+        $ranks = Level::ranksForProgramme(
+            $student->school_id,
+            Department::query()->whereKey($student->department_id)->value('programme_type'),
+        );
+
+        return array_key_exists($student->level, $ranks) ? $ranks : [$student->level => 0];
     }
 
     /**
