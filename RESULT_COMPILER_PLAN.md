@@ -64,40 +64,43 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Phase 2 – configuration and engine
 
-- `grading_schemes` (course_total_score, score_precision + rounding mode, max_grade_point, result_decimals +
-  rounding mode, template_key, confirmed_by/at), `grading_scheme_bands` (label, min, max, grade_point,
-  is_pass, remark), `classification_bands` (kind standing|final, label, min/max CGPA).
+Split into releases (2A, grading schemes, is done: `grading_schemes`, `grading_scheme_bands`,
+`classification_bands`, `ValidateGradingScheme`, `SaveGradingScheme` (confirmation kept only while values are
+unchanged), the two templates in `GradingSchemeTemplates`, engine `RoundingMode`/`Scaled`/`GradeCalculator`,
+Admin resource with "Test a score").
+
+### Release 2B – promotion rule sets
 - `promotion_rule_sets` → `promotion_rules` (position, outcome, level_movement next|stay|none,
   sets_academic_status) → `promotion_rule_criteria` (min_cgpa, min_earned_units, min_earned_ratio,
   max_failed_courses, max_outstanding_units, all_semesters_finalized, must_pass_courses,
   previous_session_outcome). First matching rule wins; last rule must have no criteria.
+- Templates: withdraw if CGPA<1.00 (2.00 polytechnic) and probation previous session, probation if below,
+  else promote. Admin resource, validation, tests.
+
+### Release 2C – result policies and workflow settings
 - `result_policies` (school, programme_type nullable, generated scope_key) + `result_policy_versions`
   (draft|active|retired, effective_from_academic_year + int year, scheme, rule set, repeat_policy
   latest|highest|all_attempts, missing_score_policy fail|incomplete, max_moderation_delta,
   `failed_electives_outstanding`, activated_by/at). Locked once used; edits = duplicate as new version.
+  Can't activate with an unconfirmed grading scheme. Scheme/rule set used by an active version is locked.
 - `school_result_settings` (finalize_roles, reopen_roles, warn_same_person, allow_self_approved_fail_to_pass)
   + `school_result_setting_changes`.
+- Resolver (`ResolveResultPolicy`) → immutable `PolicySnapshot` (inheritance: school default, then programme type).
+- "Create from template" for a whole policy (scheme + rule set + version), both templates: 2 decimals, half-up,
+  whole-number scores, repeat `latest`, `failed_electives_outstanding = true`.
+- Hooks for Phase 3: activation refused for a year with finalized batches; unfinalized batches become stale.
+- Exam Officer read-only views of all result configuration (staff panel).
+- Tests: version resolution per year; inheritance; locking; activation rules.
+
+### Release 2D – course equivalence groups
 - `course_equivalence_groups` (school, programme_type, name, reason, created_by),
   `course_equivalence_group_members` (unique school+course), `course_equivalence_changes`.
-- Templates defined in code, copied into the school as drafts; can't activate until "values confirmed" is
-  ticked. "Nigerian University 5-point" ⚠: A 70–100=5, B 60–69=4, C 50–59=3, D 45–49=2, E 40–44=1, F 0–39=0;
-  First 4.50–5.00, 2:1 3.50–4.49, 2:2 2.40–3.49, Third 1.50–2.39, Pass 1.00–1.49; withdraw if CGPA<1.00 and
-  probation previous session, probation if CGPA<1.00, else promote. "Nigerian Polytechnic 4-point" ⚠:
-  A 75–100=4.00, AB 70–74=3.50, B 65–69=3.25, BC 60–64=3.00, C 55–59=2.75, CD 50–54=2.50, D 45–49=2.25,
-  E 40–44=2.00, F 0–39=0; Distinction 3.50–4.00, Upper Credit 3.00–3.49, Lower Credit 2.50–2.99,
-  Pass 2.00–2.49; same rules at 2.00. Both: 2 decimals, half-up, score rounded to whole number before
-  banding, repeat `latest`, `failed_electives_outstanding = true`.
-- Resolver (`ResolveResultPolicy`) → immutable `PolicySnapshot`. Engine: GradeCalculator, GpaCalculator,
-  CumulativeCalculator, RepeatAttemptSelector (repeat key, opening-balance attempts), PromotionEvaluator,
-  ClassificationResolver.
-- Validation: bands cover 0..total with no gaps/overlaps, ≥1 pass and ≥1 fail band, grade points within
-  0..max and never lower for a higher band, unique labels; equivalence groups same school + programme type,
-  ≥2 courses, reason required.
-- Admin UI (Exam Officer read-only): Grading Schemes (bands repeater, "test a score"), Promotion Rule Sets,
-  Result Policies (versions, Activate with year picker, Create from template), Workflow settings.
-- Tests: band edges 39.4/39.5/40 per rounding mode; the 2.425 Diploma rounding case; null GPA with no
-  units; CGPA from running totals; each repeat policy; templates pass validation; version resolution per year;
-  stale batches on activation; activation refused for a year with finalized batches.
+- Validation: same school + programme type, ≥2 courses, reason required. Screen on the course page (Admin).
+
+### Release 2E – rest of the engine
+- GpaCalculator (null GPA with no units; the 2.425 Diploma rounding case), CumulativeCalculator (CGPA from
+  running totals), RepeatAttemptSelector (repeat key, opening-balance attempts, each repeat policy),
+  PromotionEvaluator, ClassificationResolver (uses `classification_bands`).
 
 ## Phase 3 – compilation, cumulative results, opening balances
 
