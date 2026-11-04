@@ -61,21 +61,20 @@ delete its section here in the same commit. When everything is gone, delete the 
 - Changing the programme type of a level **in use** is refused in the UI (only the command with `--force`).
 - Diploma graduate joining Degree = new student record (needs a different email), fresh CGPA.
 - HND later is configuration-only only if it shares the Diploma rules.
+- Graduation: only a **Promote** outcome graduates a student on the final level of their path. Any other
+  outcome whose movement is "next" (e.g. Probation) keeps them on the final level for another year; they
+  graduate once a later year gives Promote. (A school may never withdraw: Promote if CGPA ≥ x, then Probation
+  with no conditions.)
 
 ## Phase 2 – configuration and engine
 
 Split into releases (2A, grading schemes, is done: `grading_schemes`, `grading_scheme_bands`,
 `classification_bands`, `ValidateGradingScheme`, `SaveGradingScheme` (confirmation kept only while values are
 unchanged), the two templates in `GradingSchemeTemplates`, engine `RoundingMode`/`Scaled`/`GradeCalculator`,
-Admin resource with "Test a score").
-
-### Release 2B – promotion rule sets
-- `promotion_rule_sets` → `promotion_rules` (position, outcome, level_movement next|stay|none,
-  sets_academic_status) → `promotion_rule_criteria` (min_cgpa, min_earned_units, min_earned_ratio,
-  max_failed_courses, max_outstanding_units, all_semesters_finalized, must_pass_courses,
-  previous_session_outcome). First matching rule wins; last rule must have no criteria.
-- Templates: withdraw if CGPA<1.00 (2.00 polytechnic) and probation previous session, probation if below,
-  else promote. Admin resource, validation, tests.
+Admin resource with "Test a score"). 2B, promotion rule sets, is done: `promotion_rule_sets` → `promotion_rules`
+(outcome promote|probation|repeat|withdraw, level_movement, sets_academic_status) → `promotion_rule_criteria`
+(one row per criterion, normalised values; no "all semesters finalized" criterion, since promotion only runs once every semester is), `ValidatePromotionRuleSet`, `SavePromotionRuleSet`, templates in
+`PromotionRuleSetTemplates` (keyed like the grading templates), Admin resource "Promotion rules".
 
 ### Release 2C – result policies and workflow settings
 - `result_policies` (school, programme_type nullable, generated scope_key) + `result_policy_versions`
@@ -171,6 +170,8 @@ Admin resource with "Test a score").
 - Evaluate when every semester of the year is finalized; outstanding = failed with no later pass (by repeat
   key) + unresolved opening-balance failed courses; failed electives only if `failed_electives_outstanding`;
   never-registered courses are not outstanding.
+- Final level: only outcome `promote` graduates (status graduated, no level move); other outcomes with movement
+  `next` stay on the final level (settled decision). Show this in the review ("stays on final level: not promoted").
 - Apply (one transaction): level move or academic status, level-history row; refused unless the current
   session is in the next academic year. Later corrections re-evaluate or supersede, never undo.
 - Blank `entry_level_code` = the student started at the first level of their path (existing students have none).
