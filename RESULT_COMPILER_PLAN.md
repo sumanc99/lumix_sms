@@ -18,11 +18,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Waiting on someone else
 
-- **Production backfill** (Release A migrations already ran on production), for every school:
-  1. (done) migrations
-  2. `php artisan lumix:set-level-programme-types <school id|slug> --map="100L,200L,300L,400L,500L=degree" --map="D1,D2,D3=diploma" --dry-run`
-  3. Same with `--by="Name"` instead of `--dry-run`; output must not end with "still have no programme type".
-  Release C can't ship until no level anywhere is empty.
 - **User runs this on production** and pastes the result (shows how per-department GST/SIWES courses are coded;
   until then the opening-balance import instructions use a generic GST example):
   ```sql
@@ -66,13 +61,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 - Changing the programme type of a level **in use** is refused in the UI (only the command with `--force`).
 - Diploma graduate joining Degree = new student record (needs a different email), fresh CGPA.
 - HND later is configuration-only only if it shares the Diploma rules.
-
-## Phase 1 – prerequisites (remaining releases)
-
-### Release C – make `levels.programme_type` required (separate, later release)
-- A separate, testable check class that throws, listing every school + level code still empty; the
-  migration calls it first and changes nothing if any exist; then makes the column NOT NULL.
-- Test: the migration refuses to run while any level is empty.
 
 ## Phase 2 – configuration and engine
 

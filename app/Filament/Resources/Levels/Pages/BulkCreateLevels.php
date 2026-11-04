@@ -16,7 +16,6 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
@@ -211,17 +210,14 @@ class BulkCreateLevels extends Page
             }
 
             try {
-                DB::transaction(function () use ($schoolId, $name, $code, $sortOrder, $programmeType): void {
-                    $level = Level::create([
-                        'school_id' => $schoolId,
-                        'name' => $name,
-                        'code' => $code,
-                        'sort_order' => $sortOrder,
-                    ]);
-
-                    // recorded with who chose it, like a single new level
-                    app(ChangeLevelProgrammeType::class)->handle($level, $programmeType, auth()->user());
-                });
+                // recorded with who chose the programme type, like a single new level
+                app(ChangeLevelProgrammeType::class)->create([
+                    'school_id' => $schoolId,
+                    'name' => $name,
+                    'code' => $code,
+                    'sort_order' => $sortOrder,
+                    'programme_type' => $programmeType,
+                ], auth()->user());
             } catch (Throwable) {
                 $failed[] = "Row {$rowNumber} ({$code}): could not be created.";
 

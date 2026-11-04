@@ -22,6 +22,7 @@ class LevelFactory extends Factory
             'school_id' => School::factory(),
             'code' => "{$number}L",
             'name' => "{$number} Level",
+            'programme_type' => 'degree',
             'sort_order' => $number,
         ];
     }

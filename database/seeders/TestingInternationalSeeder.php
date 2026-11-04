@@ -45,9 +45,9 @@ class TestingInternationalSeeder extends Seeder
 
     /** @var array<int, array{code: string, name: string, sort_order: int}> */
     private const NEW_LEVELS = [
-        ['code' => '200L', 'name' => '200 level', 'sort_order' => 2],
-        ['code' => '300L', 'name' => '300 level', 'sort_order' => 3],
-        ['code' => '400L', 'name' => '400 level', 'sort_order' => 4],
+        ['code' => '200L', 'name' => '200 level', 'programme_type' => 'degree', 'sort_order' => 2],
+        ['code' => '300L', 'name' => '300 level', 'programme_type' => 'degree', 'sort_order' => 3],
+        ['code' => '400L', 'name' => '400 level', 'programme_type' => 'degree', 'sort_order' => 4],
     ];
 
     /** @var array<int, string> */

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Actions\SetLevelProgrammeTypes;
 use App\Models\AcademicSession;
 use App\Models\Course;
 use App\Models\Department;
@@ -22,8 +21,7 @@ use RuntimeException;
  * exist (nothing else is touched), ready for progression paths to be set up
  * by hand:
  *
- *  - levels 100L-500L (Degree) and D1-D3 (Diploma), typed through the
- *    audited SetLevelProgrammeTypes action;
+ *  - levels 100L-500L (Degree) and D1-D3 (Diploma);
  *  - 3 Degree faculties and 3 Diploma schools, one department each;
  *  - 5 students on every level a department has courses for (110 in all);
  *  - 3 first-semester courses per department per level (2 core, 1 elective),
@@ -189,20 +187,11 @@ class HopeRisingSeeder extends Seeder
         });
     }
 
-    /**
-     * Levels are created untyped, then typed through the same audited action
-     * the lumix:set-level-programme-types command uses.
-     */
     private function createLevels(School $school): void
     {
-        $mapping = [];
-
         foreach (self::LEVELS as [$code, $name, $programmeType, $order]) {
-            Level::create(['school_id' => $school->id, 'code' => $code, 'name' => $name, 'sort_order' => $order]);
-            $mapping[$code] = $programmeType;
+            Level::create(['school_id' => $school->id, 'code' => $code, 'name' => $name, 'programme_type' => $programmeType, 'sort_order' => $order]);
         }
-
-        app(SetLevelProgrammeTypes::class)->apply($school, $mapping, 'HopeRisingSeeder');
     }
 
     private function createStaff(School $school): void

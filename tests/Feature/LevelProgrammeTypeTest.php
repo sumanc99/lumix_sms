@@ -46,16 +46,16 @@ function levelAdmin(School $school): User
     return User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin, 'name' => 'Registry Admin']);
 }
 
-it('records who set an empty programme type from the admin screens', function () {
+it('records who chose the programme type of a level created from the admin screens', function () {
     $school = School::factory()->create();
-    $level = Level::create(['school_id' => $school->id, 'code' => 'D3', 'name' => 'D3', 'sort_order' => 3]);
     $admin = levelAdmin($school);
 
-    app(ChangeLevelProgrammeType::class)->handle($level, 'diploma', $admin);
+    $level = app(ChangeLevelProgrammeType::class)->create(['school_id' => $school->id, 'code' => 'D3', 'name' => 'D3', 'sort_order' => 3, 'programme_type' => 'diploma'], $admin);
 
     $change = LevelProgrammeTypeChange::query()->sole();
 
     expect($level->fresh()->programme_type)->toBe('diploma')
+        ->and($change->level_id)->toBe($level->id)
         ->and($change->source)->toBe(LevelProgrammeTypeChange::SOURCE_ADMIN)
         ->and($change->user_id)->toBe($admin->id)
         ->and($change->changed_by)->toBe('Registry Admin')
@@ -117,38 +117,31 @@ it('never offers a level of the other programme as a carryover', function () {
         ->and($submission->addCourse($own)->is_carryover)->toBeFalse();
 });
 
-it('offers only the student\'s own level when that level has no type or the other programme\'s', function (string $studentLevel, ?string $levelType) {
+it('offers only the student\'s own level when that level belongs to the other programme', function () {
     ['school' => $school, 'degree' => $degree, 'session' => $session] = programmeLadder();
-    ladderLevel($school, '200L')->update(['programme_type' => $levelType]);
-    Level::create(['school_id' => $school->id, 'code' => 'X1', 'name' => 'X1', 'sort_order' => 900]);
-    $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $degree->id, 'level' => $studentLevel]);
+    ladderLevel($school, '200L')->update(['programme_type' => 'diploma']);
+    $student = Student::factory()->create(['school_id' => $school->id, 'department_id' => $degree->id, 'level' => '200L']);
     $course = fn (string $level) => Course::factory()->create(['school_id' => $school->id, 'department_id' => $degree->id, 'level_code' => $level]);
 
-    $own = $course($studentLevel);
+    $own = $course('200L');
     $course('100L');
 
     $submission = CourseRegistrationSubmission::forStudent($student, $session);
 
     expect($submission->eligibleCourses()->pluck('id')->all())->toBe([$own->id])
         ->and($submission->addCourse($own)->is_carryover)->toBeFalse();
-})->with([
-    'level without a type' => ['X1', null],
-    'level of the other programme' => ['200L', 'diploma'],
-]);
+});
 
 it('flags students and courses whose level belongs to the other programme', function () {
     ['school' => $school, 'degree' => $degree, 'diploma' => $diploma] = programmeLadder();
-    Level::create(['school_id' => $school->id, 'code' => 'X1', 'name' => 'X1', 'sort_order' => 900]);
     $student = fn (Department $department, string $level) => Student::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level' => $level]);
     $course = fn (Department $department, string $level) => Course::factory()->create(['school_id' => $school->id, 'department_id' => $department->id, 'level_code' => $level]);
 
     $mismatchedStudent = $student($diploma, '100L');
     $student($degree, '100L');
-    $student($diploma, 'X1'); // no type on the level: not a mismatch
 
     $mismatchedCourse = $course($degree, 'D1');
     $course($diploma, 'D1');
-    $course($degree, 'X1');
 
     $students = Student::query()->where('school_id', $school->id)->withProgrammeTypes()->get();
     $courses = Course::query()->where('school_id', $school->id)->withLevelProgrammeType()->get();

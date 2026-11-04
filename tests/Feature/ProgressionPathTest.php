@@ -12,13 +12,13 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Degree 100L-300L, Diploma D1-D2 and one level with no type yet.
+ * Degree 100L-300L and Diploma D1-D2.
  */
 function pathSchool(): School
 {
     $school = School::factory()->create();
 
-    foreach ([['100L', 'degree'], ['200L', 'degree'], ['300L', 'degree'], ['D1', 'diploma'], ['D2', 'diploma'], ['X1', null]] as $position => [$code, $type]) {
+    foreach ([['100L', 'degree'], ['200L', 'degree'], ['300L', 'degree'], ['D1', 'diploma'], ['D2', 'diploma']] as $position => [$code, $type]) {
         Level::create(['school_id' => $school->id, 'code' => $code, 'name' => $code, 'programme_type' => $type, 'sort_order' => $position + 1]);
     }
 
@@ -54,7 +54,6 @@ it('refuses a level list that is empty, repeats a level, or has levels it may no
     'empty' => [[], 'Add at least one level.'],
     'repeated' => [['100L', '200L', '100L'], 'Each level can appear only once: 100L.'],
     'other programme' => [['100L', 'D1'], 'Only Degree levels can be on a Degree path: D1.'],
-    'level without a type' => [['100L', 'X1'], 'Only Degree levels can be on a Degree path: X1.'],
     'unknown level' => [['100L', 'Z9'], 'This school has no level with code: Z9.'],
 ]);
 
