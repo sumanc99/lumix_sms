@@ -77,6 +77,24 @@ it('refuses a mark for a student without an approved registration for that cours
         ->and(AssessmentResult::count())->toBe(0);
 });
 
+it('refuses to record or change marks once the assessment is finalized, even through a stale copy', function () {
+    ['assessment' => $assessment, 'registration' => $registration] = assessmentScenario();
+    AssessmentResult::record($assessment, $registration, 12.0);
+
+    // finalized elsewhere; $assessment still says open
+    Assessment::query()->whereKey($assessment->id)->update(['status' => Assessment::STATUS_FINALIZED, 'finalized_at' => now()]);
+
+    expect(fn () => AssessmentResult::record($assessment, $registration, 18.0))->toThrow(DomainException::class, AssessmentResult::FINALIZED_MESSAGE)
+        ->and(fn () => AssessmentResult::recordMany($assessment, [['registration' => $registration, 'score' => 18.0]]))->toThrow(DomainException::class, AssessmentResult::FINALIZED_MESSAGE)
+        ->and((float) AssessmentResult::query()->sole()->score)->toBe(12.0)
+        ->and(AssessmentResult::query()->sole()->changes()->count())->toBe(1);
+
+    // reopening lets marks change again
+    $assessment->refresh()->update(['status' => Assessment::STATUS_OPEN, 'finalized_at' => null]);
+
+    expect(AssessmentResult::recordMany($assessment, [['registration' => $registration, 'score' => 18.0]]))->toBe(1);
+});
+
 it('cannot attach a mark to another student, course or session even bypassing the model', function () {
     ['assessment' => $assessment, 'registration' => $registration] = assessmentScenario();
     $other = Student::factory()->create();

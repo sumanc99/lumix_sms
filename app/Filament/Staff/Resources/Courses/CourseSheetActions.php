@@ -148,6 +148,14 @@ class CourseSheetActions
                         ->send();
 
                     return;
+                } catch (DomainException $exception) {
+                    // e.g. an assessment was finalized between the check and the save
+                    Notification::make()->danger()->persistent()
+                        ->title('The sheet was not imported')
+                        ->body('Nothing was changed. '.$exception->getMessage())
+                        ->send();
+
+                    return;
                 } finally {
                     Storage::disk('local')->delete($data['file']);
                 }

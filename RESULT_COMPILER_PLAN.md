@@ -69,11 +69,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Phase 1 – prerequisites (remaining releases)
 
-### Release B4 – mark guards
-- `AssessmentResult::record()` / `recordMany()` refuse changes on a finalized assessment (model level,
-  not only the UI policy).
-- (The "can't reopen an assessment once results are compiled" lock comes in Phase 3.)
-
 ### Release C – make `levels.programme_type` required (separate, later release)
 - A separate, testable check class that throws, listing every school + level code still empty; the
   migration calls it first and changes nothing if any exist; then makes the column NOT NULL.

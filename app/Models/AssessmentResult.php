@@ -23,6 +23,8 @@ class AssessmentResult extends Model
 
     public const ABSENT = 'absent';
 
+    public const FINALIZED_MESSAGE = 'This assessment has been finalized, so its marks can no longer be changed. Nothing was saved.';
+
     protected $fillable = [
         'assessment_id', 'course_registration_id', 'student_id', 'course_id', 'academic_session_id',
         'score', 'status', 'recorded_by', 'cbt_attempt_id', 'assessment_import_id', 'recorded_at',
@@ -80,7 +82,7 @@ class AssessmentResult extends Model
 
     /**
      * Records (or updates) one student's mark and appends the change to its
-     * history when the score differs. Safe to call repeatedly with the same
+     * history when the score differs. Refused once the assessment is finalized. Safe to call repeatedly with the same
      * data: nothing is duplicated and nothing is logged.
      */
     public static function record(
@@ -98,6 +100,8 @@ class AssessmentResult extends Model
         }
 
         return DB::transaction(function () use ($assessment, $registration, $score, $by, $import, $attempt): self {
+            static::ensureAssessmentOpen($assessment);
+
             $result = static::query()
                 ->where('assessment_id', $assessment->id)
                 ->where('student_id', $registration->student_id)
@@ -142,7 +146,8 @@ class AssessmentResult extends Model
 
     /**
      * Records many students' marks for one assessment in a fixed handful of
-     * queries (used by mark uploads). Same rules as record(): only approved
+     * queries (used by mark uploads). Same rules as record(): refused once the
+     * assessment is finalized, only approved
      * registrations for the assessment's course and session, unchanged scores
      * are skipped, and every real change is added to the history.
      *
@@ -164,6 +169,8 @@ class AssessmentResult extends Model
         }
 
         return DB::transaction(function () use ($assessment, $entries, $by, $import): int {
+            static::ensureAssessmentOpen($assessment);
+
             $existing = static::query()
                 ->where('assessment_id', $assessment->id)
                 ->whereIn('student_id', $entries->keys())
@@ -222,5 +229,21 @@ class AssessmentResult extends Model
 
             return count($rows);
         });
+    }
+
+    /**
+     * Reads the assessment's status from the database, not the object passed
+     * in (it may be stale), and locks the row, so it can't be finalized while
+     * these marks are being written.
+     *
+     * @throws DomainException when the assessment is finalized
+     */
+    protected static function ensureAssessmentOpen(Assessment $assessment): void
+    {
+        $status = Assessment::query()->whereKey($assessment->id)->lockForUpdate()->value('status');
+
+        if ($status === Assessment::STATUS_FINALIZED) {
+            throw new DomainException(self::FINALIZED_MESSAGE);
+        }
     }
 }
