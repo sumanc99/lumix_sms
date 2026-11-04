@@ -73,7 +73,7 @@ class LevelsTable
     }
 
     /**
-     * A level that students, courses or registrations still use cannot be
+     * A level that students, courses, registrations or paths still use cannot be
      * deleted, otherwise they would be left with a level that no longer exists.
      */
     public static function haltIfInUse(Level $level, DeleteAction|DeleteBulkAction $action): void
@@ -85,7 +85,7 @@ class LevelsTable
         Notification::make()
             ->danger()
             ->title('Cannot delete '.$level->name)
-            ->body('Students, courses or course registrations still use this level.')
+            ->body('Students, courses, course registrations or progression paths still use this level.')
             ->send();
 
         $action->cancel();

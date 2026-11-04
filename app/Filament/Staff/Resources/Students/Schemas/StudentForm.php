@@ -58,7 +58,7 @@ class StudentForm
                 Select::make('entry_level_code')
                     ->label('Entry level')
                     ->options(fn (): array => Level::optionsForSchool($schoolId))
-                    ->helperText('The level the student was admitted into. Leave blank if not known.'),
+                    ->helperText('The level the student was admitted into. Filled in automatically for a new student on the first level of their department\'s progression path; set it yourself for direct entry. Leave blank if not known.'),
                 TextInput::make('entry_academic_year')
                     ->label('Entry academic year')
                     ->placeholder('2023/2024')

@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Departments\Schemas;
 
 use App\Models\Department;
 use App\Models\Faculty;
+use App\Models\ProgressionPath;
+use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
@@ -47,6 +49,26 @@ class DepartmentForm
                     ]),
                 TextInput::make('code')
                     ->maxLength(255),
+                Select::make('progression_path_id')
+                    ->label('Progression path')
+                    ->options(fn (Get $get): array => ProgressionPath::query()
+                        ->where('school_id', auth()->user()->school_id)
+                        ->where('programme_type', Faculty::find($get('faculty_id'))?->programme_type)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->helperText('The levels this department\'s students move through, first to final. Only paths of the faculty\'s programme are listed.')
+                    ->rules([fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                        if (blank($value)) {
+                            return;
+                        }
+
+                        $pathType = ProgressionPath::query()->where('school_id', auth()->user()->school_id)->whereKey($value)->value('programme_type');
+
+                        if ($pathType === null || $pathType !== Faculty::find($get('faculty_id'))?->programme_type) {
+                            $fail(Department::PATH_PROGRAMME_MISMATCH_MESSAGE);
+                        }
+                    }]),
             ]);
     }
 }

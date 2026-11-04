@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,7 +22,28 @@ class Department extends Model
         'diploma' => 'Diploma',
     ];
 
-    protected $fillable = ['school_id', 'faculty_id', 'name', 'code', 'programme_type'];
+    public const PATH_PROGRAMME_MISMATCH_MESSAGE = 'A department can only follow a path of its own programme (Degree or Diploma).';
+
+    protected $fillable = ['school_id', 'faculty_id', 'name', 'code', 'programme_type', 'progression_path_id'];
+
+    protected static function booted(): void
+    {
+        // a Degree department never follows a Diploma path, or the reverse
+        static::saving(function (Department $department): void {
+            if ($department->progression_path_id === null) {
+                return;
+            }
+
+            $path = ProgressionPath::query()
+                ->where('school_id', $department->school_id)
+                ->whereKey($department->progression_path_id)
+                ->first(['programme_type']);
+
+            if ($path === null || $path->programme_type !== $department->programme_type) {
+                throw new DomainException(self::PATH_PROGRAMME_MISMATCH_MESSAGE);
+            }
+        });
+    }
 
     /**
      * A department's name only has to be unique within its own school and
@@ -53,6 +75,11 @@ class Department extends Model
     public function faculty(): BelongsTo
     {
         return $this->belongsTo(Faculty::class);
+    }
+
+    public function progressionPath(): BelongsTo
+    {
+        return $this->belongsTo(ProgressionPath::class);
     }
 
     // staffs

@@ -39,7 +39,7 @@ class SetLevelProgrammeTypes
      * @param  array<string, string>  $mapping  level code => programme type
      * @return array<int, array{level: Level, current: ?string, new: ?string, action: string, students: int, courses: int, registrations: int}>
      *
-     * @throws InvalidArgumentException when the mapping names an unknown programme type or level
+     * @throws InvalidArgumentException when the mapping names an unknown programme type or level, or would retype a level on a progression path
      */
     public function plan(School $school, array $mapping, bool $force = false): array
     {
@@ -47,13 +47,25 @@ class SetLevelProgrammeTypes
 
         $this->validate($levels->pluck('code')->all(), $mapping);
 
-        return $levels->map(fn (Level $level): array => [
+        $rows = $levels->map(fn (Level $level): array => [
             'level' => $level,
             'current' => $level->programme_type,
             'new' => $mapping[$level->code] ?? null,
             'action' => $this->actionFor($level->programme_type, $mapping[$level->code] ?? null, array_key_exists($level->code, $mapping), $force),
             ...$this->usage($school, $level->code),
         ])->values()->all();
+
+        // a path only holds levels of its own type, so even --force can't retype one on a path
+        $onPaths = array_map(
+            fn (array $row): string => $row['level']->code,
+            array_filter($rows, fn (array $row): bool => $row['action'] === self::OVERWRITE && $row['level']->isOnProgressionPath()),
+        );
+
+        if ($onPaths !== []) {
+            throw new InvalidArgumentException('These levels are on a progression path, so their programme type can\'t be changed even with --force: '.implode(', ', $onPaths).'. Remove them from the path first. Nothing was changed.');
+        }
+
+        return $rows;
     }
 
     /**

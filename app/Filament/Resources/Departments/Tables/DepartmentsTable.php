@@ -12,8 +12,10 @@ use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class DepartmentsTable
 {
@@ -34,6 +36,11 @@ class DepartmentsTable
                         'diploma' => 'warning',
                         default => 'gray',
                     }),
+                TextColumn::make('progressionPath.name')
+                    ->label('Progression path')
+                    ->badge()
+                    ->default('Not set')
+                    ->color(fn (string $state): string => $state === 'Not set' ? 'danger' : 'gray'),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -47,6 +54,10 @@ class DepartmentsTable
                 SelectFilter::make('programme_type')
                     ->label('Programme')
                     ->options(Department::PROGRAMME_TYPES),
+                Filter::make('without_path')
+                    ->label('No progression path')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->whereNull('progression_path_id')),
             ])
             ->recordActions([
                 Action::make('studentsByLevel')

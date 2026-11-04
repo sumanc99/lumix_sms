@@ -20,7 +20,7 @@ class Level extends Model
         'diploma' => 'Diploma',
     ];
 
-    public const PROGRAMME_TYPE_IN_USE_MESSAGE = 'Students, courses or course registrations already use this level, so its programme type can no longer be changed. Changing it would move their records into the other programme.';
+    public const PROGRAMME_TYPE_IN_USE_MESSAGE = 'Students, courses, course registrations or progression paths already use this level, so its programme type can no longer be changed. Changing it would move their records into the other programme.';
 
     protected $fillable = ['school_id', 'code', 'name', 'programme_type', 'sort_order'];
 
@@ -61,13 +61,21 @@ class Level extends Model
             ->exists();
     }
 
+    public function isOnProgressionPath(): bool
+    {
+        return ProgressionPathLevel::query()
+            ->where('school_id', $this->school_id)
+            ->where('level_code', $this->code)
+            ->exists();
+    }
+
     /**
      * A level cannot be deleted, nor its programme type changed, while
-     * students, courses or registrations still use it.
+     * students, courses, registrations or progression paths still use it.
      */
     public function isInUse(): bool
     {
-        return $this->hasStudents() || $this->hasCourses() || $this->hasRegistrations();
+        return $this->hasStudents() || $this->hasCourses() || $this->hasRegistrations() || $this->isOnProgressionPath();
     }
 
     /**

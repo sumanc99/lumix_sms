@@ -69,13 +69,6 @@ delete its section here in the same commit. When everything is gone, delete the 
 
 ## Phase 1 – prerequisites (remaining releases)
 
-### Release B3 – progression paths
-- `progression_paths` (school, name, programme_type, semesters_per_year = 2),
-  `progression_path_levels` (path, school, level_code, position, is_final), `departments.progression_path_id`.
-- A path only accepts levels of its own programme type (not empty); positions continuous; exactly one final.
-- Admin resource for paths; department picks its path. Built by hand, no guessing from existing levels.
-- A level used by a path counts as in use.
-
 ### Release B4 – mark guards
 - `AssessmentResult::record()` / `recordMany()` refuse changes on a finalized assessment (model level,
   not only the UI policy).
@@ -194,6 +187,7 @@ delete its section here in the same commit. When everything is gone, delete the 
   never-registered courses are not outstanding.
 - Apply (one transaction): level move or academic status, level-history row; refused unless the current
   session is in the next academic year. Later corrections re-evaluate or supersede, never undo.
+- Blank `entry_level_code` = the student started at the first level of their path (existing students have none).
 - **Warning at final-level review**: "no record of core course X from this student's path" (non-elective
   courses of the student's department for path levels from their entry level that never appear on their
   record). Warning only, not a block.

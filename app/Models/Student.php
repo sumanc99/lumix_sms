@@ -70,6 +70,30 @@ class Student extends Authenticatable implements FilamentUser
                 $student->faculty_id = Department::query()->whereKey($student->department_id)->value('faculty_id');
             }
         });
+
+        // A new student placed on the first level of their department's path
+        // is a new entrant: their entry level and year are that level and the
+        // current session's year, unless given. Anyone else (e.g. direct
+        // entry) is left for the Admin to fill in.
+        static::creating(function (Student $student): void {
+            if (blank($student->level) || $student->department_id === null) {
+                return;
+            }
+
+            $firstLevel = Department::query()->whereKey($student->department_id)->first()?->progressionPath?->firstLevelCode();
+
+            if ($firstLevel !== $student->level) {
+                return;
+            }
+
+            if (blank($student->entry_level_code)) {
+                $student->entry_level_code = $student->level;
+            }
+
+            if (blank($student->entry_academic_year)) {
+                $student->entry_academic_year = AcademicSession::currentFor($student->school_id)?->academic_year;
+            }
+        });
     }
 
     /**
