@@ -113,7 +113,7 @@ class ImportAssessmentMarks
                     $cells = $row->toArray();
 
                     if ($sheet->getName() === GenerateMarksSheetXlsx::META_SHEET) {
-                        $meta[] = array_map(fn ($value): string => (string) $value, $cells);
+                        $meta[] = self::withoutTrailingBlanks(array_map(fn ($value): string => (string) $value, $cells));
                     } elseif ($sheet->getName() === GenerateMarksSheetXlsx::MAIN_SHEET) {
                         $main[] = $cells;
                     }
@@ -316,5 +316,23 @@ class ImportAssessmentMarks
         }
 
         return $scores;
+    }
+
+    /**
+     * Spreadsheet programs (LibreOffice, Excel, Google Sheets) pad every row
+     * of a sheet they re-save with empty cells up to its widest row. Those
+     * are dropped so a sheet that was only filled in and saved still matches
+     * its signature; any real change to a value still does not.
+     *
+     * @param  array<int, string>  $cells
+     * @return array<int, string>
+     */
+    private static function withoutTrailingBlanks(array $cells): array
+    {
+        while ($cells !== [] && end($cells) === '') {
+            array_pop($cells);
+        }
+
+        return $cells;
     }
 }

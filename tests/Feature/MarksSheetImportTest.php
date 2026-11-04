@@ -196,6 +196,25 @@ it('rejects a sheet whose rows no longer match the students it was made for', fu
         ->and(AssessmentResult::count())->toBe(0);
 });
 
+it('accepts a sheet re-saved by a spreadsheet program that padded the hidden rows with empty cells', function () {
+    ['course' => $course, 'officer' => $officer, 'ca1' => $ca1] = marksScenario();
+    $path = downloadSheet($course, $officer);
+
+    // what LibreOffice does on save: every row gets empty cells up to the widest one
+    $zip = new ZipArchive;
+    $zip->open($path);
+    $entry = 'xl/worksheets/sheet2.xml';
+    $zip->addFromString($entry, preg_replace_callback(
+        '#<row r="(\d+)"([^>]*)>(.*?)</row>#s',
+        fn (array $row): string => "<row r=\"{$row[1]}\"{$row[2]}>{$row[3]}<c r=\"H{$row[1]}\" t=\"inlineStr\"><is><t></t></is></c></row>",
+        $zip->getFromName($entry),
+    ));
+    $zip->close();
+
+    expect(uploadSheet($course, $officer, $path)['imported'])->toBe(0)
+        ->and($ca1->results()->count())->toBe(0);
+});
+
 it('rejects a sheet that was altered, renamed, not from the system, or not a spreadsheet', function () {
     ['course' => $course, 'officer' => $officer] = marksScenario();
 
