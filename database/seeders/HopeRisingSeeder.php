@@ -26,7 +26,8 @@ use RuntimeException;
  *    audited SetLevelProgrammeTypes action;
  *  - 3 Degree faculties and 3 Diploma schools, one department each;
  *  - 5 students on every level a department has courses for (110 in all);
- *  - 3 first-semester courses per department per level (2 core, 1 elective);
+ *  - 3 first-semester courses per department per level (2 core, 1 elective),
+ *    all marked as using CBT;
  *  - the 2026/2027 First Semester session, current; no other session;
  *  - 1 Admin and 1 Exam Officer. No progression paths.
  *
@@ -238,6 +239,7 @@ class HopeRisingSeeder extends Seeder
                     'title' => $title,
                     'credit_units' => $units,
                     'is_elective' => $isElective,
+                    'is_cbt' => true,
                 ]);
             }
         }
