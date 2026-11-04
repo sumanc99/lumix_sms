@@ -15,6 +15,7 @@ use App\Filament\Resources\Courses\Pages\SelectFaculty;
 use App\Filament\Resources\Courses\Pages\SelectLevel;
 use App\Filament\Resources\Courses\Schemas\CourseForm;
 use App\Filament\Resources\Courses\Tables\CoursesTable;
+use App\Filament\Staff\Resources\Courses\RelationManagers\AssessmentsRelationManager;
 use App\Models\Course;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -79,10 +80,14 @@ class CourseResource extends Resource
         ];
     }
 
+    /**
+     * The Exam Officer's assessments list, so the Admin can create the
+     * assessments a marks sheet needs without leaving this panel.
+     */
     public static function getRelations(): array
     {
         return [
-            //
+            AssessmentsRelationManager::class,
         ];
     }
 

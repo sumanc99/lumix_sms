@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Courses\Tables;
 
 use App\Filament\Resources\Concerns\ProgrammeMismatchWarning;
+use App\Filament\Staff\Resources\Courses\CourseSheetActions;
 use App\Models\Course;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -53,6 +54,8 @@ class CoursesTable
                 ProgrammeMismatchWarning::filter(),
             ])
             ->recordActions([
+                // the same attendance, CA and marks upload actions the Exam Officer has
+                CourseSheetActions::group(),
                 EditAction::make(),
                 // the policy refuses a course with registrations; show why instead of hiding it
                 DeleteAction::make()

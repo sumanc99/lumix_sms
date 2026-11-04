@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Courses\Pages;
 
 use App\Filament\Resources\Concerns\HandlesCourseScope;
 use App\Filament\Resources\Courses\CourseResource;
+use App\Filament\Staff\Resources\Courses\CourseSheetActions;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
@@ -27,6 +28,7 @@ class EditCourse extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            CourseSheetActions::group(fn () => $this->getRecord()),
             // the policy refuses a course with registrations; show why instead of hiding it
             DeleteAction::make()
                 ->authorizationTooltip()
