@@ -98,6 +98,23 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 
 ## Phase 3 – compilation, cumulative results, opening balances
 
+Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen, 3B
+compiling a batch, 3C lifecycle and locks, 3D reports, 3E real-data check.
+
+3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
+cgpa_matches, policy version checked with, mismatch review fields, locked_at), `opening_balance_failed_courses`
+(course_code as written + normalised_code, match_status matched|linked|other_department|ambiguous|not_found,
+candidates), `opening_balance_changes`; `ImportOpeningBalances` (all checks and warnings below, all-or-nothing,
+replacing needs a reason, locked refused), `GenerateOpeningBalanceXlsx` (template + Errors/Warnings report),
+`OpeningBalance::toEngine()`, Admin list "Opening balances" with Import / Download template.
+
+### Release 3A2 – opening balance screen
+- Per-student view: figures, outstanding courses with match status and candidates, history.
+- Link an unmatched course (logged; Phase 3 restatement once compiled), review a CGPA difference (note, logged),
+  edit or delete before lock with a reason, "Correct opening balance" after lock with preview + restatement (3C).
+- Exam Officer read-only view.
+
+
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,
   who/when per step), `result_compilation_events`, `semester_results` (unique student+session; TCR/TCE/TCF,
   TGP, GPA, cumulative CTCR/CTCE/CTGP/CGPA, standing, is_incomplete), `course_results` (unique registration,
