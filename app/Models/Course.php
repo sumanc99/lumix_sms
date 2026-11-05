@@ -156,6 +156,25 @@ class Course extends Model
     }
 
     /**
+     * The equivalence group this course is in, if any (at most one).
+     */
+    public function equivalenceGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(CourseEquivalenceGroup::class, 'course_equivalence_group_members')->withPivot('school_id');
+    }
+
+    /**
+     * What identifies "the same course" across a student's record: its
+     * equivalence group if it is in one, otherwise the course itself.
+     */
+    public function repeatKey(): string
+    {
+        $groupId = $this->equivalenceGroups()->value('course_equivalence_groups.id');
+
+        return $groupId !== null ? "group:{$groupId}" : "course:{$this->id}";
+    }
+
+    /**
      * The departments allowed to take a shared elective.
      */
     public function eligibleDepartments(): BelongsToMany

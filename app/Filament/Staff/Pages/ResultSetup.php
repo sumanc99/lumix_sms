@@ -4,6 +4,9 @@ namespace App\Filament\Staff\Pages;
 
 use App\Actions\Results\Engine\Scaled;
 use App\Models\ClassificationBand;
+use App\Models\Course;
+use App\Models\CourseEquivalenceGroup;
+use App\Models\Department;
 use App\Models\GradingScheme;
 use App\Models\GradingSchemeBand;
 use App\Models\PromotionRule;
@@ -65,6 +68,7 @@ class ResultSetup extends Page
 
         $policies = ResultPolicy::query()->where('school_id', $schoolId)->orderBy('scope_key')->with(['versions.gradingScheme', 'versions.promotionRuleSet', 'versions.activator'])->get();
         $schemes = GradingScheme::query()->where('school_id', $schoolId)->orderBy('name')->with(['bands', 'classificationBands', 'confirmer'])->get();
+        $equivalences = CourseEquivalenceGroup::query()->where('school_id', $schoolId)->orderBy('name')->with('courses.department')->get();
         $ruleSets = PromotionRuleSet::query()->where('school_id', $schoolId)->orderBy('name')->with(['rules.criteria', 'confirmer'])->get();
 
         return $schema->components([
@@ -83,6 +87,10 @@ class ResultSetup extends Page
                         ->icon(Heroicon::OutlinedArrowUpCircle)
                         ->badge($ruleSets->count())
                         ->schema($this->ruleSets($ruleSets)),
+                    Tab::make('Course equivalences')
+                        ->icon(Heroicon::OutlinedLink)
+                        ->badge($equivalences->count())
+                        ->schema($this->equivalences($equivalences)),
                     Tab::make('Workflow')
                         ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
                         ->schema($this->workflow(SchoolResultSetting::forSchool($schoolId))),
@@ -276,6 +284,35 @@ class ResultSetup extends Page
                             TextEntry::make('goes_to'),
                             TextEntry::make('status')->color('gray'),
                         ]),
+                ]))->all(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, CourseEquivalenceGroup>  $groups
+     * @return array<int, Component>
+     */
+    protected function equivalences(Collection $groups): array
+    {
+        if ($groups->isEmpty()) {
+            return [$this->emptyState('No course equivalences yet', 'The Admin sets them up under Course equivalences.', Heroicon::OutlinedLink)];
+        }
+
+        return [
+            Callout::make('What equivalent courses mean')
+                ->description('Courses in one group count as the same course: a student who takes one after another has repeated it, and which attempt counts follows the result policy.')
+                ->info(),
+            ...$groups->map(fn (CourseEquivalenceGroup $group): Section => Section::make($group->name)
+                ->icon(Heroicon::OutlinedLink)
+                ->description($group->reason)
+                ->afterHeader([$this->badge(Department::PROGRAMME_TYPES[$group->programme_type] ?? $group->programme_type, $group->programme_type === 'degree' ? 'info' : 'warning')])
+                ->collapsible()
+                ->schema([
+                    TextEntry::make('courses')
+                        ->hiddenLabel()
+                        ->state($group->courses->map(fn (Course $course): string => "{$course->code} — ".($course->department?->name ?? 'faculty elective'))->all())
+                        ->badge()
+                        ->color('gray'),
                 ]))->all(),
         ];
     }

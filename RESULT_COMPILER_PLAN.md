@@ -81,10 +81,11 @@ until first save; the Admin always finalizes/reopens), `school_result_setting_ch
 `SchoolResultSetting::forSchool()/canFinalize()/canReopen()`, Admin page "Result workflow", staff page "Result setup"
 (read-only). Phase 3 must use canFinalize/canReopen and warn_same_person; Phase 4 uses allow_self_approved_fail_to_pass.)
 
-### Release 2D – course equivalence groups
-- `course_equivalence_groups` (school, programme_type, name, reason, created_by),
-  `course_equivalence_group_members` (unique school+course), `course_equivalence_changes`.
-- Validation: same school + programme type, ≥2 courses, reason required. Screen on the course page (Admin).
+(2D, course equivalence groups, is done: `course_equivalence_groups`, `course_equivalence_group_members` (unique
+school+course), `course_equivalence_changes` (codes/names copied, survives deletes), `ManageCourseEquivalences`
+(create/add/remove/rename/delete, reason required, ≥2 courses, same school + programme, one group per course),
+`Course::repeatKey()` = "group:{id}" or "course:{id}", Admin resource "Course equivalences" + link on the course
+page, tab on the staff Result setup page. Phase 3: changes must restate later cumulative results with a preview.)
 
 ### Release 2E – rest of the engine
 - GpaCalculator (null GPA with no units; the 2.425 Diploma rounding case), CumulativeCalculator (CGPA from
