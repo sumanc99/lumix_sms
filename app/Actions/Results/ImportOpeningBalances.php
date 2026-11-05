@@ -46,7 +46,10 @@ class ImportOpeningBalances
     /** @var array<int, array{sheet: string, row: int, matric: string, message: string}> */
     private array $warnings = [];
 
-    public function __construct(private readonly ResolveResultPolicy $policies) {}
+    public function __construct(
+        private readonly ResolveResultPolicy $policies,
+        private readonly MatchOpeningBalanceCourse $matcher,
+    ) {}
 
     /**
      * @return array{imported: bool, errors: array<int, array{sheet: string, row: int, matric: string, message: string}>, warnings: array<int, array{sheet: string, row: int, matric: string, message: string}>, import: ?OpeningBalanceImport}
@@ -258,13 +261,12 @@ class ImportOpeningBalances
      * @param  Collection<int, Student>  $students
      * @param  Collection<string, Collection<int, Department>>  $departmentCodes
      * @param  array<int, array<string, mixed>>  $balances
-     * @return array<int, array<int, array{code: string, normalised: string, units: int, point: string, course_id: ?int, status: string, candidates: array<int, int>}>> keyed by student id
+     * @return array<int, array<string, array{code: string, normalised: string, units: int, point: string, course_id: ?int, status: string, candidates: array<int, int>}>> keyed by student id, then normalised code
      */
     protected function readOutstanding(array $rows, Collection $students, Collection $departmentCodes, array $balances, int $schoolId): array
     {
         $courses = [];
-        $byCode = Course::query()->where('school_id', $schoolId)->with('eligibleDepartments:id')->get()
-            ->groupBy(fn (Course $course): string => OpeningBalanceFailedCourse::normalise($course->code));
+        $byCode = $this->matcher->coursesByCode($schoolId);
 
         foreach ($rows as $number => $row) {
             $matric = $row['matric number'] ?? '';
@@ -316,7 +318,7 @@ class ImportOpeningBalances
                 $this->warning(self::OUTSTANDING, $number, $matric, "{$code}: grade point ".Scaled::format($point, Scaled::POINT).' is not the grade point of a fail grade. Only failed courses not yet passed belong on this sheet.');
             }
 
-            $match = $this->match($normalised, $student, $byCode);
+            $match = $this->matcher->match($normalised, $student, $byCode);
 
             match ($match['status']) {
                 OpeningBalanceFailedCourse::NOT_FOUND => $this->warning(self::OUTSTANDING, $number, $matric, "{$code}: no Lumix course has this code. It still counts as outstanding; link it to a course later if one is the same.".($match['candidates'] !== [] ? ' Similar codes in the department: '.$this->codes($match['candidates'], $byCode).'.' : '')),
@@ -353,41 +355,6 @@ class ImportOpeningBalances
     }
 
     /**
-     * The one Lumix course a code means for this student, if it is certain.
-     *
-     * @param  Collection<string, Collection<int, Course>>  $byCode
-     * @return array{course: ?Course, status: string, candidates: array<int, int>}
-     */
-    protected function match(string $normalised, Student $student, Collection $byCode): array
-    {
-        $candidates = $byCode->get($normalised, collect());
-        $department = $student->department;
-
-        $own = $candidates->filter(fn (Course $course): bool => $course->programme_type === $department?->programme_type
-            && ($course->department_id === $department?->id
-                || ($course->department_id === null && $course->eligibleDepartments->contains('id', $department?->id))));
-
-        if ($own->count() === 1) {
-            return ['course' => $own->first(), 'status' => OpeningBalanceFailedCourse::MATCHED, 'candidates' => []];
-        }
-
-        if ($candidates->count() === 1) {
-            return ['course' => null, 'status' => OpeningBalanceFailedCourse::OTHER_DEPARTMENT, 'candidates' => [$candidates->first()->id]];
-        }
-
-        if ($candidates->count() > 1) {
-            return ['course' => null, 'status' => OpeningBalanceFailedCourse::AMBIGUOUS, 'candidates' => $candidates->pluck('id')->all()];
-        }
-
-        // no course with this code: offer the department's courses with the same letters, never applied
-        $prefix = preg_replace('/[^A-Z].*$/', '', $normalised) ?? '';
-        $suggestions = $prefix === '' ? collect() : $byCode->flatten()->filter(fn (Course $course): bool => $course->department_id === $department?->id
-            && str_starts_with(OpeningBalanceFailedCourse::normalise($course->code), $prefix));
-
-        return ['course' => null, 'status' => OpeningBalanceFailedCourse::NOT_FOUND, 'candidates' => $suggestions->sortBy('code')->take(5)->pluck('id')->values()->all()];
-    }
-
-    /**
      * @param  array<int, array<string, mixed>>  $balances
      * @param  array<int, array<int, array<string, mixed>>>  $courses
      */
@@ -418,7 +385,7 @@ class ImportOpeningBalances
             ];
 
             if ($existing !== null) {
-                $old = $this->snapshotOf($existing);
+                $old = $this->historyOf($existing);
                 $existing->failedCourses()->delete();
                 $existing->update([...$values, 'opening_balance_import_id' => $import->id, 'mismatch_reviewed_by' => null, 'mismatch_reviewed_at' => null, 'mismatch_note' => null]);
                 $balance = $existing;
@@ -447,7 +414,7 @@ class ImportOpeningBalances
                 'opening_balance_import_id' => $import->id,
                 'action' => $existing !== null ? 'replaced' : 'imported',
                 'old_values' => $old,
-                'new_values' => $this->snapshotOf($balance->refresh()),
+                'new_values' => $this->historyOf($balance->refresh()),
                 'reason' => $existing !== null ? trim((string) $reason) : null,
                 'changed_by' => $user->name,
                 'user_id' => $user->id,
@@ -459,23 +426,11 @@ class ImportOpeningBalances
     }
 
     /**
-     * The balance as it stands, for the history.
-     *
      * @return array<string, mixed>
      */
-    protected function snapshotOf(OpeningBalance $balance): array
+    protected function historyOf(OpeningBalance $balance): array
     {
-        // decimals written the same way whatever the database returns ("90" or "90.00")
-        $point = fn (mixed $value): ?string => $value === null ? null : Scaled::format(Scaled::parse((string) $value, Scaled::POINT), Scaled::POINT);
-
-        return [
-            'ctcr' => $balance->ctcr,
-            'ctce' => $balance->ctce,
-            'ctgp' => $point($balance->ctgp),
-            'issued_cgpa' => $point($balance->issued_cgpa),
-            'computed_cgpa' => $point($balance->computed_cgpa),
-            'outstanding' => $balance->failedCourses()->get()->map(fn (OpeningBalanceFailedCourse $course): string => "{$course->course_code} ({$course->credit_units} units, {$point($course->grade_point)})")->all(),
-        ];
+        return $balance->historyValues();
     }
 
     /**

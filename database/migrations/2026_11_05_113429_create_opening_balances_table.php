@@ -63,7 +63,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('credit_units');
             $table->decimal('grade_point', 4, 2);
             $table->foreignId('course_id')->nullable()->constrained()->nullOnDelete();
-            $table->string('match_status'); // matched | linked | other_department | ambiguous | not_found
+            $table->string('match_status'); // matched | linked | other_department | ambiguous | not_found | unlinked
             $table->json('candidates')->nullable(); // course ids offered for linking
             $table->foreignId('linked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('linked_at')->nullable();

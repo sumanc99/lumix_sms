@@ -98,7 +98,7 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 
 ## Phase 3 – compilation, cumulative results, opening balances
 
-Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen, 3B
+Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen (done), 3B
 compiling a batch, 3C lifecycle and locks, 3D reports, 3E real-data check.
 
 3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
@@ -108,11 +108,11 @@ candidates), `opening_balance_changes`; `ImportOpeningBalances` (all checks and 
 replacing needs a reason, locked refused), `GenerateOpeningBalanceXlsx` (template + Errors/Warnings report),
 `OpeningBalance::toEngine()`, Admin list "Opening balances" with Import / Download template.
 
-### Release 3A2 – opening balance screen
-- Per-student view: figures, outstanding courses with match status and candidates, history.
-- Link an unmatched course (logged; Phase 3 restatement once compiled), review a CGPA difference (note, logged),
-  edit or delete before lock with a reason, "Correct opening balance" after lock with preview + restatement (3C).
-- Exam Officer read-only view.
+3A2 is done: `ManageOpeningBalance` (link/unlink any course of the student's programme, review a CGPA difference
+with a note, edit figures / add / remove outstanding courses / delete with a reason; refused when locked except
+linking; every change recorded with before/after), `MatchOpeningBalanceCourse` (shared with the import), view
+page with actions, Exam Officer read-only list and view in the staff panel. Still for 3C: "Correct opening
+balance" after lock with preview + restatement, and restating when a link changes after compiling.
 
 
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,

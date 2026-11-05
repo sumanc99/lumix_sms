@@ -64,6 +64,26 @@ class OpeningBalance extends Model
     }
 
     /**
+     * The balance as it stands, for the history: decimals written the same
+     * way whatever the database returns ("90" or "90.00").
+     *
+     * @return array<string, mixed>
+     */
+    public function historyValues(): array
+    {
+        $point = fn (mixed $value): ?string => $value === null ? null : Scaled::format(Scaled::parse((string) $value, Scaled::POINT), Scaled::POINT);
+
+        return [
+            'ctcr' => $this->ctcr,
+            'ctce' => $this->ctce,
+            'ctgp' => $point($this->ctgp),
+            'issued_cgpa' => $point($this->issued_cgpa),
+            'computed_cgpa' => $point($this->computed_cgpa),
+            'outstanding' => $this->failedCourses()->with('course')->get()->map(fn (OpeningBalanceFailedCourse $course): string => "{$course->course_code} ({$course->credit_units} units, {$point($course->grade_point)})".($course->course !== null ? " → {$course->course->code}" : ''))->all(),
+        ];
+    }
+
+    /**
      * The balance as the engine counts it.
      */
     public function toEngine(): EngineOpeningBalance

@@ -24,13 +24,24 @@ class OpeningBalanceFailedCourse extends Model
 
     public const NOT_FOUND = 'not_found';
 
+    public const UNLINKED = 'unlinked';
+
     public const STATUSES = [
         self::MATCHED => 'Matched',
         self::LINKED => 'Linked by hand',
         self::OTHER_DEPARTMENT => 'Only in another department',
         self::AMBIGUOUS => 'More than one course has this code',
         self::NOT_FOUND => 'No course has this code',
+        self::UNLINKED => 'Unlinked by hand',
     ];
+
+    /**
+     * Linked to a Lumix course, automatically or by hand.
+     */
+    public function isLinked(): bool
+    {
+        return in_array($this->match_status, [self::MATCHED, self::LINKED], true);
+    }
 
     protected $fillable = [
         'school_id', 'opening_balance_id', 'course_code', 'normalised_code', 'credit_units', 'grade_point',

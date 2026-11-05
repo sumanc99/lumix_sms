@@ -5,6 +5,7 @@ namespace App\Filament\Resources\OpeningBalances\Tables;
 use App\Models\Department;
 use App\Models\OpeningBalance;
 use App\Models\OpeningBalanceFailedCourse;
+use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -81,6 +82,9 @@ class OpeningBalancesTable
                     ->label('Has courses not linked')
                     ->toggle()
                     ->query(fn (Builder $query): Builder => $query->whereHas('failedCourses', fn (Builder $course) => $course->whereNotIn('match_status', [OpeningBalanceFailedCourse::MATCHED, OpeningBalanceFailedCourse::LINKED]))),
+            ])
+            ->recordActions([
+                ViewAction::make(),
             ]);
     }
 }

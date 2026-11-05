@@ -259,7 +259,7 @@ it('replaces an existing balance only with a reason, and never a locked one', fu
     expect($balance->ctcr)->toBe(40)
         ->and($balance->failedCourses()->count())->toBe(0)
         ->and($change->only(['action', 'reason']))->toBe(['action' => 'replaced', 'reason' => 'Registry sent corrected totals'])
-        ->and($change->old_values['outstanding'])->toBe(['GST101 (2 units, 0.00)'])
+        ->and($change->old_values['outstanding'])->toBe(['GST101 (2 units, 0.00) → GST101'])
         ->and($change->new_values['ctcr'])->toBe(40);
 
     $balance->update(['locked_at' => now()]);
@@ -308,4 +308,126 @@ it('writes a template with both sheets and a report with errors and warnings tab
         ->and($template['Balances'][0])->toBe(ImportOpeningBalances::BALANCE_COLUMNS)
         ->and($report['Errors'][1])->toBe(['Balances', 3, 'M/404', 'No student has this matric number.'])
         ->and($report['Warnings'][1][3])->toBe('No warnings.');
+});
+
+/**
+ * Ada (CSC) with 30/27/90, CGPA 3.10 given (3.00 computed), and GST101 failed.
+ */
+function adaBalance(array $setup): OpeningBalance
+{
+    importBalances($setup, balanceFile([['M/001', '', 30, 27, 90, '3.10']], [['M/001', '', 'GST101', 2, 0], ['M/001', '', 'XYZ100', 1, 0]]));
+
+    return OpeningBalance::query()->where('student_id', $setup['ada']->id)->sole();
+}
+
+function manageBalance(): App\Actions\Results\ManageOpeningBalance
+{
+    return app(App\Actions\Results\ManageOpeningBalance::class);
+}
+
+it('links an unmatched course to any course of the student\'s programme, and can undo it', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+    $unknown = $balance->failedCourses()->where('normalised_code', 'XYZ100')->sole();
+    $diplomaCourse = Course::factory()->create(['school_id' => $setup['school']->id, 'department_id' => Department::factory()->create(['school_id' => $setup['school']->id, 'programme_type' => 'diploma'])->id]);
+
+    manageBalance()->link($unknown, $setup['csc201']->id, $setup['admin']);
+
+    expect($unknown->fresh()->only(['course_id', 'match_status', 'linked_by']))->toBe(['course_id' => $setup['csc201']->id, 'match_status' => 'linked', 'linked_by' => $setup['admin']->id])
+        ->and($unknown->fresh()->toAttempt()->key)->toBe($setup['csc201']->repeatKey())
+        ->and($balance->changes()->first()->new_values['outstanding'])->toContain('XYZ100 (1 units, 0.00) → CSC201')
+        ->and(fn () => manageBalance()->link($unknown, $diplomaCourse->id, $setup['admin']))->toThrow(DomainException::class, 'not a course of the student\'s programme');
+
+    manageBalance()->unlink($unknown->fresh(), 'Wrong course', $setup['admin']);
+
+    expect($unknown->fresh()->only(['course_id', 'match_status']))->toBe(['course_id' => null, 'match_status' => 'unlinked'])
+        ->and($unknown->fresh()->toAttempt()->key)->toBe("opening:{$unknown->id}")
+        ->and($balance->changes()->first()->reason)->toBe('Wrong course');
+});
+
+it('records a review of a CGPA difference, which needs a note', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+
+    expect($balance->needsMismatchReview())->toBeTrue()
+        ->and(fn () => manageBalance()->reviewMismatch($balance, ' ', $setup['admin']))->toThrow(DomainException::class, 'Say what you found');
+
+    manageBalance()->reviewMismatch($balance, 'School rounded up; ours is right', $setup['admin']);
+
+    expect($balance->fresh()->needsMismatchReview())->toBeFalse()
+        ->and($balance->fresh()->mismatch_note)->toBe('School rounded up; ours is right')
+        ->and($balance->changes()->first()->action)->toBe('reviewed');
+});
+
+it('edits the figures with a reason, redoing the CGPA check', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+    manageBalance()->reviewMismatch($balance, 'checked', $setup['admin']);
+
+    manageBalance()->edit($balance, ['ctcr' => '31', 'ctce' => '28', 'ctgp' => '96.1', 'issued_cgpa' => '3.10'], 'Registry corrected CTGP', $setup['admin']);
+    $balance->refresh();
+    $change = $balance->changes()->first();
+
+    expect($balance->only(['ctcr', 'ctce', 'cgpa_matches', 'mismatch_reviewed_at']))->toBe(['ctcr' => 31, 'ctce' => 28, 'cgpa_matches' => true, 'mismatch_reviewed_at' => null])
+        ->and($change->only(['action', 'reason']))->toBe(['action' => 'edited', 'reason' => 'Registry corrected CTGP'])
+        ->and([$change->old_values['ctgp'], $change->new_values['ctgp']])->toBe(['90.00', '96.10']);
+});
+
+it('refuses figures that don\'t add up, or an edit without a reason', function (array $figures, string $reason, string $problem) {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+
+    expect(fn () => manageBalance()->edit($balance, $figures, $reason, $setup['admin']))->toThrow(DomainException::class, $problem)
+        ->and($balance->fresh()->ctcr)->toBe(30);
+})->with([
+    'CTCE above CTCR' => [['ctcr' => '10', 'ctce' => '12', 'ctgp' => '30'], 'x', 'CTCE (12) can\'t be more than CTCR (10).'],
+    'CTGP too high' => [['ctcr' => '10', 'ctce' => '10', 'ctgp' => '51'], 'x', 'CTGP is more than CTCR × the maximum grade point (50.00).'],
+    'outstanding no longer fits' => [['ctcr' => '30', 'ctce' => '29', 'ctgp' => '90'], 'x', 'The outstanding courses add up to 3 unit(s), more than CTCR − CTCE (1).'],
+    'not a number' => [['ctcr' => 'thirty', 'ctce' => '27', 'ctgp' => '90'], 'x', 'CTCR must be a whole number.'],
+    'no reason' => [['ctcr' => '30', 'ctce' => '27', 'ctgp' => '90'], '', 'Give a reason'],
+]);
+
+it('adds an outstanding course matched like the import, and removes one', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+    $balance->update(['ctce' => 24]);
+
+    $added = manageBalance()->addCourse($balance, 'csc 201', '3', '0', 'Missed from the file', $setup['admin']);
+
+    expect($added->only(['course_code', 'match_status', 'course_id']))->toBe(['course_code' => 'csc 201', 'match_status' => 'matched', 'course_id' => $setup['csc201']->id])
+        ->and(fn () => manageBalance()->addCourse($balance, 'CSC201', '3', '0', 'x', $setup['admin']))->toThrow(DomainException::class, 'CSC201 is already listed.')
+        ->and(fn () => manageBalance()->addCourse($balance, 'MTH101', '2', '0', 'x', $setup['admin']))->toThrow(DomainException::class, 'would add up to 8 unit(s), more than CTCR − CTCE (6)');
+
+    manageBalance()->removeCourse($added, 'Passed it after all', $setup['admin']);
+
+    expect($balance->failedCourses()->count())->toBe(2)
+        ->and($balance->changes()->first()->reason)->toBe('Passed it after all');
+});
+
+it('deletes a balance with a reason, keeping the history', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+
+    manageBalance()->delete($balance, 'Student is actually new', $setup['admin']);
+    $change = OpeningBalanceChange::query()->latest('id')->first();
+
+    expect(OpeningBalance::count())->toBe(0)
+        ->and(OpeningBalanceFailedCourse::count())->toBe(0)
+        ->and($change->only(['action', 'reason', 'student_id']))->toBe(['action' => 'deleted', 'reason' => 'Student is actually new', 'student_id' => $setup['ada']->id])
+        ->and($change->old_values['ctcr'])->toBe(30);
+});
+
+it('refuses changes to a locked balance, but still lets a course be linked', function () {
+    $setup = balanceSchool();
+    $balance = adaBalance($setup);
+    $balance->update(['locked_at' => now()]);
+    $unknown = $balance->failedCourses()->where('normalised_code', 'XYZ100')->sole();
+
+    expect(fn () => manageBalance()->edit($balance, ['ctcr' => '31', 'ctce' => '27', 'ctgp' => '90'], 'x', $setup['admin']))->toThrow(DomainException::class, 'locked')
+        ->and(fn () => manageBalance()->addCourse($balance, 'MTH101', '1', '0', 'x', $setup['admin']))->toThrow(DomainException::class, 'locked')
+        ->and(fn () => manageBalance()->delete($balance, 'x', $setup['admin']))->toThrow(DomainException::class, 'locked');
+
+    manageBalance()->link($unknown, $setup['csc201']->id, $setup['admin']);
+
+    expect($unknown->fresh()->match_status)->toBe('linked');
 });
