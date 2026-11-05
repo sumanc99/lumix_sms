@@ -1,0 +1,271 @@
+<?php
+
+use App\Actions\Results\ActivateResultPolicyVersion;
+use App\Actions\Results\CheckCompileReadiness;
+use App\Actions\Results\CompileResultBatch;
+use App\Actions\Results\CreateResultPolicyFromTemplate;
+use App\Actions\Results\GradingSchemeTemplates;
+use App\Actions\Results\ManageCourseEquivalences;
+use App\Actions\Results\ResultsNotReady;
+use App\Actions\Results\SaveGradingScheme;
+use App\Actions\Results\SavePromotionRuleSet;
+use App\Actions\Results\SaveResultPolicyVersion;
+use App\Models\AcademicSession;
+use App\Models\Assessment;
+use App\Models\AssessmentResult;
+use App\Models\Course;
+use App\Models\CourseRegistration;
+use App\Models\CourseRegistrationSubmission;
+use App\Models\CourseResult;
+use App\Models\Department;
+use App\Models\Level;
+use App\Models\OpeningBalance;
+use App\Models\ProgressionPath;
+use App\Models\ResultCompilation;
+use App\Models\ResultPolicyVersion;
+use App\Models\School;
+use App\Models\SemesterResult;
+use App\Models\Student;
+use App\Models\User;
+use App\Models\UserRole;
+use Illuminate\Database\QueryException;
+
+/**
+ * A Degree department (CSC) on a 100L-400L path with the University 5-point
+ * policy in force from 2025/2026, the current session 2026/2027 first
+ * semester, a previous one (2025/2026 second), and two 200L students.
+ *
+ * @return array<string, mixed>
+ */
+function compileSchool(string $missingScorePolicy = 'incomplete'): array
+{
+    $school = School::factory()->create();
+
+    foreach (['100L', '200L', '300L', '400L'] as $i => $code) {
+        Level::create(['school_id' => $school->id, 'code' => $code, 'name' => $code, 'programme_type' => 'degree', 'sort_order' => $i + 1]);
+    }
+
+    $admin = User::factory()->create(['school_id' => $school->id, 'role' => UserRole::Admin, 'name' => 'Grace Admin']);
+    $version = app(CreateResultPolicyFromTemplate::class)->handle($school->id, GradingSchemeTemplates::UNIVERSITY_5_POINT, 'degree', $admin);
+    $version = app(SaveResultPolicyVersion::class)->handle($version->policy, $version, [...$version->only(['grading_scheme_id', 'promotion_rule_set_id', 'repeat_policy', 'max_moderation_delta', 'failed_electives_outstanding']), 'missing_score_policy' => $missingScorePolicy], $admin);
+    $schemes = app(SaveGradingScheme::class);
+    $schemes->handle($school->id, $version->gradingScheme, $schemes->current($version->gradingScheme), true, $admin);
+    $rules = app(SavePromotionRuleSet::class);
+    $rules->handle($school->id, $version->promotionRuleSet, $rules->current($version->promotionRuleSet), true, $admin);
+    app(ActivateResultPolicyVersion::class)->handle($version, '2025/2026', $admin);
+
+    $path = ProgressionPath::factory()->create(['school_id' => $school->id]);
+    $path->setLevels(['100L', '200L', '300L', '400L']);
+    $csc = Department::factory()->create(['school_id' => $school->id, 'programme_type' => 'degree', 'code' => 'CSC', 'progression_path_id' => $path->id]);
+
+    $previous = AcademicSession::factory()->create(['school_id' => $school->id, 'name' => '2025/2026 Second', 'academic_year' => '2025/2026', 'semester' => 'second', 'is_current' => false]);
+    $current = AcademicSession::factory()->current()->create(['school_id' => $school->id, 'name' => '2026/2027 First', 'academic_year' => '2026/2027', 'semester' => 'first']);
+
+    $student = fn (string $matric) => Student::factory()->create(['school_id' => $school->id, 'department_id' => $csc->id, 'level' => '200L', 'matric_number' => $matric, 'name' => "Student {$matric}"]);
+    $course = fn (string $code, int $units, bool $elective = false) => Course::factory()->create(['school_id' => $school->id, 'department_id' => $csc->id, 'code' => $code, 'credit_units' => $units, 'level_code' => '200L', 'is_elective' => $elective]);
+
+    return [
+        'school' => $school, 'admin' => $admin, 'csc' => $csc, 'previous' => $previous, 'current' => $current, 'version' => $version,
+        'ada' => $student('M/001'), 'bola' => $student('M/002'),
+        'csc201' => $course('CSC201', 3), 'csc203' => $course('CSC203', 2), 'csc205' => $course('CSC205', 2, true),
+    ];
+}
+
+/**
+ * Registers a student for a course in a session, approved.
+ */
+function register(Student $student, Course $course, AcademicSession $session): CourseRegistration
+{
+    return CourseRegistration::factory()->approved()->create(['student_id' => $student->id, 'course_id' => $course->id, 'academic_session_id' => $session->id]);
+}
+
+/**
+ * CA out of 30 and an exam out of 70 for a course, with marks
+ * [registration id => [ca, exam]] (null = absent, missing key = no mark),
+ * then finalized unless asked not to.
+ *
+ * @param  array<int, array{0: ?float, 1?: ?float}>  $marks
+ */
+function assess(Course $course, AcademicSession $session, array $marks, bool $finalize = true, array $maximums = [30, 70]): void
+{
+    $ca = Assessment::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'title' => 'CA', 'max_score' => $maximums[0]]);
+    $exam = Assessment::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'title' => 'Exam', 'type' => Assessment::TYPE_EXAM, 'max_score' => $maximums[1]]);
+
+    foreach ($marks as $registrationId => $scores) {
+        $registration = CourseRegistration::find($registrationId);
+
+        foreach ([$ca, $exam] as $i => $assessment) {
+            if (array_key_exists($i, $scores)) {
+                AssessmentResult::record($assessment, $registration, $scores[$i]);
+            }
+        }
+    }
+
+    if ($finalize) {
+        Assessment::query()->whereIn('id', [$ca->id, $exam->id])->update(['status' => Assessment::STATUS_FINALIZED, 'finalized_at' => now()]);
+    }
+}
+
+function compile(array $setup, ?AcademicSession $session = null): ResultCompilation
+{
+    return app(CompileResultBatch::class)->handle($session ?? $setup['current'], $setup['csc'], '200L', $setup['admin']);
+}
+
+function readiness(array $setup, ?AcademicSession $session = null): array
+{
+    return app(CheckCompileReadiness::class)->handle($session ?? $setup['current'], $setup['csc'], '200L');
+}
+
+it('compiles each student\'s grades, semester GPA and CGPA with the policy in force, and records it', function () {
+    $setup = compileSchool();
+    $s = $setup['current'];
+    [$a1, $a2, $a3] = [register($setup['ada'], $setup['csc201'], $s), register($setup['ada'], $setup['csc203'], $s), register($setup['ada'], $setup['csc205'], $s)];
+    $b1 = register($setup['bola'], $setup['csc201'], $s);
+    assess($setup['csc201'], $s, [$a1->id => [20, 52], $b1->id => [10, 29.5]]); // Ada 72 (A), Bola 39.5 -> 40 (E)
+    assess($setup['csc203'], $s, [$a2->id => [15, 40]]);                       // 55 (C)
+    assess($setup['csc205'], $s, [$a3->id => [5, 30]]);                        // 35 (F)
+
+    $batch = compile($setup);
+    $ada = SemesterResult::query()->where('student_id', $setup['ada']->id)->sole();
+    $grades = $ada->courseResults->pluck('grade', 'course_code')->all();
+
+    // (3x5 + 2x3 + 2x0) / 7 = 3.00
+    expect($batch->only(['status', 'level_code', 'semester_order', 'result_policy_version_id']))->toBe(['status' => 'compiled', 'level_code' => '200L', 'semester_order' => 20261, 'result_policy_version_id' => $setup['version']->id])
+        ->and($batch->policy_hash)->toHaveLength(64)
+        ->and($grades)->toBe(['CSC201' => 'A', 'CSC203' => 'C', 'CSC205' => 'F'])
+        ->and($ada->only(['tcr', 'tce', 'tcf', 'ctcr', 'ctce']))->toBe(['tcr' => 7, 'tce' => 5, 'tcf' => 2, 'ctcr' => 7, 'ctce' => 5])
+        ->and([(float) $ada->gpa, (float) $ada->cgpa])->toBe([3.0, 3.0])
+        ->and(CourseResult::query()->where('course_registration_id', $b1->id)->sole()->only(['grade', 'is_pass']))->toBe(['grade' => 'E', 'is_pass' => true])
+        ->and((float) CourseResult::query()->where('course_registration_id', $b1->id)->value('rounded_score'))->toBe(40.0)
+        ->and($ada->courseResults->firstWhere('course_code', 'CSC205')->only(['is_elective', 'course_title', 'credit_units']))->toBe(['is_elective' => true, 'course_title' => $setup['csc205']->title, 'credit_units' => 2])
+        ->and($batch->events()->sole()->only(['event', 'by']))->toBe(['event' => 'compiled', 'by' => 'Grace Admin']);
+});
+
+it('carries the opening balance and earlier semesters into the CGPA, counting a repeat by the policy', function () {
+    $setup = compileSchool();
+    [$previous, $current] = [$setup['previous'], $setup['current']];
+    OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['ada']->id, 'ctcr' => 20, 'ctce' => 20, 'ctgp' => '80.00', 'computed_cgpa' => '4.00']);
+
+    // last semester: failed CSC203
+    $old = register($setup['ada'], $setup['csc203'], $previous);
+    assess($setup['csc203'], $previous, [$old->id => [10, 20]]); // 30 (F)
+    compile($setup, $previous);
+
+    // this semester: passed it on the retake
+    $retake = register($setup['ada'], $setup['csc203'], $current);
+    assess($setup['csc203'], $current, [$retake->id => [25, 50]]); // 75 (A)
+    compile($setup);
+
+    $results = SemesterResult::query()->where('student_id', $setup['ada']->id)->orderBy('semester_order')->get();
+
+    // last semester: (80 + 0) / 22 = 3.64; this one, the fail replaced: (80 + 10) / 22 = 4.09
+    expect([(float) $results[0]->cgpa, $results[0]->ctcr])->toBe([3.64, 22])
+        ->and([(float) $results[1]->gpa, (float) $results[1]->cgpa, $results[1]->ctcr, $results[1]->ctce])->toBe([5.0, 4.09, 22, 22]);
+});
+
+it('treats equivalent courses as one when a student repeats across departments', function () {
+    $setup = compileSchool();
+    $other = Department::factory()->create(['school_id' => $setup['school']->id, 'programme_type' => 'degree']);
+    $theirs = Course::factory()->create(['school_id' => $setup['school']->id, 'department_id' => $other->id, 'code' => 'GST101-X', 'credit_units' => 2, 'level_code' => '100L']);
+    $ours = Course::factory()->create(['school_id' => $setup['school']->id, 'department_id' => $setup['csc']->id, 'code' => 'GST101', 'credit_units' => 2, 'level_code' => '100L']);
+    app(ManageCourseEquivalences::class)->create($setup['school']->id, 'Use of English', 'degree', [$ours->id, $theirs->id], 'Same course', $setup['admin']);
+
+    $old = register($setup['ada'], $theirs, $setup['previous']);
+    assess($theirs, $setup['previous'], [$old->id => [5, 10]]);
+    compile($setup, $setup['previous']);
+    $retake = register($setup['ada'], $ours, $setup['current']);
+    assess($ours, $setup['current'], [$retake->id => [20, 40]]);
+    compile($setup);
+
+    expect(SemesterResult::query()->where('academic_session_id', $setup['current']->id)->value('ctcr'))->toBe(2);
+});
+
+it('counts a recorded absence as 0 and, under the "fail" policy, a missing mark too', function () {
+    $setup = compileSchool('fail');
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [null]]); // CA absent, exam not recorded
+
+    expect(readiness($setup)['warnings'])->toContain('CSC201: 1 student(s) have a missing mark, counted as 0: M/001.');
+
+    compile($setup);
+
+    expect(CourseResult::query()->sole()->only(['grade', 'missing_marks']))->toBe(['grade' => 'F', 'missing_marks' => 1]);
+});
+
+it('refuses to compile until everything is ready, saying what is not', function () {
+    $setup = compileSchool();
+    $s = $setup['current'];
+    $a = register($setup['ada'], $setup['csc201'], $s);
+    $b = register($setup['bola'], $setup['csc201'], $s);
+    $c = register($setup['ada'], $setup['csc203'], $s);
+    assess($setup['csc201'], $s, [$a->id => [20, 50]], finalize: false);       // not finalized, Bola's marks missing
+    assess($setup['csc203'], $s, [$c->id => [20, 50]], maximums: [30, 60]);    // adds up to 90
+    $late = Student::factory()->create(['school_id' => $setup['school']->id, 'department_id' => $setup['csc']->id, 'level' => '200L', 'name' => 'Late Student', 'matric_number' => 'M/009']);
+    CourseRegistrationSubmission::forStudent($late, $s)->update(['status' => CourseRegistrationSubmission::SUBMITTED]);
+    OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['bola']->id, 'ctcr' => 10, 'ctce' => 10, 'ctgp' => '30', 'issued_cgpa' => '3.50', 'computed_cgpa' => '3.00', 'cgpa_matches' => false]);
+
+    $blocks = implode(' | ', readiness($setup)['blocks']);
+
+    expect($blocks)
+        ->toContain('CSC201: "CA" is not finalized.')
+        ->toContain('CSC201: 1 student(s) have a missing mark (M/002)')
+        ->toContain('CSC203: the assessments add up to 90.00 marks, not the course total of 100.00.')
+        ->toContain('Late Student (M/009): course list still awaiting review.')
+        ->toContain('Student M/002 (M/002): the school\'s CGPA on their opening balance differs');
+
+    expect(fn () => compile($setup))->toThrow(ResultsNotReady::class)
+        ->and(ResultCompilation::count())->toBe(0)
+        ->and(SemesterResult::count())->toBe(0);
+});
+
+it('refuses without a progression path or a policy in force, and warns about students left out', function () {
+    $setup = compileSchool();
+    $setup['csc']->update(['progression_path_id' => null]);
+    $early = AcademicSession::factory()->create(['school_id' => $setup['school']->id, 'academic_year' => '2024/2025', 'semester' => 'first', 'is_current' => false]);
+
+    $ready = readiness($setup, $early);
+
+    expect(implode(' | ', $ready['blocks']))->toContain('has no progression path')->toContain('No result policy is in force for Degree in 2024/2025')
+        ->and(implode(' | ', $ready['warnings']))->toContain('Student M/001 (M/001) has no approved courses this session and is left out.');
+});
+
+it('compiles again while only compiled, replacing the results, and not once submitted', function () {
+    $setup = compileSchool();
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]]);
+    $batch = compile($setup);
+    $first = SemesterResult::query()->sole()->id;
+
+    compile($setup);
+
+    expect(SemesterResult::query()->sole()->id)->not->toBe($first)
+        ->and(CourseResult::count())->toBe(1)
+        ->and($batch->events()->pluck('event')->all())->toBe(['recompiled', 'compiled']);
+
+    $batch->update(['status' => ResultCompilation::SUBMITTED]);
+
+    expect(fn () => compile($setup))->toThrow(DomainException::class, 'have been submitted, so they can\'t be compiled again');
+});
+
+it('keeps a registration that has a result', function () {
+    $setup = compileSchool();
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]]);
+    compile($setup);
+
+    // marks protect it too (A0); the result's own key stops even a bypassing delete
+    AssessmentResult::query()->delete();
+
+    expect(fn () => CourseRegistration::query()->whereKey($registration->id)->delete())->toThrow(QueryException::class);
+});
+
+it('freezes the policy into the batch, so a later version does not change it', function () {
+    $setup = compileSchool();
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]]);
+    $batch = compile($setup);
+
+    expect($batch->policy_snapshot['version_id'])->toBe($setup['version']->id)
+        ->and($batch->policy_snapshot['scale']['max_grade_point'])->toBe(500)
+        ->and(ResultPolicyVersion::query()->find($setup['version']->id)->status)->toBe('active');
+});

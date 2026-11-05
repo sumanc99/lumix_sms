@@ -49,6 +49,20 @@ class AcademicSession extends Model
     }
 
     /**
+     * Where this session falls in a student's record: start year × 10 plus 1
+     * for the first semester, 2 for the second ("2026/2027" first = 20261).
+     * Null without an academic year.
+     */
+    public function semesterOrder(): ?int
+    {
+        if (blank($this->academic_year)) {
+            return null;
+        }
+
+        return ResultPolicyVersion::startYear((string) $this->academic_year) * 10 + ($this->semester === 'second' ? 2 : 1);
+    }
+
+    /**
      * The other semester's session of the same academic year (e.g. the
      * Second Semester session paired with this First Semester one), if the
      * year is tagged and that sibling exists.

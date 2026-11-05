@@ -99,7 +99,7 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 ## Phase 3 – compilation, cumulative results, opening balances
 
 Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen (done), 3B
-compiling a batch, 3C lifecycle and locks, 3D reports, 3E real-data check.
+compiling a batch (done), 3C lifecycle and locks, 3D reports, 3E real-data check.
 
 3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
 cgpa_matches, policy version checked with, mismatch review fields, locked_at), `opening_balance_failed_courses`
@@ -113,6 +113,14 @@ with a note, edit figures / add / remove outstanding courses / delete with a rea
 linking; every change recorded with before/after), `MatchOpeningBalanceCourse` (shared with the import), view
 page with actions, Exam Officer read-only list and view in the staff panel. Still for 3C: "Correct opening
 balance" after lock with preview + restatement, and restating when a link changes after compiling.
+
+
+3B is done: `result_compilations` (with snapshot + hash and every lifecycle column already), `result_compilation_events`,
+`semester_results` (semester_order = start year × 10 + 1|2), `course_results` (copies of the course; restrict on the
+registration); `CheckCompileReadiness` (blocks and warnings below; batch = the department's active students now on the
+level), `CompileResultBatch` (recompile replaces while compiled/reopened), `ResultsNotReady`; "Results" screens in both
+panels with a live readiness check, batch page with students and their courses. Not yet: `cumulative_restatements`
+(3C), stale marking, locks.
 
 
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,
