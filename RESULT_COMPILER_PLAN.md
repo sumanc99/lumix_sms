@@ -99,7 +99,7 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 ## Phase 3 – compilation, cumulative results, opening balances
 
 Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen (done), 3B
-compiling a batch (done), 3C lifecycle and locks, 3D reports, 3E real-data check.
+compiling a batch (done), 3C1 lifecycle steps (done), 3C2 locks and restatements, 3D reports, 3E real-data check.
 
 3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
 cgpa_matches, policy version checked with, mismatch review fields, locked_at), `opening_balance_failed_courses`
@@ -121,6 +121,23 @@ registration); `CheckCompileReadiness` (blocks and warnings below; batch = the d
 level), `CompileResultBatch` (recompile replaces while compiled/reopened), `ResultsNotReady`; "Results" screens in both
 panels with a live readiness check, batch page with students and their courses. Not yet: `cumulative_restatements`
 (3C), stale marking, locks.
+
+3C1 is done: `ResultBatchLifecycle` (submit, approve, finalize, submitApproveAndFinalize, discard (only compiled and
+never finalized; status `discarded`, results deleted, batch + history kept), reopen (reason; refused while later
+semesters exist until 3C2), samePersonWarning, finalize/reopen per SchoolResultSetting, stale blocks every step,
+finalizing locks the students' opening balances); `ActivateResultPolicyVersion::applyToCompiledResults` (finalized
+batches whose resolved version would change refuse activation; the rest are marked stale with an event);
+`canBeRecompiled` also for discarded and stale-unfinalized; buttons on the batch page.
+
+### Release 3C2 – locks and restatements
+- Locks while a batch exists and isn't reopened/discarded: assessment reopen refused, `AssessmentResult::record()`
+  refuses, elective add/remove/swap refused, CBT reopen/retake blocked.
+- `cumulative_restatements`: when a semester's results change (recompile after reopen, opening-balance correction,
+  link change, equivalence change), later semesters' cumulative figures are restated (never their GPA) and recorded;
+  lift the "later semesters exist" refusal on reopen; reopen preview (later semesters to restate, promotion decisions,
+  adjustments — the last two arrive in Phases 4–5); impact report after re-finalizing.
+- Opening-balance edits / links and equivalence changes after compiling: mark unfinalized batches stale; restate
+  finalized ones with a preview.
 
 
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,

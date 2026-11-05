@@ -2,6 +2,8 @@
 
 namespace App\Actions\Results;
 
+use App\Models\ResultCompilation;
+use App\Models\ResultCompilationEvent;
 use App\Models\ResultPolicyVersion;
 use App\Models\Student;
 use App\Models\User;
@@ -14,10 +16,14 @@ use Illuminate\Support\Facades\Log;
  * semesters and that year's promotion, until a later active version's year).
  * Only confirmed grading schemes and rule sets can be used. Another active
  * version of the same policy for the same year is retired. From then on the
- * version, and the scheme and rule set it uses, can't change.
+ * version, and the scheme and rule set it uses, can't change. Refused when
+ * it would change finalized results; results not finalized yet that it
+ * changes are marked out of date.
  */
 class ActivateResultPolicyVersion
 {
+    public function __construct(private readonly ResolveResultPolicy $policies) {}
+
     /**
      * @throws DomainException when it can't be activated, saying why
      */
@@ -47,7 +53,6 @@ class ActivateResultPolicyVersion
             }
 
             $year = ResultPolicyVersion::startYear($academicYear);
-            $this->ensureNoFinalizedResults($version, $year);
 
             $replaced = ResultPolicyVersion::query()
                 ->where('result_policy_id', $version->result_policy_id)
@@ -65,7 +70,7 @@ class ActivateResultPolicyVersion
                 'activated_at' => now(),
             ]);
 
-            $this->markAffectedResultsStale($version, $year);
+            $stale = $this->applyToCompiledResults($version, $year, $user);
 
             Log::info('Result policy version activated', [
                 'school_id' => $version->school_id,
@@ -74,6 +79,7 @@ class ActivateResultPolicyVersion
                 'version_number' => $version->version_number,
                 'from' => $academicYear,
                 'retired_version_ids' => $replaced->modelKeys(),
+                'batches_marked_stale' => $stale,
                 'activated_by' => $user->id,
             ]);
 
@@ -82,17 +88,42 @@ class ActivateResultPolicyVersion
     }
 
     /**
-     * Phase 3 hook: refuse when results of an affected year (this one, up to
-     * the next active version's) are already finalized. There are no
-     * compiled results yet, so nothing can be finalized.
+     * Compiled results from that year on whose rules this activation changes:
+     * finalized ones refuse it (rolling everything back), the rest are marked
+     * out of date so they are compiled again with the new rules.
      *
-     * @throws DomainException
+     * @return array<int, int> ids of the batches marked out of date
+     *
+     * @throws DomainException listing finalized results it would change
      */
-    protected function ensureNoFinalizedResults(ResultPolicyVersion $version, int $year): void {}
+    protected function applyToCompiledResults(ResultPolicyVersion $version, int $year, User $user): array
+    {
+        $affected = ResultCompilation::query()
+            ->where('school_id', $version->school_id)
+            ->where('semester_order', '>=', $year * 10)
+            ->where('status', '!=', ResultCompilation::DISCARDED)
+            ->with(['academicSession', 'department'])
+            ->get()
+            ->filter(fn (ResultCompilation $batch): bool => $this->policies->version($batch->school_id, $batch->department->programme_type, (string) $batch->academicSession->academic_year)?->id !== $batch->result_policy_version_id);
 
-    /**
-     * Phase 3 hook: unfinalized results of the affected years were worked out
-     * with the old rules and must be recompiled. There are none yet.
-     */
-    protected function markAffectedResultsStale(ResultPolicyVersion $version, int $year): void {}
+        $finalized = $affected->where('status', ResultCompilation::FINALIZED);
+
+        if ($finalized->isNotEmpty()) {
+            throw new DomainException('Finalized results would change: '.$finalized->map(fn (ResultCompilation $batch): string => "{$batch->department->name} {$batch->level_code}, {$batch->academicSession->name}")->implode('; ').'. Reopen them first, or activate this version from a later academic year.');
+        }
+
+        foreach ($affected as $batch) {
+            $batch->update(['is_stale' => true]);
+            ResultCompilationEvent::create([
+                'result_compilation_id' => $batch->id,
+                'event' => 'marked_stale',
+                'by' => $user->name,
+                'user_id' => $user->id,
+                'note' => "Result policy v{$version->version_number} activated from {$version->effective_from_academic_year}.",
+                'happened_at' => now(),
+            ]);
+        }
+
+        return $affected->modelKeys();
+    }
 }

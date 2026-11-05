@@ -13,6 +13,12 @@ class ResultCompilationEvent extends Model
     public const EVENTS = [
         'compiled' => 'Compiled',
         'recompiled' => 'Compiled again',
+        'submitted' => 'Submitted',
+        'approved' => 'Approved',
+        'finalized' => 'Finalized',
+        'discarded' => 'Discarded',
+        'reopened' => 'Reopened',
+        'marked_stale' => 'Marked out of date',
     ];
 
     public $timestamps = false;

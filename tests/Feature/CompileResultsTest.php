@@ -4,12 +4,15 @@ use App\Actions\Results\ActivateResultPolicyVersion;
 use App\Actions\Results\CheckCompileReadiness;
 use App\Actions\Results\CompileResultBatch;
 use App\Actions\Results\CreateResultPolicyFromTemplate;
+use App\Actions\Results\DuplicateResultPolicyVersion;
 use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManageCourseEquivalences;
+use App\Actions\Results\ResultBatchLifecycle;
 use App\Actions\Results\ResultsNotReady;
 use App\Actions\Results\SaveGradingScheme;
 use App\Actions\Results\SavePromotionRuleSet;
 use App\Actions\Results\SaveResultPolicyVersion;
+use App\Actions\Results\UpdateSchoolResultSettings;
 use App\Models\AcademicSession;
 use App\Models\Assessment;
 use App\Models\AssessmentResult;
@@ -268,4 +271,154 @@ it('freezes the policy into the batch, so a later version does not change it', f
     expect($batch->policy_snapshot['version_id'])->toBe($setup['version']->id)
         ->and($batch->policy_snapshot['scale']['max_grade_point'])->toBe(500)
         ->and(ResultPolicyVersion::query()->find($setup['version']->id)->status)->toBe('active');
+});
+
+/**
+ * A compiled batch for Ada's CSC201 this semester.
+ */
+function compiledBatch(array $setup): ResultCompilation
+{
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]]);
+
+    return compile($setup);
+}
+
+function lifecycle(): ResultBatchLifecycle
+{
+    return app(ResultBatchLifecycle::class);
+}
+
+it('moves results through submitted, approved and finalized, recording each step and who took it', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    $officer = User::factory()->create(['school_id' => $setup['school']->id, 'role' => UserRole::ExamOfficer, 'name' => 'Sam Officer']);
+
+    lifecycle()->submit($batch, $officer);
+    lifecycle()->approve($batch, $setup['admin']);
+
+    expect(fn () => lifecycle()->submit($batch, $officer))->toThrow(DomainException::class, 'These results are approved, so they can\'t be submitted now.');
+
+    lifecycle()->finalize($batch, $officer);
+    $batch->refresh();
+
+    expect($batch->only(['status', 'submitted_by', 'approved_by', 'finalized_by']))->toBe(['status' => 'finalized', 'submitted_by' => $officer->id, 'approved_by' => $setup['admin']->id, 'finalized_by' => $officer->id])
+        ->and($batch->events()->pluck('event')->all())->toBe(['finalized', 'approved', 'submitted', 'compiled'])
+        ->and($batch->events()->first()->data)->toBeNull();
+});
+
+it('does all three steps at once, noting the same person did them', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+
+    expect(lifecycle()->samePersonWarning($batch, $setup['admin']))->toContain('You also compiled these results');
+
+    lifecycle()->submitApproveAndFinalize($batch, $setup['admin']);
+
+    expect($batch->fresh()->status)->toBe('finalized')
+        ->and($batch->events()->take(3)->get()->map(fn ($event) => [$event->event, $event->data['same_person'] ?? false])->all())
+        ->toBe([['finalized', true], ['approved', true], ['submitted', true]]);
+});
+
+it('lets only those the workflow settings allow finalize and reopen', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    $officer = User::factory()->create(['school_id' => $setup['school']->id, 'role' => UserRole::ExamOfficer]);
+    app(UpdateSchoolResultSettings::class)->handle($setup['school']->id, [
+        'finalize_roles' => [UserRole::Admin->value], 'reopen_roles' => [UserRole::Admin->value], 'warn_same_person' => false, 'allow_self_approved_fail_to_pass' => false,
+    ], $setup['admin']);
+
+    lifecycle()->submit($batch, $officer);
+    lifecycle()->approve($batch, $officer);
+
+    expect(fn () => lifecycle()->finalize($batch, $officer))->toThrow(DomainException::class, 'don\'t let you finalize')
+        ->and(lifecycle()->samePersonWarning($batch, $officer))->toBeNull();
+
+    lifecycle()->finalize($batch, $setup['admin']);
+
+    expect(fn () => lifecycle()->reopen($batch, 'mark error', $officer))->toThrow(DomainException::class, 'don\'t let you reopen')
+        ->and(fn () => lifecycle()->submit($batch, User::factory()->create(['role' => UserRole::Admin])))->toThrow(DomainException::class, 'Only the Admin or the Exam Officer of the school');
+});
+
+it('locks the students\' opening balances when their results are finalized', function () {
+    $setup = compileSchool();
+    $balance = OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['ada']->id, 'ctcr' => 20, 'ctce' => 20, 'ctgp' => '80', 'computed_cgpa' => '4.00']);
+    $batch = compiledBatch($setup);
+
+    lifecycle()->submit($batch, $setup['admin']);
+    lifecycle()->approve($batch, $setup['admin']);
+
+    expect($balance->fresh()->isLocked())->toBeFalse();
+
+    lifecycle()->finalize($batch, $setup['admin']);
+
+    expect($balance->fresh()->isLocked())->toBeTrue();
+});
+
+it('discards results never finalized, keeping the batch\'s history, and compiles them again later', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+
+    expect(fn () => lifecycle()->discard($batch, '', $setup['admin']))->toThrow(DomainException::class, 'Give a reason.');
+
+    lifecycle()->discard($batch, 'Wrong marks uploaded', $setup['admin']);
+
+    expect($batch->fresh()->status)->toBe('discarded')
+        ->and(SemesterResult::count())->toBe(0)
+        ->and($batch->events()->first()->only(['event', 'note']))->toBe(['event' => 'discarded', 'note' => 'Wrong marks uploaded']);
+
+    compile($setup);
+
+    expect($batch->fresh()->status)->toBe('compiled')->and(SemesterResult::count())->toBe(1);
+});
+
+it('never discards results that were finalized, even after a reopen', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    lifecycle()->submitApproveAndFinalize($batch, $setup['admin']);
+
+    expect(fn () => lifecycle()->discard($batch, 'x', $setup['admin']))->toThrow(DomainException::class, 'were finalized before');
+
+    lifecycle()->reopen($batch, 'A mark was wrong', $setup['admin']);
+    compile($setup);
+
+    expect($batch->fresh()->only(['status', 'reopened_by']))->toBe(['status' => 'compiled', 'reopened_by' => $setup['admin']->id])
+        ->and(fn () => lifecycle()->discard($batch->fresh(), 'x', $setup['admin']))->toThrow(DomainException::class, 'were finalized before');
+});
+
+it('refuses to reopen results that later semesters already build on', function () {
+    $setup = compileSchool();
+    $old = register($setup['ada'], $setup['csc203'], $setup['previous']);
+    assess($setup['csc203'], $setup['previous'], [$old->id => [20, 50]]);
+    $previous = compile($setup, $setup['previous']);
+    lifecycle()->submitApproveAndFinalize($previous, $setup['admin']);
+    compiledBatch($setup);
+
+    expect(fn () => lifecycle()->reopen($previous, 'x', $setup['admin']))->toThrow(DomainException::class, '1 later semester result(s) of these students build on these results');
+});
+
+it('marks unfinalized results out of date when a new policy version changes their rules, and refuses one that would change finalized results', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    $version = app(DuplicateResultPolicyVersion::class)->handle($setup['version'], $setup['admin']);
+
+    app(ActivateResultPolicyVersion::class)->handle($version, '2026/2027', $setup['admin']);
+    $batch->refresh();
+
+    expect($batch->is_stale)->toBeTrue()
+        ->and($batch->events()->first()->event)->toBe('marked_stale')
+        ->and(fn () => lifecycle()->submit($batch, $setup['admin']))->toThrow(DomainException::class, 'out of date');
+
+    compile($setup);
+    lifecycle()->submitApproveAndFinalize($batch->fresh(), $setup['admin']);
+    $newer = app(DuplicateResultPolicyVersion::class)->handle($version, $setup['admin']);
+
+    expect(fn () => app(ActivateResultPolicyVersion::class)->handle($newer, '2026/2027', $setup['admin']))
+        ->toThrow(DomainException::class, 'Finalized results would change')
+        ->and($newer->fresh()->status)->toBe('draft');
+
+    // from a later year it touches nothing finalized
+    app(ActivateResultPolicyVersion::class)->handle($newer, '2027/2028', $setup['admin']);
+
+    expect($newer->fresh()->status)->toBe('active')->and($batch->fresh()->is_stale)->toBeFalse();
 });

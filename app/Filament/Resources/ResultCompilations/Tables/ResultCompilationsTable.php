@@ -27,7 +27,11 @@ class ResultCompilationsTable
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => ResultCompilation::STATUSES[$state] ?? $state)
-                    ->color(fn (string $state): string => $state === ResultCompilation::FINALIZED ? 'success' : 'warning'),
+                    ->color(fn (string $state): string => match ($state) {
+                        ResultCompilation::FINALIZED => 'success',
+                        ResultCompilation::DISCARDED => 'gray',
+                        default => 'warning',
+                    }),
                 IconColumn::make('is_stale')
                     ->label('Out of date')
                     ->boolean()

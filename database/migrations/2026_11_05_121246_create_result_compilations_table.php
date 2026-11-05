@@ -29,7 +29,7 @@ return new class extends Migration
             $table->foreignId('result_policy_version_id')->constrained()->restrictOnDelete();
             $table->json('policy_snapshot');
             $table->string('policy_hash', 64);
-            $table->string('status')->default('compiled'); // compiled | submitted | approved | finalized | reopened
+            $table->string('status')->default('compiled'); // compiled | submitted | approved | finalized | reopened | discarded
             $table->boolean('is_stale')->default(false);
             $table->foreignId('compiled_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('compiled_at')->nullable();
@@ -52,7 +52,7 @@ return new class extends Migration
         Schema::create('result_compilation_events', function (Blueprint $table) {
             $table->id();
             $table->foreignId('result_compilation_id')->constrained()->cascadeOnDelete();
-            $table->string('event'); // compiled | recompiled | ...
+            $table->string('event'); // compiled | recompiled | submitted | approved | finalized | discarded | reopened | marked_stale
             $table->string('by');
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->text('note')->nullable();

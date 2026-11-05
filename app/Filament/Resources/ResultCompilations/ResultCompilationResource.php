@@ -67,7 +67,11 @@ class ResultCompilationResource extends Resource
                         TextEntry::make('status')
                             ->badge()
                             ->formatStateUsing(fn (string $state): string => ResultCompilation::STATUSES[$state] ?? $state)
-                            ->color(fn (string $state): string => $state === ResultCompilation::FINALIZED ? 'success' : 'warning'),
+                            ->color(fn (string $state): string => match ($state) {
+                                ResultCompilation::FINALIZED => 'success',
+                                ResultCompilation::DISCARDED => 'gray',
+                                default => 'warning',
+                            }),
                         TextEntry::make('policyVersion')
                             ->label('Rules used')
                             ->state(fn (ResultCompilation $record): string => $record->policyVersion->policy->scopeLabel()." policy v{$record->policyVersion->version_number}, in force from {$record->policyVersion->effective_from_academic_year}"),
@@ -80,17 +84,17 @@ class ResultCompilationResource extends Resource
                     ->collapsible()
                     ->collapsed()
                     ->schema([
-                        RepeatableEntry::make('events')
-                            ->hiddenLabel()
-                            ->table([TableColumn::make('When'), TableColumn::make('Step'), TableColumn::make('By'), TableColumn::make('Students'), TableColumn::make('Warnings at the time')])
-                            ->schema([
-                                TextEntry::make('happened_at')->dateTime('j M Y, H:i'),
-                                TextEntry::make('event')->badge()->formatStateUsing(fn (string $state): string => ResultCompilationEvent::EVENTS[$state] ?? $state),
-                                TextEntry::make('by'),
-                                TextEntry::make('data.students')->placeholder('—'),
-                                TextEntry::make('data.warnings')->listWithLineBreaks()->bulleted()->placeholder('None'),
+                                RepeatableEntry::make('events')
+                                    ->hiddenLabel()
+                                    ->table([TableColumn::make('When'), TableColumn::make('Step'), TableColumn::make('By'), TableColumn::make('Students'), TableColumn::make('Warnings at the time')])
+                                    ->schema([
+                                        TextEntry::make('happened_at')->dateTime('j M Y, H:i'),
+                                        TextEntry::make('event')->badge()->formatStateUsing(fn (string $state): string => ResultCompilationEvent::EVENTS[$state] ?? $state),
+                                        TextEntry::make('by'),
+                                        TextEntry::make('data.students')->placeholder('—'),
+                                        TextEntry::make('data.warnings')->listWithLineBreaks()->bulleted()->placeholder('None'),
+                                    ]),
                             ]),
-                    ]),
             ]);
     }
 

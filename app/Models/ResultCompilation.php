@@ -22,12 +22,15 @@ class ResultCompilation extends Model
 
     public const REOPENED = 'reopened';
 
+    public const DISCARDED = 'discarded';
+
     public const STATUSES = [
         self::COMPILED => 'Compiled',
         self::SUBMITTED => 'Submitted',
         self::APPROVED => 'Approved',
         self::FINALIZED => 'Finalized',
         self::REOPENED => 'Reopened',
+        self::DISCARDED => 'Discarded',
     ];
 
     protected $fillable = [
@@ -81,10 +84,21 @@ class ResultCompilation extends Model
     }
 
     /**
-     * Still only compiled: it can be compiled again, replacing its results.
+     * It can be compiled again, replacing its results: while only compiled,
+     * after a reopen or a discard, or when out of date and not finalized.
      */
     public function canBeRecompiled(): bool
     {
-        return in_array($this->status, [self::COMPILED, self::REOPENED], true);
+        return in_array($this->status, [self::COMPILED, self::REOPENED, self::DISCARDED], true)
+            || ($this->is_stale && $this->status !== self::FINALIZED);
+    }
+
+    /**
+     * Has been finalized at some point, even if reopened since: its results
+     * were official, so the batch is never discarded.
+     */
+    public function wasEverFinalized(): bool
+    {
+        return $this->finalized_at !== null;
     }
 }
