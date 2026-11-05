@@ -86,7 +86,12 @@ class ViewResultCompilation extends ViewRecord
                 ->icon(Heroicon::OutlinedLockOpen)
                 ->color('warning')
                 ->visible(fn (): bool => $canManage() && $this->batch()->status === ResultCompilation::FINALIZED && $lifecycle->userCanReopen($this->batch(), auth()->user()))
-                ->modalDescription('Opens these official results so they can be corrected and compiled again. Say why; it is recorded.')
+                ->modalDescription(function () use ($lifecycle): string {
+                    $preview = $lifecycle->reopenPreview($this->batch());
+                    $text = 'Opens these official results so they can be corrected and compiled again. Say why; it is recorded.';
+
+                    return $preview['later_results'] === 0 ? $text : $text." When they are compiled again, the cumulative figures (CTCR, CTGP, CGPA) of {$preview['later_results']} later semester result(s) of {$preview['students']} student(s) are restated and recorded; those semesters' own GPAs stay. Later results affected: ".implode('; ', $preview['batches']).'.';
+                })
                 ->schema([Textarea::make('reason')->required()->rows(3)])
                 ->action(fn (array $data) => $this->run(fn () => $lifecycle->reopen($this->batch(), $data['reason'], auth()->user()), 'Results reopened')),
             ActionGroup::make([

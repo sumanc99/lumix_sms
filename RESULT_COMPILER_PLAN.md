@@ -99,7 +99,7 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 ## Phase 3 – compilation, cumulative results, opening balances
 
 Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen (done), 3B
-compiling a batch (done), 3C1 lifecycle steps (done), 3C2 locks and restatements, 3D reports, 3E real-data check.
+compiling a batch (done), 3C1 lifecycle steps (done), 3C2 locks and restatements (done), 3D reports, 3E real-data check.
 
 3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
 cgpa_matches, policy version checked with, mismatch review fields, locked_at), `opening_balance_failed_courses`
@@ -129,16 +129,15 @@ finalizing locks the students' opening balances); `ActivateResultPolicyVersion::
 batches whose resolved version would change refuse activation; the rest are marked stale with an event);
 `canBeRecompiled` also for discarded and stale-unfinalized; buttons on the batch page.
 
-### Release 3C2 – locks and restatements
-- Locks while a batch exists and isn't reopened/discarded: assessment reopen refused, `AssessmentResult::record()`
-  refuses, elective add/remove/swap refused, CBT reopen/retake blocked.
-- `cumulative_restatements`: when a semester's results change (recompile after reopen, opening-balance correction,
-  link change, equivalence change), later semesters' cumulative figures are restated (never their GPA) and recorded;
-  lift the "later semesters exist" refusal on reopen; reopen preview (later semesters to restate, promotion decisions,
-  adjustments — the last two arrive in Phases 4–5); impact report after re-finalizing.
-- Opening-balance edits / links and equivalence changes after compiling: mark unfinalized batches stale; restate
-  finalized ones with a preview.
-
+3C2 is done: locks while a batch is compiled and not reopened (`ResultCompilation::scopeLocking`,
+`CourseRegistration::hasLockedResult`, `Assessment::hasLockedResults`, `SemesterResult::lockedFor`): `record()` /
+`recordMany()` refuse, assessments can't be reopened or deleted (model hooks; CBT reopen goes through them), electives
+can't be added/removed/swapped and bulk allocation skips the student, CBT retakes refused. `cumulative_restatements` +
+`RestateCumulativeResults` (each later semester with its own frozen rules via `PolicySnapshot::fromArray`; only
+cumulative figures and standing change; recorded old/new) triggered by compiling (later semesters), every
+opening-balance change (incl. an import replacing one), and equivalence changes (stored repeat keys refreshed first).
+Reopen is no longer refused; its confirmation previews the later results to be restated; batch page lists the
+restatements it caused; opening-balance page says how many semesters a change restates.
 
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,
   who/when per step), `result_compilation_events`, `semester_results` (unique student+session; TCR/TCE/TCF,

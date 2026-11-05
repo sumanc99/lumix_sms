@@ -10,6 +10,7 @@ use App\Models\Course;
 use App\Models\OpeningBalance;
 use App\Models\OpeningBalanceChange;
 use App\Models\OpeningBalanceFailedCourse;
+use App\Models\SemesterResult;
 use App\Models\User;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -24,8 +25,8 @@ use InvalidArgumentException;
  * is locked (its correction comes with compiling, in a later release).
  * Linking stays possible after the lock.
  *
- * Phase 3: a link, unlink or correction after results are compiled must
- * restate the student's later cumulative results, with a preview first.
+ * Every change restates the cumulative figures of the student's compiled
+ * semesters (restatesCount() says how many, for a preview).
  */
 class ManageOpeningBalance
 {
@@ -34,7 +35,17 @@ class ManageOpeningBalance
     public function __construct(
         private readonly ResolveResultPolicy $policies,
         private readonly MatchOpeningBalanceCourse $matcher,
+        private readonly RestateCumulativeResults $restate,
     ) {}
+
+    /**
+     * How many compiled semester results a change to this balance restates
+     * (every one of the student's), for showing before the change.
+     */
+    public function restatesCount(OpeningBalance $balance): int
+    {
+        return SemesterResult::query()->where('student_id', $balance->student_id)->count();
+    }
 
     /**
      * Points an outstanding course at the Lumix course it is, so passing that
@@ -219,6 +230,7 @@ class ManageOpeningBalance
             ]);
 
             $balance->delete();
+            $this->restate->forStudent($balance->student_id, null, 'opening_balance', $user, 'Opening balance deleted: '.trim($reason));
         });
     }
 
@@ -245,6 +257,9 @@ class ManageOpeningBalance
                 'user_id' => $user->id,
                 'changed_at' => now(),
             ]);
+
+            // compiled semesters start from this balance: their cumulative figures follow
+            $this->restate->forStudent($balance->student_id, null, 'opening_balance', $user, OpeningBalanceChange::ACTIONS[$action].(filled($reason) ? ': '.trim((string) $reason) : ''));
         });
     }
 

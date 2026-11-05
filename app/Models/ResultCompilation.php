@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -49,6 +50,19 @@ class ResultCompilation extends Model
         'finalized_at' => 'datetime',
         'reopened_at' => 'datetime',
     ];
+
+    public const LOCKED_MESSAGE = 'Results have been compiled for this, so it can\'t change now. Discard the results (or reopen them, if finalized) first.';
+
+    /**
+     * Batches whose results lock the marks, assessments and course lists they
+     * were worked out from: any not reopened (a discarded one has no results).
+     *
+     * @param  Builder<ResultCompilation>  $query
+     */
+    public function scopeLocking(Builder $query): void
+    {
+        $query->where('status', '!=', self::REOPENED);
+    }
 
     public function academicSession(): BelongsTo
     {

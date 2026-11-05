@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -54,6 +55,33 @@ class Assessment extends Model
                 $assessment->source = self::SOURCE_MANUAL;
             }
         });
+
+        static::deleting(function (Assessment $assessment): void {
+            if ($assessment->hasLockedResults()) {
+                throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
+            }
+        });
+
+        // marks results were compiled from stay final (a CBT reopen goes through here too)
+        static::updating(function (Assessment $assessment): void {
+            if ($assessment->getOriginal('status') === self::STATUS_FINALIZED && $assessment->status !== self::STATUS_FINALIZED && $assessment->hasLockedResults()) {
+                throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
+            }
+        });
+    }
+
+    /**
+     * Results were compiled (and not reopened) for students of this course in
+     * this session, so the assessment can't be reopened.
+     */
+    public function hasLockedResults(): bool
+    {
+        return CourseResult::query()
+            ->where('course_id', $this->course_id)
+            ->whereHas('semesterResult', fn ($query) => $query
+                ->where('academic_session_id', $this->academic_session_id)
+                ->whereHas('compilation', fn ($compilation) => $compilation->locking()))
+            ->exists();
     }
 
     public function school(): BelongsTo

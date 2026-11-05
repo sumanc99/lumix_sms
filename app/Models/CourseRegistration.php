@@ -47,6 +47,18 @@ class CourseRegistration extends Model
      * Whether any mark - a score or an absence - has been recorded against
      * this registration.
      */
+    /**
+     * A compiled result (not reopened) was worked out from this registration,
+     * so its marks can't change.
+     */
+    public function hasLockedResult(): bool
+    {
+        return CourseResult::query()
+            ->where('course_registration_id', $this->id)
+            ->whereHas('semesterResult.compilation', fn ($query) => $query->locking())
+            ->exists();
+    }
+
     public function hasRecordedMarks(): bool
     {
         return $this->assessmentResults()->exists();

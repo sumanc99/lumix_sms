@@ -8,6 +8,7 @@ use App\Filament\Resources\ResultCompilations\Pages\ViewResultCompilation;
 use App\Filament\Resources\ResultCompilations\RelationManagers\SemesterResultsRelationManager;
 use App\Filament\Resources\ResultCompilations\Tables\ResultCompilationsTable;
 use App\Models\AcademicSession;
+use App\Models\CumulativeRestatement;
 use App\Models\Department;
 use App\Models\Level;
 use App\Models\ResultCompilation;
@@ -79,23 +80,50 @@ class ResultCompilationResource extends Resource
                         TextEntry::make('compiled_at')->label('Compiled')->dateTime('j M Y, H:i')->helperText(fn (ResultCompilation $record): ?string => $record->compiler?->name),
                         TextEntry::make('semester_results_count')->label('Students')->state(fn (ResultCompilation $record): int => $record->semesterResults()->count()),
                     ]),
+                Section::make('Later semesters restated')
+                    ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
+                    ->description('Compiling these results again changed the cumulative figures of these students\' later semesters. Their own GPAs did not change.')
+                    ->visible(fn (ResultCompilation $record): bool => CumulativeRestatement::query()->where('result_compilation_id', $record->id)->exists())
+                    ->schema([
+                        RepeatableEntry::make('restatements')
+                            ->hiddenLabel()
+                            ->state(fn (ResultCompilation $record): array => CumulativeRestatement::query()
+                                ->where('result_compilation_id', $record->id)
+                                ->with('semesterResult.student', 'semesterResult.academicSession')
+                                ->latest('restated_at')
+                                ->get()
+                                ->map(fn (CumulativeRestatement $restatement): array => [
+                                    'student' => "{$restatement->semesterResult->student->name} ({$restatement->semesterResult->student->matric_number})",
+                                    'semester' => $restatement->semesterResult->academicSession->name,
+                                    'cgpa' => self::point($restatement->old_cgpa).' → '.self::point($restatement->new_cgpa),
+                                    'units' => "{$restatement->old_ctcr} → {$restatement->new_ctcr}",
+                                    'when' => $restatement->restated_at->format('j M Y, H:i').' by '.$restatement->by,
+                                ])->all())
+                            ->table([TableColumn::make('Student'), TableColumn::make('Semester'), TableColumn::make('CGPA'), TableColumn::make('CTCR'), TableColumn::make('When')])
+                            ->schema([TextEntry::make('student'), TextEntry::make('semester'), TextEntry::make('cgpa')->weight('semibold'), TextEntry::make('units'), TextEntry::make('when')->color('gray')]),
+                    ]),
                 Section::make('History')
                     ->icon(Heroicon::OutlinedClock)
                     ->collapsible()
                     ->collapsed()
                     ->schema([
-                                RepeatableEntry::make('events')
-                                    ->hiddenLabel()
-                                    ->table([TableColumn::make('When'), TableColumn::make('Step'), TableColumn::make('By'), TableColumn::make('Students'), TableColumn::make('Warnings at the time')])
-                                    ->schema([
-                                        TextEntry::make('happened_at')->dateTime('j M Y, H:i'),
-                                        TextEntry::make('event')->badge()->formatStateUsing(fn (string $state): string => ResultCompilationEvent::EVENTS[$state] ?? $state),
-                                        TextEntry::make('by'),
-                                        TextEntry::make('data.students')->placeholder('—'),
-                                        TextEntry::make('data.warnings')->listWithLineBreaks()->bulleted()->placeholder('None'),
-                                    ]),
+                        RepeatableEntry::make('events')
+                            ->hiddenLabel()
+                            ->table([TableColumn::make('When'), TableColumn::make('Step'), TableColumn::make('By'), TableColumn::make('Students'), TableColumn::make('Warnings at the time')])
+                            ->schema([
+                                TextEntry::make('happened_at')->dateTime('j M Y, H:i'),
+                                TextEntry::make('event')->badge()->formatStateUsing(fn (string $state): string => ResultCompilationEvent::EVENTS[$state] ?? $state),
+                                TextEntry::make('by'),
+                                TextEntry::make('data.students')->placeholder('—'),
+                                TextEntry::make('data.warnings')->listWithLineBreaks()->bulleted()->placeholder('None'),
                             ]),
+                    ]),
             ]);
+    }
+
+    public static function point(mixed $value): string
+    {
+        return $value === null ? '—' : number_format((float) $value, 2);
     }
 
     /**

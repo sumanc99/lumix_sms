@@ -49,6 +49,7 @@ class ImportOpeningBalances
     public function __construct(
         private readonly ResolveResultPolicy $policies,
         private readonly MatchOpeningBalanceCourse $matcher,
+        private readonly RestateCumulativeResults $restate,
     ) {}
 
     /**
@@ -420,6 +421,10 @@ class ImportOpeningBalances
                 'user_id' => $user->id,
                 'changed_at' => $now,
             ]);
+
+            if ($existing !== null) {
+                $this->restate->forStudent($studentId, null, 'opening_balance', $user, 'Opening balance replaced by an import: '.trim((string) $reason));
+            }
         }
 
         return $import;

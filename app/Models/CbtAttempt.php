@@ -211,6 +211,10 @@ class CbtAttempt extends Model
             throw new DomainException('This student no longer has an approved registration for this course and session, so a retake cannot be granted.');
         }
 
+        if (SemesterResult::lockedFor($this->student_id, $this->cbtTest->academic_session_id)) {
+            throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
+        }
+
         $cbt = $this->cbtTest;
         $expires = now()->addMinutes($cbt->duration_minutes);
 

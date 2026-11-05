@@ -5,6 +5,7 @@ namespace App\Actions\Results;
 use App\Models\Course;
 use App\Models\CourseEquivalenceChange;
 use App\Models\CourseEquivalenceGroup;
+use App\Models\CourseResult;
 use App\Models\Department;
 use App\Models\User;
 use DomainException;
@@ -18,12 +19,14 @@ use Illuminate\Support\Facades\Log;
  * group always has at least two courses (remove the last but one by deleting
  * the group instead).
  *
- * Phase 3: a change can alter which attempt counts for students who took
- * these courses, so it must restate later cumulative results (with a preview
- * first). Nothing is compiled yet.
+ * A change alters which attempts count as repeats, so compiled results of
+ * the courses involved get their repeat key again and the students who took
+ * them have their cumulative figures restated.
  */
 class ManageCourseEquivalences
 {
+    public function __construct(private readonly RestateCumulativeResults $restate) {}
+
     /**
      * @param  array<int, int|string>  $courseIds
      *
@@ -59,6 +62,8 @@ class ManageCourseEquivalences
                 $this->attach($group, $courseId, $reason, $user);
             }
 
+            $this->followCompiledResults($courseIds, $user, "Grouped as \"{$group->name}\": ".trim($reason));
+
             return $group->load('courses');
         });
     }
@@ -78,6 +83,7 @@ class ManageCourseEquivalences
 
             if (! $group->courses()->whereKey($courseId)->exists()) {
                 $this->attach($group, $courseId, $reason, $user);
+                $this->followCompiledResults($group->courses()->pluck('courses.id')->all(), $user, "Added to \"{$group->name}\": ".trim($reason));
             }
         });
     }
@@ -103,6 +109,7 @@ class ManageCourseEquivalences
 
             $group->courses()->detach($courseId);
             $this->record($group, 'removed', $course, null, $reason, $user);
+            $this->followCompiledResults([$courseId, ...$group->courses()->pluck('courses.id')->all()], $user, "Removed from \"{$group->name}\": ".trim($reason));
         });
     }
 
@@ -137,9 +144,32 @@ class ManageCourseEquivalences
         DB::transaction(function () use ($group, $reason, $user): void {
             $this->lock($group);
             $codes = $group->courses()->pluck('code')->implode(', ');
+            $courseIds = $group->courses()->pluck('courses.id')->all();
             $this->record($group, 'deleted', null, $codes, $reason, $user);
             $group->delete();
+            $this->followCompiledResults($courseIds, $user, "Group \"{$group->name}\" deleted: ".trim($reason));
         });
+    }
+
+    /**
+     * Compiled results of these courses keep their repeat key as it was when
+     * compiled: set it again, then restate the students who took them.
+     *
+     * @param  array<int, int>  $courseIds
+     */
+    protected function followCompiledResults(array $courseIds, User $user, string $note): void
+    {
+        $students = [];
+
+        foreach (Course::query()->whereKey($courseIds)->get() as $course) {
+            $key = $course->repeatKey();
+            CourseResult::query()->where('course_id', $course->id)->where('repeat_key', '!=', $key)->update(['repeat_key' => $key]);
+            array_push($students, ...CourseResult::query()->where('course_id', $course->id)->pluck('student_id')->all());
+        }
+
+        foreach (array_unique($students) as $studentId) {
+            $this->restate->forStudent($studentId, null, 'equivalence', $user, $note);
+        }
     }
 
     protected function attach(CourseEquivalenceGroup $group, int $courseId, string $reason, User $user): void

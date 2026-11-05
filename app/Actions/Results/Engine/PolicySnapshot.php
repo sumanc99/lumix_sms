@@ -60,6 +60,39 @@ final readonly class PolicySnapshot
     }
 
     /**
+     * The snapshot a batch stored (toArray()), back as the engine uses it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function fromArray(array $data): self
+    {
+        $scale = $data['scale'];
+
+        return new self(
+            versionId: $data['version_id'],
+            policyId: $data['policy_id'],
+            scope: $data['scope'],
+            versionNumber: $data['version_number'],
+            effectiveFromAcademicYear: $data['effective_from_academic_year'],
+            scale: new GradingScale(
+                courseTotal: $scale['course_total'],
+                scorePrecision: $scale['score_precision'],
+                scoreRounding: RoundingMode::from($scale['score_rounding']),
+                maxGradePoint: $scale['max_grade_point'],
+                resultDecimals: $scale['result_decimals'],
+                resultRounding: RoundingMode::from($scale['result_rounding']),
+                bands: array_map(fn (array $band): GradeBand => new GradeBand(...$band), $scale['bands']),
+            ),
+            classes: array_map(fn (array $class): ClassBand => new ClassBand(...$class), $data['classes']),
+            promotionRules: array_map(fn (array $rule): PromotionRuleSnapshot => new PromotionRuleSnapshot(...$rule), $data['promotion_rules']),
+            repeatPolicy: $data['repeat_policy'],
+            missingScorePolicy: $data['missing_score_policy'],
+            maxModerationDelta: $data['max_moderation_delta'],
+            failedElectivesOutstanding: $data['failed_electives_outstanding'],
+        );
+    }
+
+    /**
      * Same values, same hash: shows whether a stored batch was worked out with
      * exactly these rules.
      */

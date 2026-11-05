@@ -102,6 +102,10 @@ class AssessmentResult extends Model
         return DB::transaction(function () use ($assessment, $registration, $score, $by, $import, $attempt): self {
             static::ensureAssessmentOpen($assessment);
 
+            if ($registration->hasLockedResult()) {
+                throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
+            }
+
             $result = static::query()
                 ->where('assessment_id', $assessment->id)
                 ->where('student_id', $registration->student_id)
@@ -170,6 +174,15 @@ class AssessmentResult extends Model
 
         return DB::transaction(function () use ($assessment, $entries, $by, $import): int {
             static::ensureAssessmentOpen($assessment);
+
+            $locked = CourseResult::query()
+                ->whereIn('course_registration_id', $entries->map(fn (array $entry): int => $entry['registration']->id)->values())
+                ->whereHas('semesterResult.compilation', fn ($query) => $query->locking())
+                ->exists();
+
+            if ($locked) {
+                throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
+            }
 
             $existing = static::query()
                 ->where('assessment_id', $assessment->id)

@@ -256,8 +256,8 @@ class CourseRegistrationSubmission extends Model
 
         $student = $this->student;
 
-        // graduated or withdrawn students get nothing allocated
-        if (blank($student->level) || ! $student->isActive()) {
+        // graduated or withdrawn students get nothing allocated, nor anyone whose results are compiled
+        if (blank($student->level) || ! $student->isActive() || $this->resultsCompiled()) {
             return 0;
         }
 
@@ -299,8 +299,8 @@ class CourseRegistrationSubmission extends Model
 
         $student = $this->student;
 
-        // graduated or withdrawn students get nothing allocated
-        if (blank($student->level) || ! $student->isActive()) {
+        // graduated or withdrawn students get nothing allocated, nor anyone whose results are compiled
+        if (blank($student->level) || ! $student->isActive() || $this->resultsCompiled()) {
             return 0;
         }
 
@@ -365,6 +365,7 @@ class CourseRegistrationSubmission extends Model
     public function addCourse(Course $course): CourseRegistration
     {
         $this->ensureEditable();
+        $this->ensureResultsNotCompiled();
 
         if (! $this->eligibleCourses()->whereKey($course->id)->exists()) {
             throw new DomainException('This course is not available for you to register this semester.');
@@ -384,7 +385,7 @@ class CourseRegistrationSubmission extends Model
      */
     public function addApprovedElective(Course $course, User $approver): bool
     {
-        if (! $course->is_elective) {
+        if (! $course->is_elective || $this->resultsCompiled()) {
             return false;
         }
 
@@ -415,7 +416,7 @@ class CourseRegistrationSubmission extends Model
             return false;
         }
 
-        if ($registration->hasRecordedMarks()) {
+        if ($registration->hasRecordedMarks() || $this->resultsCompiled()) {
             return false;
         }
 
@@ -431,6 +432,7 @@ class CourseRegistrationSubmission extends Model
     public function removeCourse(CourseRegistration $registration): void
     {
         $this->ensureEditable();
+        $this->ensureResultsNotCompiled();
 
         if ($registration->source !== 'self') {
             throw new DomainException('Core courses allocated by your department cannot be removed.');
@@ -546,6 +548,22 @@ class CourseRegistrationSubmission extends Model
 
         if ($semester !== null) {
             $query->where(fn (Builder $query) => $query->whereNull('semester')->orWhere('semester', $semester));
+        }
+    }
+
+    /**
+     * The student's results for this session are compiled (and not
+     * reopened): their course list stays as the results were worked out.
+     */
+    public function resultsCompiled(): bool
+    {
+        return SemesterResult::lockedFor($this->student_id, $this->academic_session_id);
+    }
+
+    protected function ensureResultsNotCompiled(): void
+    {
+        if ($this->resultsCompiled()) {
+            throw new DomainException(ResultCompilation::LOCKED_MESSAGE);
         }
     }
 

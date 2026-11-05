@@ -5,8 +5,10 @@ use App\Actions\Results\CheckCompileReadiness;
 use App\Actions\Results\CompileResultBatch;
 use App\Actions\Results\CreateResultPolicyFromTemplate;
 use App\Actions\Results\DuplicateResultPolicyVersion;
+use App\Actions\Results\Engine\PolicySnapshot;
 use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManageCourseEquivalences;
+use App\Actions\Results\ManageOpeningBalance;
 use App\Actions\Results\ResultBatchLifecycle;
 use App\Actions\Results\ResultsNotReady;
 use App\Actions\Results\SaveGradingScheme;
@@ -386,15 +388,129 @@ it('never discards results that were finalized, even after a reopen', function (
         ->and(fn () => lifecycle()->discard($batch->fresh(), 'x', $setup['admin']))->toThrow(DomainException::class, 'were finalized before');
 });
 
-it('refuses to reopen results that later semesters already build on', function () {
+it('reopens results that later semesters build on, and restates those semesters when compiled again', function () {
     $setup = compileSchool();
     $old = register($setup['ada'], $setup['csc203'], $setup['previous']);
-    assess($setup['csc203'], $setup['previous'], [$old->id => [20, 50]]);
+    assess($setup['csc203'], $setup['previous'], [$old->id => [20, 50]]); // 70: A (5)
     $previous = compile($setup, $setup['previous']);
     lifecycle()->submitApproveAndFinalize($previous, $setup['admin']);
-    compiledBatch($setup);
+    $current = compiledBatch($setup);                                       // CSC201 70: A
+    lifecycle()->submitApproveAndFinalize($current, $setup['admin']);
+    $later = SemesterResult::query()->where('academic_session_id', $setup['current']->id)->sole();
 
-    expect(fn () => lifecycle()->reopen($previous, 'x', $setup['admin']))->toThrow(DomainException::class, '1 later semester result(s) of these students build on these results');
+    expect([(float) $later->gpa, (float) $later->cgpa])->toBe([5.0, 5.0])
+        ->and(lifecycle()->reopenPreview($previous))->toMatchArray(['later_results' => 1, 'students' => 1]);
+
+    // the CSC203 exam mark was wrong: 50 should have been 20 (40: E, 1 point)
+    lifecycle()->reopen($previous, 'Exam mark keyed wrongly', $setup['admin']);
+    Assessment::query()->where('course_id', $setup['csc203']->id)->update(['status' => 'open']);
+    AssessmentResult::query()->where('course_registration_id', $old->id)->where('score', 50)->firstOrFail()->update(['score' => 20]);
+    Assessment::query()->where('course_id', $setup['csc203']->id)->update(['status' => 'finalized']);
+    compile($setup, $setup['previous']);
+
+    $later->refresh();
+    $restatement = $later->restatements()->sole();
+
+    // its own GPA stays; the cumulative figures follow: (2 x 1 + 3 x 5) / 5 = 3.40
+    expect([(float) $later->gpa, (float) $later->cgpa])->toBe([5.0, 3.4])
+        ->and($restatement->only(['cause', 'result_compilation_id', 'old_ctcr', 'new_ctcr']))->toBe(['cause' => 'recompiled', 'result_compilation_id' => $previous->id, 'old_ctcr' => 5, 'new_ctcr' => 5])
+        ->and([(float) $restatement->old_cgpa, (float) $restatement->new_cgpa])->toBe([5.0, 3.4])
+        ->and($current->fresh()->status)->toBe('finalized');
+});
+
+it('restates later semesters when an earlier one is compiled after them', function () {
+    $setup = compileSchool();
+    compiledBatch($setup); // this semester first: CGPA 5.00 from CSC201 alone
+    $old = register($setup['ada'], $setup['csc203'], $setup['previous']);
+    assess($setup['csc203'], $setup['previous'], [$old->id => [5, 5]]); // 10: F
+
+    compile($setup, $setup['previous']);
+
+    // (2 x 0 + 3 x 5) / 5
+    expect((float) SemesterResult::query()->where('academic_session_id', $setup['current']->id)->value('cgpa'))->toBe(3.0);
+});
+
+it('restates compiled semesters when the opening balance changes', function () {
+    $setup = compileSchool();
+    $balance = OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['ada']->id, 'ctcr' => 20, 'ctce' => 20, 'ctgp' => '80', 'computed_cgpa' => '4.00']);
+    compiledBatch($setup); // (80 + 15) / 23 = 4.13
+
+    app(ManageOpeningBalance::class)->edit($balance, ['ctcr' => '20', 'ctce' => '20', 'ctgp' => '60'], 'Registry corrected CTGP', $setup['admin']);
+    $result = SemesterResult::query()->sole();
+
+    // (60 + 15) / 23 = 3.26
+    expect((float) $result->cgpa)->toBe(3.26)
+        ->and($result->restatements()->sole()->only(['cause', 'note']))->toBe(['cause' => 'opening_balance', 'note' => 'Edited: Registry corrected CTGP']);
+});
+
+it('updates compiled repeat keys and restates when courses become equivalent', function () {
+    $setup = compileSchool();
+    $other = Department::factory()->create(['school_id' => $setup['school']->id, 'programme_type' => 'degree']);
+    $theirs = Course::factory()->create(['school_id' => $setup['school']->id, 'department_id' => $other->id, 'code' => 'GST101-X', 'credit_units' => 2, 'level_code' => '100L']);
+    $ours = Course::factory()->create(['school_id' => $setup['school']->id, 'department_id' => $setup['csc']->id, 'code' => 'GST101', 'credit_units' => 2, 'level_code' => '100L']);
+    $old = register($setup['ada'], $theirs, $setup['previous']);
+    assess($theirs, $setup['previous'], [$old->id => [5, 10]]);    // F
+    compile($setup, $setup['previous']);
+    $retake = register($setup['ada'], $ours, $setup['current']);
+    assess($ours, $setup['current'], [$retake->id => [20, 40]]);   // 60: B (4)
+    compile($setup);
+
+    expect(SemesterResult::query()->where('academic_session_id', $setup['current']->id)->value('ctcr'))->toBe(4);
+
+    app(ManageCourseEquivalences::class)->create($setup['school']->id, 'Use of English', 'degree', [$ours->id, $theirs->id], 'Same course', $setup['admin']);
+    $later = SemesterResult::query()->where('academic_session_id', $setup['current']->id)->sole();
+
+    expect(CourseResult::query()->pluck('repeat_key')->unique()->values()->all())->toHaveCount(1)
+        ->and([$later->ctcr, (float) $later->cgpa])->toBe([2, 4.0])
+        ->and($later->restatements()->sole()->cause)->toBe('equivalence');
+});
+
+it('locks marks, assessments and course lists once results are compiled, until reopened or discarded', function () {
+    $setup = compileSchool();
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]], finalize: false);
+    $exam = Assessment::query()->where('title', 'Exam')->sole();
+    Assessment::query()->update(['status' => 'finalized']);
+    $batch = compile($setup);
+    $submission = CourseRegistrationSubmission::forStudent($setup['ada'], $setup['current']);
+
+    // an assessment added after compiling can't take this student's marks either
+    $late = Assessment::factory()->create(['course_id' => $setup['csc201']->id, 'academic_session_id' => $setup['current']->id, 'title' => 'Bonus CA', 'max_score' => 5]);
+
+    expect(fn () => AssessmentResult::record($late, $registration, 5))->toThrow(DomainException::class, ResultCompilation::LOCKED_MESSAGE)
+        ->and(fn () => AssessmentResult::recordMany($late, [['registration' => $registration, 'score' => 5.0]]))->toThrow(DomainException::class, ResultCompilation::LOCKED_MESSAGE)
+        ->and(fn () => $exam->fresh()->update(['status' => 'open']))->toThrow(DomainException::class, ResultCompilation::LOCKED_MESSAGE)
+        ->and(fn () => $exam->fresh()->delete())->toThrow(DomainException::class, ResultCompilation::LOCKED_MESSAGE)
+        ->and($submission->addApprovedElective($setup['csc205'], $setup['admin']))->toBeFalse()
+        ->and($submission->allocateAndApproveEligibleCourses($setup['admin']))->toBe(0);
+
+    lifecycle()->discard($batch, 'redo', $setup['admin']);
+
+    // discarded: nothing locked any more
+    $exam->fresh()->update(['status' => 'open']);
+
+    expect(AssessmentResult::record($exam->fresh(), $registration, 60)->score)->toEqual(60)
+        ->and($submission->addApprovedElective($setup['csc205'], $setup['admin']))->toBeTrue();
+});
+
+it('lifts the locks on a reopened batch only', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    $exam = Assessment::query()->where('title', 'Exam')->sole();
+    lifecycle()->submitApproveAndFinalize($batch, $setup['admin']);
+
+    expect($exam->hasLockedResults())->toBeTrue();
+
+    lifecycle()->reopen($batch, 'check a mark', $setup['admin']);
+
+    expect($exam->fresh()->hasLockedResults())->toBeFalse();
+});
+
+it('rebuilds a stored policy snapshot exactly', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+
+    expect(PolicySnapshot::fromArray($batch->policy_snapshot)->hash())->toBe($batch->policy_hash);
 });
 
 it('marks unfinalized results out of date when a new policy version changes their rules, and refuses one that would change finalized results', function () {

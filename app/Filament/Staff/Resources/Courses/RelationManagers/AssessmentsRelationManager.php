@@ -109,9 +109,12 @@ class AssessmentsRelationManager extends RelationManager
                     ->requiresConfirmation()
                     ->visible(fn (Assessment $record): bool => ! $record->isCbt()
                         && $record->isFinalized()
+                        && ! $record->hasLockedResults()
                         && auth()->user()->can('recordResults', [$record->course, $record->type]))
                     ->action(fn (Assessment $record) => $record->update(['status' => Assessment::STATUS_OPEN, 'finalized_at' => null])),
-                DeleteAction::make(),
+                // results compiled from it keep it
+                DeleteAction::make()
+                    ->hidden(fn (Assessment $record): bool => $record->hasLockedResults()),
             ]);
     }
 

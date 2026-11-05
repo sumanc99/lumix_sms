@@ -31,6 +31,7 @@ class ViewCourseEquivalenceGroup extends ViewRecord
 
         return [
             Action::make('addCourse')
+                ->modalDescription('Compiled results of the courses involved follow: the students\' cumulative figures are restated and recorded.')
                 ->label('Add course')
                 ->icon(Heroicon::OutlinedPlus)
                 ->visible($canManage)
@@ -44,6 +45,7 @@ class ViewCourseEquivalenceGroup extends ViewRecord
                 ])
                 ->action(fn (array $data) => $this->change(fn (ManageCourseEquivalences $manage) => $manage->add($group(), (int) $data['course_id'], $data['reason'], auth()->user()), 'Course added')),
             Action::make('removeCourse')
+                ->modalDescription('Compiled results of the courses involved follow: the students\' cumulative figures are restated and recorded.')
                 ->label('Remove course')
                 ->icon(Heroicon::OutlinedMinus)
                 ->color('gray')
@@ -70,7 +72,7 @@ class ViewCourseEquivalenceGroup extends ViewRecord
                 ->color('danger')
                 ->visible($canManage)
                 ->requiresConfirmation()
-                ->modalDescription('Its courses will count as separate courses again. The history is kept.')
+                ->modalDescription('Its courses will count as separate courses again. The history is kept. Compiled results of these courses follow: the students\' cumulative figures are restated and recorded.')
                 ->schema(fn (): array => [$reason()])
                 ->action(function (array $data) use ($group): void {
                     if ($this->change(fn (ManageCourseEquivalences $manage) => $manage->delete($group(), $data['reason'], auth()->user()), 'Group deleted')) {

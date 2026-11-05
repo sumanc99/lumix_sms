@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ResultCompilations\RelationManagers;
 
+use App\Models\CumulativeRestatement;
 use App\Models\SemesterResult;
 use App\Models\Student;
 use Filament\Actions\ViewAction;
@@ -85,6 +86,17 @@ class SemesterResultsRelationManager extends RelationManager
                                     $record->is_elective ? 'Elective' : null,
                                     $record->missing_marks > 0 ? "{$record->missing_marks} missing mark(s) counted as 0" : null,
                                 ])))->badge()->color('gray')->placeholder('—'),
+                            ]),
+                        RepeatableEntry::make('restatements')
+                            ->label('Cumulative figures restated')
+                            ->visible(fn (SemesterResult $record): bool => $record->restatements()->exists())
+                            ->table([TableColumn::make('When'), TableColumn::make('Why'), TableColumn::make('CTCR'), TableColumn::make('CGPA'), TableColumn::make('By')])
+                            ->schema([
+                                TextEntry::make('restated_at')->dateTime('j M Y, H:i'),
+                                TextEntry::make('cause')->formatStateUsing(fn (string $state, $record): string => (CumulativeRestatement::CAUSES[$state] ?? $state).($record->note ? " — {$record->note}" : '')),
+                                TextEntry::make('new_ctcr')->formatStateUsing(fn ($state, $record): string => "{$record->old_ctcr} → {$state}"),
+                                TextEntry::make('new_cgpa')->formatStateUsing(fn ($state, $record): string => $point($record->old_cgpa).' → '.$point($state)),
+                                TextEntry::make('by'),
                             ]),
                     ]),
             ]);

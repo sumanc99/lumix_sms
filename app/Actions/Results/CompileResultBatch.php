@@ -33,7 +33,10 @@ use Illuminate\Support\Facades\Log;
  */
 class CompileResultBatch
 {
-    public function __construct(private readonly CheckCompileReadiness $readiness) {}
+    public function __construct(
+        private readonly CheckCompileReadiness $readiness,
+        private readonly RestateCumulativeResults $restate,
+    ) {}
 
     /**
      * @throws ResultsNotReady listing what stops it
@@ -84,6 +87,8 @@ class CompileResultBatch
             $batch->semesterResults()->get()->each->delete();
 
             $students = 0;
+            $restated = 0;
+            $note = "{$department->name} {$levelCode}, {$session->name} compiled again";
 
             foreach ($ready['students'] as $student) {
                 $registrations = $ready['registrations']->get($student->id);
@@ -94,6 +99,9 @@ class CompileResultBatch
 
                 $this->compileStudent($batch, $student, $registrations, $ready['assessments'], $ready['marks'], $snapshot, (int) $ready['order']);
                 $students++;
+
+                // later semesters built on this one: their cumulative figures follow
+                $restated += $this->restate->forStudent($student->id, (int) $ready['order'], 'recompiled', $user, $note, $batch->id);
             }
 
             ResultCompilationEvent::create([
@@ -101,7 +109,7 @@ class CompileResultBatch
                 'event' => $again ? 'recompiled' : 'compiled',
                 'by' => $user->name,
                 'user_id' => $user->id,
-                'data' => ['students' => $students, 'policy_version_id' => $snapshot->versionId, 'policy_hash' => $snapshot->hash(), 'warnings' => $ready['warnings']],
+                'data' => ['students' => $students, 'later_semesters_restated' => $restated, 'policy_version_id' => $snapshot->versionId, 'policy_hash' => $snapshot->hash(), 'warnings' => $ready['warnings']],
                 'happened_at' => now(),
             ]);
 

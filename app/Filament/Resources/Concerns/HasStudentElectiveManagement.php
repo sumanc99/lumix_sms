@@ -8,6 +8,7 @@ use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\Level;
+use App\Models\ResultCompilation;
 use App\Models\Student;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -237,6 +238,13 @@ trait HasStudentElectiveManagement
 
                 $submission = CourseRegistrationSubmission::forStudent($student, $session);
 
+                // the course list results were compiled from stays as it was
+                if ($submission->resultsCompiled()) {
+                    Notification::make()->danger()->title('Results are compiled')->body(ResultCompilation::LOCKED_MESSAGE)->send();
+
+                    return;
+                }
+
                 if (! $submission->addApprovedElective($course, auth()->user())) {
                     Notification::make()->danger()->title('Could not add that elective')->body('This student may not be eligible, or already has it.')->send();
 
@@ -309,6 +317,13 @@ trait HasStudentElectiveManagement
 
                 $submission = CourseRegistrationSubmission::forStudent($student, $registration->academicSession);
 
+                // the course list results were compiled from stays as it was
+                if ($submission->resultsCompiled()) {
+                    Notification::make()->danger()->title('Results are compiled')->body(ResultCompilation::LOCKED_MESSAGE)->send();
+
+                    return;
+                }
+
                 $changed = DB::transaction(function () use ($submission, $registration, $newCourse): bool {
                     return $submission->removeApprovedElective($registration)
                         && $submission->addApprovedElective($newCourse, auth()->user());
@@ -368,6 +383,13 @@ trait HasStudentElectiveManagement
                 }
 
                 $submission = CourseRegistrationSubmission::forStudent($student, $registration->academicSession);
+
+                // the course list results were compiled from stays as it was
+                if ($submission->resultsCompiled()) {
+                    Notification::make()->danger()->title('Results are compiled')->body(ResultCompilation::LOCKED_MESSAGE)->send();
+
+                    return;
+                }
                 $course = $registration->course;
 
                 if (! $submission->removeApprovedElective($registration)) {

@@ -27,6 +27,19 @@ class SemesterResult extends Model
         'is_incomplete' => 'boolean',
     ];
 
+    /**
+     * The student's results for the session are compiled (and not reopened),
+     * so their course list can't change.
+     */
+    public static function lockedFor(int $studentId, int $sessionId): bool
+    {
+        return static::query()
+            ->where('student_id', $studentId)
+            ->where('academic_session_id', $sessionId)
+            ->whereHas('compilation', fn ($query) => $query->locking())
+            ->exists();
+    }
+
     public function compilation(): BelongsTo
     {
         return $this->belongsTo(ResultCompilation::class, 'result_compilation_id');
@@ -40,6 +53,14 @@ class SemesterResult extends Model
     public function academicSession(): BelongsTo
     {
         return $this->belongsTo(AcademicSession::class);
+    }
+
+    /**
+     * Newest first.
+     */
+    public function restatements(): HasMany
+    {
+        return $this->hasMany(CumulativeRestatement::class)->latest('restated_at')->latest('id');
     }
 
     public function courseResults(): HasMany

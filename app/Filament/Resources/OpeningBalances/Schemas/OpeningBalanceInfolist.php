@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\OpeningBalance;
 use App\Models\OpeningBalanceChange;
 use App\Models\OpeningBalanceFailedCourse;
+use App\Models\SemesterResult;
 use App\Models\User;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -33,6 +34,10 @@ class OpeningBalanceInfolist
                     ->description('The student\'s first Lumix semester has been finalized, so the figures and courses can no longer be edited here. Outstanding courses can still be linked.')
                     ->warning()
                     ->visible(fn (OpeningBalance $record): bool => $record->isLocked()),
+                Callout::make('Results are compiled for this student')
+                    ->description(fn (OpeningBalance $record): string => 'Any change here restates the cumulative figures (CTCR, CTGP, CGPA) of their '.SemesterResult::query()->where('student_id', $record->student_id)->count().' compiled semester result(s), and is recorded with them. Their semester GPAs don\'t change.')
+                    ->info()
+                    ->visible(fn (OpeningBalance $record): bool => SemesterResult::query()->where('student_id', $record->student_id)->exists()),
                 Callout::make('The school\'s CGPA differs from CTGP ÷ CTCR')
                     ->description('The student\'s results can\'t be compiled until someone reviews this: check the figures with the school, correct them if needed, then use "Review CGPA difference".')
                     ->danger()

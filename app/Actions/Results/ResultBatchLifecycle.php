@@ -85,8 +85,8 @@ class ResultBatchLifecycle
 
     /**
      * Opens finalized results again so they can be corrected and compiled
-     * again. Refused while any of its students have results for a later
-     * semester: restating those comes in a later release.
+     * again. Compiling them again restates the later semesters of these
+     * students (see reopenPreview()).
      *
      * @throws DomainException saying why not
      */
@@ -105,18 +105,31 @@ class ResultBatchLifecycle
                 throw new DomainException('Only finalized results can be reopened.');
             }
 
-            $later = SemesterResult::query()
-                ->whereIn('student_id', $batch->semesterResults()->select('student_id'))
-                ->where('semester_order', '>', $batch->semester_order)
-                ->count();
-
-            if ($later > 0) {
-                throw new DomainException("{$later} later semester result(s) of these students build on these results, so they can't be reopened yet: restating later semesters is not available yet.");
-            }
-
             $batch->update(['status' => ResultCompilation::REOPENED, 'reopened_by' => $user->id, 'reopened_at' => now()]);
             $this->record($batch, 'reopened', $user, $reason);
         });
+    }
+
+    /**
+     * What reopening touches: the later semester results of these students,
+     * whose cumulative figures are restated when this batch is compiled
+     * again, and the batches they are in.
+     *
+     * @return array{later_results: int, students: int, batches: array<int, string>}
+     */
+    public function reopenPreview(ResultCompilation $batch): array
+    {
+        $later = SemesterResult::query()
+            ->whereIn('student_id', $batch->semesterResults()->select('student_id'))
+            ->where('semester_order', '>', $batch->semester_order)
+            ->with('compilation.academicSession', 'compilation.department')
+            ->get();
+
+        return [
+            'later_results' => $later->count(),
+            'students' => $later->pluck('student_id')->unique()->count(),
+            'batches' => $later->pluck('compilation')->unique('id')->map(fn (ResultCompilation $other): string => "{$other->department->name} {$other->level_code}, {$other->academicSession->name} (".mb_strtolower(ResultCompilation::STATUSES[$other->status]).')')->values()->all(),
+        ];
     }
 
     /**
