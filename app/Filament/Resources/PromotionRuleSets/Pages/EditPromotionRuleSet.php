@@ -20,7 +20,9 @@ class EditPromotionRuleSet extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            DeleteAction::make(),
+            // the policy refuses one a result policy version uses; show why instead of hiding it
+            DeleteAction::make()
+                ->authorizationTooltip(),
         ];
     }
 

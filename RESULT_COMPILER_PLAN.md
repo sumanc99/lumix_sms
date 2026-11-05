@@ -76,20 +76,17 @@ Admin resource with "Test a score"). 2B, promotion rule sets, is done: `promotio
 (one row per criterion, normalised values; no "all semesters finalized" criterion, since promotion only runs once every semester is), `ValidatePromotionRuleSet`, `SavePromotionRuleSet`, templates in
 `PromotionRuleSetTemplates` (keyed like the grading templates), Admin resource "Promotion rules".
 
-### Release 2C – result policies and workflow settings
-- `result_policies` (school, programme_type nullable, generated scope_key) + `result_policy_versions`
-  (draft|active|retired, effective_from_academic_year + int year, scheme, rule set, repeat_policy
-  latest|highest|all_attempts, missing_score_policy fail|incomplete, max_moderation_delta,
-  `failed_electives_outstanding`, activated_by/at). Locked once used; edits = duplicate as new version.
-  Can't activate with an unconfirmed grading scheme. Scheme/rule set used by an active version is locked.
+### Release 2C2 – workflow settings and Exam Officer view
+(2C1, result policies, is done: `result_policies` (scope_key), `result_policy_versions` (draft|active|retired,
+in force from a year until a later active version's), `SaveResultPolicyVersion` (drafts only),
+`ActivateResultPolicyVersion` (needs confirmed scheme and rules; retires a same-year active version; Phase 3 hooks
+`ensureNoFinalizedResults` / `markAffectedResultsStale` are empty methods to fill in), `DuplicateResultPolicyVersion`,
+`ResolveResultPolicy` (programme policy, then school default) → `Engine\PolicySnapshot` (toArray + hash),
+`CreateResultPolicyFromTemplate`, schemes and rule sets locked once a non-draft version uses them, Admin resource
+"Result policies" with a Versions relation manager.)
 - `school_result_settings` (finalize_roles, reopen_roles, warn_same_person, allow_self_approved_fail_to_pass)
-  + `school_result_setting_changes`.
-- Resolver (`ResolveResultPolicy`) → immutable `PolicySnapshot` (inheritance: school default, then programme type).
-- "Create from template" for a whole policy (scheme + rule set + version), both templates: 2 decimals, half-up,
-  whole-number scores, repeat `latest`, `failed_electives_outstanding = true`.
-- Hooks for Phase 3: activation refused for a year with finalized batches; unfinalized batches become stale.
+  + `school_result_setting_changes`. Admin settings page.
 - Exam Officer read-only views of all result configuration (staff panel).
-- Tests: version resolution per year; inheritance; locking; activation rules.
 
 ### Release 2D – course equivalence groups
 - `course_equivalence_groups` (school, programme_type, name, reason, created_by),

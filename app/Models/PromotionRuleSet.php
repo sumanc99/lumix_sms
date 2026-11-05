@@ -17,6 +17,8 @@ class PromotionRuleSet extends Model
     /** @use HasFactory<PromotionRuleSetFactory> */
     use HasFactory;
 
+    public const LOCKED_MESSAGE = 'An active result policy uses these promotion rules, so they can no longer change (decisions made with them must stay the same). Copy them as a new rule set and use the copy in a new policy version.';
+
     protected $fillable = ['school_id', 'name', 'template_key', 'confirmed_by', 'confirmed_at'];
 
     protected $casts = [
@@ -34,6 +36,22 @@ class PromotionRuleSet extends Model
     public function rules(): HasMany
     {
         return $this->hasMany(PromotionRule::class)->orderBy('position');
+    }
+
+    public function policyVersions(): HasMany
+    {
+        return $this->hasMany(ResultPolicyVersion::class);
+    }
+
+    /**
+     * Used by a result policy version that is (or was) in force, so its values
+     * can no longer change: results already worked out with them must stay
+     * the same. To change them, copy the rule set and use the copy in a new
+     * policy version.
+     */
+    public function isLocked(): bool
+    {
+        return $this->policyVersions()->where('status', '!=', ResultPolicyVersion::DRAFT)->exists();
     }
 
     public function confirmer(): BelongsTo

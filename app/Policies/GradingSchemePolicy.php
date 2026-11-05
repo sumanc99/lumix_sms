@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\GradingScheme;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Grading schemes are set up by the Admin of the scheme's school; the Exam
@@ -32,9 +33,20 @@ class GradingSchemePolicy
         return $this->managesSchool($user, $scheme);
     }
 
-    public function delete(User $user, GradingScheme $scheme): bool
+    /**
+     * Kept while any policy version (even a draft) uses it.
+     */
+    public function delete(User $user, GradingScheme $scheme): Response
     {
-        return $this->managesSchool($user, $scheme);
+        if (! $this->managesSchool($user, $scheme)) {
+            return Response::deny();
+        }
+
+        if ($scheme->policyVersions()->exists()) {
+            return Response::deny('A result policy version uses this grading scheme, so it can\'t be deleted.');
+        }
+
+        return Response::allow();
     }
 
     protected function managesSchool(User $user, GradingScheme $scheme): bool

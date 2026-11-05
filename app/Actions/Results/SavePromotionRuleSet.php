@@ -13,7 +13,8 @@ use InvalidArgumentException;
 /**
  * Creates or updates a promotion rule set with its rules, in the order
  * given, after checking them. Confirmation works as for grading schemes: kept
- * only while the rules stay the same.
+ * only while the rules stay the same. Once an active result policy uses the
+ * set, only its name can change.
  */
 class SavePromotionRuleSet
 {
@@ -46,6 +47,10 @@ class SavePromotionRuleSet
         return DB::transaction(function () use ($schoolId, $set, $data, $name, $confirm, $user): PromotionRuleSet {
             $before = $set !== null ? $this->fingerprint($this->current($set)['rules']) : null;
             $unchanged = $before !== null && $before === $this->fingerprint($data['rules']);
+
+            if (! $unchanged && $set !== null && $set->isLocked()) {
+                throw new DomainException(PromotionRuleSet::LOCKED_MESSAGE);
+            }
 
             $set ??= new PromotionRuleSet(['school_id' => $schoolId, 'template_key' => $data['template_key'] ?? null]);
             $set->name = $name;

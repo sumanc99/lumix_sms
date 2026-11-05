@@ -14,7 +14,8 @@ use InvalidArgumentException;
  * Confirmation ("the school has checked every value") is kept only while the
  * values stay the same: ticking it stamps who and when; saving changed values
  * without ticking it clears it, so a changed scheme is never silently
- * treated as checked.
+ * treated as checked. Once an active result policy uses the scheme, only its
+ * name can change.
  */
 class SaveGradingScheme
 {
@@ -65,6 +66,10 @@ class SaveGradingScheme
             ]);
 
             $unchanged = $before !== null && $before === $this->fingerprint($data);
+
+            if (! $unchanged && $scheme->exists && $scheme->isLocked()) {
+                throw new DomainException(GradingScheme::LOCKED_MESSAGE);
+            }
 
             if ($confirm) {
                 if (! ($unchanged && $scheme->isConfirmed())) {

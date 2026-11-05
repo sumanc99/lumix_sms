@@ -144,6 +144,9 @@ class GradingSchemeForm
                     ]),
                 Section::make('Confirmation')
                     ->schema([
+                        Text::make(GradingScheme::LOCKED_MESSAGE)
+                            ->color('warning')
+                            ->visible(fn (?GradingScheme $record): bool => $record?->isLocked() ?? false),
                         Text::make(fn (?GradingScheme $record): string => $record?->isConfirmed()
                             ? 'Confirmed by '.($record->confirmer?->name ?? 'a former user').' on '.$record->confirmed_at->format('j M Y, H:i').'. Saving changed values clears this unless you tick the box again.'
                             : 'Not confirmed yet. A result policy can only use a confirmed scheme.'),

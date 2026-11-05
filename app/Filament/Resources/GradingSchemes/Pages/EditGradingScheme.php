@@ -55,7 +55,9 @@ class EditGradingScheme extends EditRecord
                         ->persistent()
                         ->send();
                 }),
-            DeleteAction::make(),
+            // the policy refuses one a result policy version uses; show why instead of hiding it
+            DeleteAction::make()
+                ->authorizationTooltip(),
         ];
     }
 

@@ -22,6 +22,8 @@ class GradingScheme extends Model
     /** @use HasFactory<GradingSchemeFactory> */
     use HasFactory;
 
+    public const LOCKED_MESSAGE = 'An active result policy uses this grading scheme, so its values can no longer change (results worked out with them must stay the same). Copy it as a new scheme and use the copy in a new policy version.';
+
     protected $fillable = [
         'school_id', 'name', 'course_total_score', 'score_precision', 'score_rounding', 'max_grade_point',
         'result_decimals', 'result_rounding', 'template_key', 'confirmed_by', 'confirmed_at',
@@ -49,6 +51,22 @@ class GradingScheme extends Model
     public function classificationBands(): HasMany
     {
         return $this->hasMany(ClassificationBand::class)->orderBy('kind')->orderBy('position');
+    }
+
+    public function policyVersions(): HasMany
+    {
+        return $this->hasMany(ResultPolicyVersion::class);
+    }
+
+    /**
+     * Used by a result policy version that is (or was) in force, so its values
+     * can no longer change: results already worked out with them must stay
+     * the same. To change them, copy the scheme and use the copy in a new
+     * policy version.
+     */
+    public function isLocked(): bool
+    {
+        return $this->policyVersions()->where('status', '!=', ResultPolicyVersion::DRAFT)->exists();
     }
 
     public function confirmer(): BelongsTo

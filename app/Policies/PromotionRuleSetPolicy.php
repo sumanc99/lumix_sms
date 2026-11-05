@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\PromotionRuleSet;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 /**
  * Promotion rule sets are set up by the Admin of the set's school; the Exam
@@ -32,9 +33,20 @@ class PromotionRuleSetPolicy
         return $this->managesSchool($user, $set);
     }
 
-    public function delete(User $user, PromotionRuleSet $set): bool
+    /**
+     * Kept while any policy version (even a draft) uses it.
+     */
+    public function delete(User $user, PromotionRuleSet $set): Response
     {
-        return $this->managesSchool($user, $set);
+        if (! $this->managesSchool($user, $set)) {
+            return Response::deny();
+        }
+
+        if ($set->policyVersions()->exists()) {
+            return Response::deny('A result policy version uses these promotion rules, so they can\'t be deleted.');
+        }
+
+        return Response::allow();
     }
 
     protected function managesSchool(User $user, PromotionRuleSet $set): bool
