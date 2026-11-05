@@ -11,6 +11,8 @@ use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
 use App\Models\ResultPolicyVersion;
+use App\Models\ScoreAdjustment;
+use App\Models\ScoreAdjustmentBatch;
 use App\Models\SemesterResult;
 use App\Models\Student;
 use Illuminate\Support\Collection;
@@ -43,7 +45,8 @@ class CheckCompileReadiness
      *     students: Collection<int, Student>,
      *     registrations: Collection<int, Collection<int, CourseRegistration>>,
      *     assessments: Collection<int, Collection<int, Assessment>>,
-     *     marks: array<int, array<int, ?string>>
+     *     marks: array<int, array<int, ?string>>,
+     *     moderations: array<int, int>
      * }
      */
     public function handle(AcademicSession $session, Department $department, string $levelCode): array
@@ -147,6 +150,28 @@ class CheckCompileReadiness
             $marks[$mark->course_registration_id][$mark->assessment_id] = $mark->score === null ? null : (string) $mark->score;
         }
 
+        $pending = ScoreAdjustment::query()
+            ->whereIn('course_registration_id', $registrations->flatten()->pluck('id'))
+            ->whereHas('batch', fn ($query) => $query->where('status', ScoreAdjustmentBatch::PENDING))
+            ->with('batch.course')
+            ->get()
+            ->groupBy('score_adjustment_batch_id');
+
+        foreach ($pending as $items) {
+            $batch = $items->first()->batch;
+            $warnings[] = "{$batch->course->code}: a ".mb_strtolower(ScoreAdjustmentBatch::KINDS[$batch->kind]).' for '.$items->count().' student(s) is waiting for a decision and is not included.';
+        }
+
+        $moderations = [];
+
+        foreach (ScoreAdjustment::query()
+            ->whereIn('course_registration_id', $registrations->flatten()->pluck('id'))
+            ->whereHas('batch', fn ($query) => $query->where('kind', ScoreAdjustmentBatch::MODERATION)->where('status', ScoreAdjustmentBatch::APPROVED))
+            ->get() as $moderation) {
+            $amount = Scaled::parse(ltrim((string) $moderation->delta, '-'), Scaled::SCORE);
+            $moderations[$moderation->course_registration_id] = ($moderations[$moderation->course_registration_id] ?? 0) + (str_starts_with((string) $moderation->delta, '-') ? -$amount : $amount);
+        }
+
         if ($snapshot !== null) {
             [$courseBlocks, $courseWarnings] = $this->courses($registrations, $assessments, $marks, $snapshot);
             array_push($blocks, ...$courseBlocks);
@@ -163,6 +188,7 @@ class CheckCompileReadiness
             'registrations' => $registrations,
             'assessments' => $assessments,
             'marks' => $marks,
+            'moderations' => $moderations,
         ];
     }
 

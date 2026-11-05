@@ -14,7 +14,7 @@ class AssessmentResultChange extends Model
 
     protected $fillable = [
         'assessment_result_id', 'old_score', 'new_score', 'source', 'changed_by',
-        'assessment_import_id', 'cbt_attempt_id', 'changed_at',
+        'assessment_import_id', 'cbt_attempt_id', 'score_adjustment_id', 'changed_at',
     ];
 
     protected $casts = [

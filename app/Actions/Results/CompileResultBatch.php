@@ -97,7 +97,7 @@ class CompileResultBatch
                     continue;
                 }
 
-                $this->compileStudent($batch, $student, $registrations, $ready['assessments'], $ready['marks'], $snapshot, (int) $ready['order']);
+                $this->compileStudent($batch, $student, $registrations, $ready['assessments'], $ready['marks'], $ready['moderations'], $snapshot, (int) $ready['order']);
                 $students++;
 
                 // later semesters built on this one: their cumulative figures follow
@@ -123,8 +123,9 @@ class CompileResultBatch
      * @param  Collection<int, CourseRegistration>  $registrations
      * @param  Collection<int, Collection<int, Assessment>>  $assessments
      * @param  array<int, array<int, ?string>>  $marks
+     * @param  array<int, int>  $moderations  approved moderations by registration, at Scaled::SCORE
      */
-    protected function compileStudent(ResultCompilation $batch, Student $student, Collection $registrations, Collection $assessments, array $marks, PolicySnapshot $snapshot, int $order): void
+    protected function compileStudent(ResultCompilation $batch, Student $student, Collection $registrations, Collection $assessments, array $marks, array $moderations, PolicySnapshot $snapshot, int $order): void
     {
         $grader = new GradeCalculator($snapshot->scale);
         $graded = [];
@@ -143,6 +144,14 @@ class CompileResultBatch
 
                 // a mark recorded as absent counts as 0
                 $total += Scaled::parse($marks[$registration->id][$assessment->id] ?? '0', Scaled::SCORE);
+            }
+
+            // approved moderations go on the course total, not the marks; approving checks it stays within 0..total
+            $moderation = $moderations[$registration->id] ?? 0;
+            $total += $moderation;
+
+            if ($total < 0 || $total > $snapshot->scale->courseTotal) {
+                throw new DomainException("{$student->matric_number} {$registration->course->code}: with its moderation the course total would be ".Scaled::format($total, Scaled::SCORE, 2).'. Nothing is clamped: correct the moderation or the marks first.');
             }
 
             $grade = $grader->grade(Scaled::format($total, Scaled::SCORE));
@@ -166,6 +175,7 @@ class CompileResultBatch
                     'is_carryover' => (bool) $registration->is_carryover,
                     'credit_units' => $course->credit_units,
                     'total_score' => Scaled::format($total, Scaled::SCORE, 2),
+                    'moderation' => ($moderation < 0 ? '-' : '').Scaled::format(abs($moderation), Scaled::SCORE, 2),
                     'rounded_score' => Scaled::format($grade->roundedScore, Scaled::SCORE, 2),
                     'grade' => $grade->band->label,
                     'grade_point' => Scaled::format($grade->band->gradePoint, Scaled::POINT),

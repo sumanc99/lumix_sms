@@ -13,6 +13,7 @@ use App\Actions\Results\GenerateStudentRecord;
 use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManageCourseEquivalences;
 use App\Actions\Results\ManageOpeningBalance;
+use App\Actions\Results\ManageScoreAdjustments;
 use App\Actions\Results\ResultBatchLifecycle;
 use App\Actions\Results\ResultsNotReady;
 use App\Actions\Results\SaveGradingScheme;
@@ -33,6 +34,9 @@ use App\Models\ProgressionPath;
 use App\Models\ResultCompilation;
 use App\Models\ResultPolicyVersion;
 use App\Models\School;
+use App\Models\SchoolResultSetting;
+use App\Models\ScoreAdjustment;
+use App\Models\ScoreAdjustmentBatch;
 use App\Models\SemesterResult;
 use App\Models\Student;
 use App\Models\User;
@@ -655,4 +659,165 @@ it('reports every opening balance with both CGPAs and the courses not linked', f
         ->and(array_slice($rows[1], 7, 3))->toBe([3.7, 3.64, 'Differs: review needed'])
         ->and($rows[1][12])->toBe('GST101: No course has this code')
         ->and($rows[1][13])->toBe('Yes'); // locked: last semester was finalized
+});
+
+function adjustments(): ManageScoreAdjustments
+{
+    return app(ManageScoreAdjustments::class);
+}
+
+/**
+ * Ada failed CSC201 with 38 (CA 18 + exam 20) and Bola got 55; results
+ * compiled. An Exam Officer and the policy's largest moderation of 5.
+ *
+ * @return array<string, mixed>
+ */
+function adjustmentScenario(string $maxModeration = '5'): array
+{
+    $setup = compileSchool();
+    $setup['version']->update(['max_moderation_delta' => $maxModeration]);
+    $a = register($setup['ada'], $setup['csc201'], $setup['current']);
+    $b = register($setup['bola'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$a->id => [18, 20], $b->id => [15, 40]]);
+
+    return [
+        ...$setup,
+        'adaReg' => $a, 'bolaReg' => $b,
+        'exam' => Assessment::query()->where('title', 'Exam')->sole(),
+        'officer' => User::factory()->create(['school_id' => $setup['school']->id, 'role' => UserRole::ExamOfficer, 'name' => 'Sam Officer']),
+        'batch' => compile($setup),
+    ];
+}
+
+it('corrects a mark only once approved, even on a finalized assessment under compiled results, and makes the results out of date', function () {
+    $s = adjustmentScenario();
+
+    $request = adjustments()->requestCorrection($s['adaReg'], $s['exam'], '25', 'Exam script re-marked: 25, not 20', $s['officer']);
+    $item = $request->items()->sole();
+
+    // 18 + 25 = 43: E, a pass
+    expect($request->only(['kind', 'status', 'crosses_pass_threshold']))->toBe(['kind' => 'correction', 'status' => 'pending', 'crosses_pass_threshold' => true])
+        ->and([$item->original_score, $item->new_score, $item->original_grade, $item->new_grade])->toEqual(['20.00', '25.00', 'F', 'E'])
+        ->and((float) AssessmentResult::query()->where('course_registration_id', $s['adaReg']->id)->where('assessment_id', $s['exam']->id)->value('score'))->toBe(20.0);
+
+    adjustments()->approve($request, $s['admin'], 'Checked the script');
+
+    $mark = AssessmentResult::query()->where('course_registration_id', $s['adaReg']->id)->where('assessment_id', $s['exam']->id)->sole();
+
+    expect((float) $mark->score)->toBe(25.0)
+        ->and($mark->changes()->latest('id')->first()->only(['source', 'score_adjustment_id']))->toBe(['source' => 'correction', 'score_adjustment_id' => $item->id])
+        ->and($request->fresh()->only(['status', 'decided_by', 'self_approved']))->toBe(['status' => 'approved', 'decided_by' => $s['admin']->id, 'self_approved' => false])
+        ->and($s['batch']->fresh()->is_stale)->toBeTrue();
+
+    compile($s);
+
+    expect(CourseResult::query()->where('course_registration_id', $s['adaReg']->id)->value('grade'))->toBe('E');
+});
+
+it('needs a second person to turn a fail into a pass, unless the school lets one person do it with a reason', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['adaReg'], $s['exam'], '25', 'Re-marked', $s['admin']);
+
+    expect(adjustments()->needsSecondPerson($request, $s['admin']))->toBeTrue()
+        ->and(fn () => adjustments()->approve($request, $s['admin']))->toThrow(DomainException::class, 'another person has to approve it');
+
+    app(UpdateSchoolResultSettings::class)->handle($s['school']->id, [...SchoolResultSetting::DEFAULTS, 'allow_self_approved_fail_to_pass' => true], $s['admin']);
+
+    expect(fn () => adjustments()->approve($request, $s['admin'], selfApprovalReason: 'Only Admin here'))->toThrow(DomainException::class, 'give a reason and confirm');
+
+    adjustments()->approve($request, $s['admin'], selfApprovalReason: 'I am the only Admin', confirmed: true);
+
+    expect($request->fresh()->only(['status', 'self_approved', 'self_approval_reason']))->toBe(['status' => 'approved', 'self_approved' => true, 'self_approval_reason' => 'I am the only Admin']);
+});
+
+it('lets the person who asked approve a change that doesn\'t turn a fail into a pass', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '35', 'Addition error', $s['admin']); // 55 -> 50: still a pass
+
+    adjustments()->approve($request, $s['admin']);
+
+    expect($request->fresh()->status)->toBe('approved')->and($request->crosses_pass_threshold)->toBeFalse();
+});
+
+it('refuses to approve while the results it changes are finalized, and once the mark moved on', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '35', 'Addition error', $s['officer']);
+    lifecycle()->submitApproveAndFinalize($s['batch'], $s['admin']);
+
+    expect(fn () => adjustments()->approve($request, $s['admin']))->toThrow(DomainException::class, 'are finalized')
+        ->and($request->fresh()->status)->toBe('pending');
+
+    lifecycle()->reopen($s['batch'], 'Correction to apply', $s['admin']);
+    AssessmentResult::query()->where('course_registration_id', $s['bolaReg']->id)->where('assessment_id', $s['exam']->id)->update(['score' => 30]);
+
+    expect(fn () => adjustments()->approve($request, $s['admin']))->toThrow(DomainException::class, 'mark has changed since this correction was asked for');
+});
+
+it('refuses corrections that are not real changes or not possible', function () {
+    $s = adjustmentScenario();
+
+    expect(fn () => adjustments()->requestCorrection($s['adaReg'], $s['exam'], '20', 'x', $s['officer']))->toThrow(DomainException::class, 'already the student\'s mark')
+        ->and(fn () => adjustments()->requestCorrection($s['adaReg'], $s['exam'], '71', 'x', $s['officer']))->toThrow(DomainException::class, 'more than the assessment\'s maximum of 70.00')
+        ->and(fn () => adjustments()->requestCorrection($s['adaReg'], $s['exam'], '25', ' ', $s['officer']))->toThrow(DomainException::class, 'Give a reason')
+        ->and(fn () => adjustments()->requestCorrection($s['adaReg'], $s['exam'], '2.555', 'x', $s['officer']))->toThrow(DomainException::class, 'at most 2 decimals');
+});
+
+it('moderates course totals within the largest moderation, applied when compiled, never touching the marks', function () {
+    $s = adjustmentScenario();
+
+    $request = adjustments()->requestModeration($s['csc201'], $s['current'], '+3', null, 'Exam was too hard', $s['officer']);
+    $items = $request->items()->get()->keyBy('student_id');
+
+    // Ada 38 -> 41 (F -> E), Bola 55 -> 58
+    expect($items[$s['ada']->id]->only(['original_grade', 'new_grade', 'crosses_pass_threshold']))->toBe(['original_grade' => 'F', 'new_grade' => 'E', 'crosses_pass_threshold' => true])
+        ->and((float) $items[$s['bola']->id]->new_total)->toBe(58.0)
+        ->and($request->crosses_pass_threshold)->toBeTrue();
+
+    adjustments()->approve($request, $s['admin']);
+    compile($s);
+    $ada = CourseResult::query()->where('course_registration_id', $s['adaReg']->id)->sole();
+
+    expect([(float) $ada->total_score, (float) $ada->moderation, $ada->grade])->toBe([41.0, 3.0, 'E'])
+        ->and((float) AssessmentResult::query()->where('course_registration_id', $s['adaReg']->id)->sum('score'))->toBe(38.0)
+        // 3 approved; 3 more would make 6, past the largest of 5
+        ->and(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '3', null, 'again', $s['officer']))->toThrow(DomainException::class, 'goes past the largest moderation of 5.00');
+});
+
+it('refuses a moderation that would push a total past 0 or the course total, never clamping it', function () {
+    $s = adjustmentScenario('50');
+
+    expect(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '-40', null, 'x', $s['officer']))
+        ->toThrow(DomainException::class, 'nothing is clamped: M/001: the course total would be -2.00, outside 0 to 100.00.')
+        ->and(ScoreAdjustmentBatch::count())->toBe(0);
+
+    adjustments()->requestModeration($s['csc201'], $s['current'], '-10', [$s['bolaReg']->id], 'Only Bola', $s['officer']);
+
+    expect(ScoreAdjustment::query()->sole()->student_id)->toBe($s['bola']->id);
+});
+
+it('refuses moderation when the policy allows none', function () {
+    $s = adjustmentScenario('0');
+
+    expect(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '2', null, 'x', $s['officer']))->toThrow(DomainException::class, 'doesn\'t allow moderation');
+});
+
+it('rejects with a note, decides only once, and warns about adjustments waiting when compiling', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '35', 'Addition error', $s['officer']);
+
+    expect(readiness($s)['warnings'])->toContain('CSC201: a correction for 1 student(s) is waiting for a decision and is not included.')
+        ->and(fn () => adjustments()->reject($request, '', $s['admin']))->toThrow(DomainException::class, 'Say why it is rejected.');
+
+    adjustments()->reject($request, 'Script shows 40', $s['admin']);
+
+    expect($request->fresh()->only(['status', 'decision_note']))->toBe(['status' => 'rejected', 'decision_note' => 'Script shows 40'])
+        ->and(fn () => adjustments()->approve($request, $s['admin']))->toThrow(DomainException::class, 'already been rejected');
+});
+
+it('shows how far a failing total is from passing, without applying it', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['adaReg'], $s['exam'], '21', 'Re-added', $s['officer']); // 39: still F
+
+    expect(adjustments()->gapToPass($request->items()->sole()))->toBe('1.00')
+        ->and(adjustments()->gapToPass(adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '41', 'x', $s['officer'])->items()->sole()))->toBeNull();
 });

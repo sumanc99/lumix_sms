@@ -194,14 +194,23 @@ Opening balances (Check report).
 
 ## Phase 4 – adjustments
 
-- `score_adjustment_batches`, `score_adjustments` (correction | moderation, course_result, assessment_result
-  for corrections, original/delta/result, crosses_pass_threshold, reason, requested_by/at, decided_by/at,
-  status, self_approved).
-- Corrections change the raw mark via `record()` with reason; moderation is a separate delta within
-  `max_moderation_delta`, refused (never clamped) if any score leaves 0..total. Approval on a finalized
-  batch only after reopen. Approving marks the batch stale. Gap to pass shown, never applied.
-- Fail→pass rule as in settled decisions. UI: request form, approval queue ("needs second person" badge),
-  history, "Self-approved fail→pass" filter.
+4A is done: `score_adjustment_batches` (kind correction|moderation, reason, status pending|approved|rejected,
+crosses_pass_threshold, self_approved + self_approval_reason, requested/decided by/at, decision_note),
+`score_adjustments` (anchored on course_registration, not course_result; assessment for corrections; original/new
+score, signed delta, totals and grades before/after, crosses_pass_threshold), `course_results.moderation`,
+`assessment_result_changes.score_adjustment_id`; `ManageScoreAdjustments` (requestCorrection, requestModeration
+(cumulative |approved + new| ≤ max_moderation_delta; outside 0..total refused per student, never clamped; max 0 =
+not allowed), approve (re-checks everything; refused while affected results are finalized; fail→pass by the
+requester needs `allow_self_approved_fail_to_pass` + reason + confirmation; applies corrections via
+`AssessmentResult::applyCorrection`; marks compiled results stale), reject (note), gapToPass (shown only)); compile adds
+approved moderations to course totals (refuses, never clamps, if out of range); readiness warns about pending ones.
+
+### Release 4B – adjustment screens
+- Request correction (student, assessment, new mark, reason; shows grade before/after and gap to pass) and request
+  moderation (course, session, ± marks, everyone or chosen students, reason), Admin and Exam Officer.
+- Approval queue with a "needs a second person" badge; approve (self-approval reason + confirmation when allowed) /
+  reject with note; history; filter "Self-approved fail→pass" and its own list.
+- Course result pop-up shows moderation; batch page lists approved adjustments.
 
 ## Phase 5 – promotion
 

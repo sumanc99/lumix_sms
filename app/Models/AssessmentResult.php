@@ -245,6 +245,49 @@ class AssessmentResult extends Model
     }
 
     /**
+     * Writes the mark an approved correction sets, and adds it to the mark's
+     * history (source "correction", linked to the adjustment). The one way a
+     * mark changes on a finalized assessment or under compiled results: the
+     * correction was requested with a reason and approved, and its batch of
+     * results is marked out of date by the caller.
+     */
+    public static function applyCorrection(ScoreAdjustment $adjustment, User $by): self
+    {
+        $registration = $adjustment->registration;
+        $assessment = $adjustment->assessment;
+
+        $result = static::query()
+            ->where('assessment_id', $assessment->id)
+            ->where('student_id', $registration->student_id)
+            ->first() ?? new static;
+
+        $old = $result->exists ? $result->score : null;
+
+        $result->fill([
+            'assessment_id' => $assessment->id,
+            'course_registration_id' => $registration->id,
+            'student_id' => $registration->student_id,
+            'course_id' => $assessment->course_id,
+            'academic_session_id' => $assessment->academic_session_id,
+            'score' => $adjustment->new_score,
+            'status' => self::RECORDED,
+            'recorded_by' => $by->id,
+            'recorded_at' => now(),
+        ])->save();
+
+        $result->changes()->create([
+            'old_score' => $old,
+            'new_score' => $adjustment->new_score,
+            'source' => 'correction',
+            'changed_by' => $by->id,
+            'score_adjustment_id' => $adjustment->id,
+            'changed_at' => now(),
+        ]);
+
+        return $result;
+    }
+
+    /**
      * Reads the assessment's status from the database, not the object passed
      * in (it may be stale), and locks the row, so it can't be finalized while
      * these marks are being written.

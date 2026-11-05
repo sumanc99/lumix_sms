@@ -16,7 +16,7 @@ class CourseResult extends Model
     protected $fillable = [
         'school_id', 'semester_result_id', 'course_registration_id', 'student_id', 'course_id', 'semester_order', 'repeat_key',
         'course_code', 'course_title', 'department_name', 'course_level_code', 'is_elective', 'is_carryover', 'credit_units',
-        'total_score', 'rounded_score', 'grade', 'grade_point', 'is_pass', 'missing_marks',
+        'total_score', 'moderation', 'rounded_score', 'grade', 'grade_point', 'is_pass', 'missing_marks',
     ];
 
     protected $casts = [
