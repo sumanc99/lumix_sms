@@ -37,6 +37,26 @@ final class Scaled
     }
 
     /**
+     * 10 to the power of $digits, as a whole number.
+     *
+     * @throws InvalidArgumentException when $digits is negative (the result would not be whole)
+     */
+    public static function factor(int $digits): int
+    {
+        if ($digits < 0) {
+            throw new InvalidArgumentException('More decimals were asked for than the engine holds.');
+        }
+
+        $factor = 1;
+
+        for ($i = 0; $i < $digits; $i++) {
+            $factor *= 10;
+        }
+
+        return $factor;
+    }
+
+    /**
      * Whether $value (at $scale) has no digits beyond $decimals decimals.
      */
     public static function hasAtMostDecimals(int $value, int $scale, int $decimals): bool

@@ -47,4 +47,21 @@ enum RoundingMode: string
             self::Up => $remainder > 0 ? 1 : 0,
         };
     }
+
+    /**
+     * numerator / denominator, rounded to a whole number with this mode,
+     * exactly (no floating point). Both are non-negative; denominator > 0.
+     */
+    public function divide(int $numerator, int $denominator): int
+    {
+        $quotient = intdiv($numerator, $denominator);
+        $remainder = $numerator % $denominator;
+
+        return $quotient + match ($this) {
+            self::HalfUp => 2 * $remainder >= $denominator ? 1 : 0,
+            self::HalfEven => (2 * $remainder > $denominator || (2 * $remainder === $denominator && $quotient % 2 === 1)) ? 1 : 0,
+            self::Down => 0,
+            self::Up => $remainder > 0 ? 1 : 0,
+        };
+    }
 }

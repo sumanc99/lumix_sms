@@ -87,10 +87,14 @@ school+course), `course_equivalence_changes` (codes/names copied, survives delet
 `Course::repeatKey()` = "group:{id}" or "course:{id}", Admin resource "Course equivalences" + link on the course
 page, tab on the staff Result setup page. Phase 3: changes must restate later cumulative results with a preview.)
 
-### Release 2E – rest of the engine
-- GpaCalculator (null GPA with no units; the 2.425 Diploma rounding case), CumulativeCalculator (CGPA from
-  running totals), RepeatAttemptSelector (repeat key, opening-balance attempts, each repeat policy),
-  PromotionEvaluator, ClassificationResolver (uses `classification_bands`).
+(2E, the rest of the engine, is done — Phase 2 is complete. `Engine\Attempt` (repeat key, units, grade point,
+pass, order, elective, from opening balance), `Totals` (exact rounded division; null GPA with no units),
+`GpaCalculator`, `RepeatAttemptSelector` (latest | highest (latest of equal best) | all_attempts),
+`OpeningBalance` + `CumulativeCalculator` (running totals; a replaced opening-balance fail comes back out of the
+carried-in totals; pass attempts up to the semester being computed), `OutstandingCourses`,
+`GradeCalculator::gradeOrMissing()`, `PromotionFacts` (yearly units for units/ratio criteria, record-wide
+outstanding counts) → `PromotionEvaluator` → `PromotionResult` (movement next|stay|none|graduate|final_stay, per-rule
+report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 
 ## Phase 3 – compilation, cumulative results, opening balances
 

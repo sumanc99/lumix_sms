@@ -39,4 +39,18 @@ final class GradeCalculator
         // a validated scheme covers every score, so this means it was never checked
         throw new DomainException('No grade band covers a score of '.Scaled::format($rounded, Scaled::SCORE, $this->scale->scorePrecision).'.');
     }
+
+    /**
+     * A course total that may be missing: with the "fail" policy a missing
+     * mark is graded as 0; with "incomplete" there is no grade (null) and the
+     * result stays incomplete until the mark is entered.
+     */
+    public function gradeOrMissing(string|int|null $score, string $missingScorePolicy): ?GradeResult
+    {
+        if ($score !== null && $score !== '') {
+            return $this->grade($score);
+        }
+
+        return $missingScorePolicy === 'fail' ? $this->grade(0) : null;
+    }
 }
