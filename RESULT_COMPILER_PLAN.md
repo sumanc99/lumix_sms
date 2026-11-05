@@ -76,17 +76,10 @@ Admin resource with "Test a score"). 2B, promotion rule sets, is done: `promotio
 (one row per criterion, normalised values; no "all semesters finalized" criterion, since promotion only runs once every semester is), `ValidatePromotionRuleSet`, `SavePromotionRuleSet`, templates in
 `PromotionRuleSetTemplates` (keyed like the grading templates), Admin resource "Promotion rules".
 
-### Release 2C2 – workflow settings and Exam Officer view
-(2C1, result policies, is done: `result_policies` (scope_key), `result_policy_versions` (draft|active|retired,
-in force from a year until a later active version's), `SaveResultPolicyVersion` (drafts only),
-`ActivateResultPolicyVersion` (needs confirmed scheme and rules; retires a same-year active version; Phase 3 hooks
-`ensureNoFinalizedResults` / `markAffectedResultsStale` are empty methods to fill in), `DuplicateResultPolicyVersion`,
-`ResolveResultPolicy` (programme policy, then school default) → `Engine\PolicySnapshot` (toArray + hash),
-`CreateResultPolicyFromTemplate`, schemes and rule sets locked once a non-draft version uses them, Admin resource
-"Result policies" with a Versions relation manager.)
-- `school_result_settings` (finalize_roles, reopen_roles, warn_same_person, allow_self_approved_fail_to_pass)
-  + `school_result_setting_changes`. Admin settings page.
-- Exam Officer read-only views of all result configuration (staff panel).
+(2C2, workflow settings and Exam Officer view, is done: `school_result_settings` (one row per school, defaults
+until first save; the Admin always finalizes/reopens), `school_result_setting_changes`, `UpdateSchoolResultSettings`,
+`SchoolResultSetting::forSchool()/canFinalize()/canReopen()`, Admin page "Result workflow", staff page "Result setup"
+(read-only). Phase 3 must use canFinalize/canReopen and warn_same_person; Phase 4 uses allow_self_approved_fail_to_pass.)
 
 ### Release 2D – course equivalence groups
 - `course_equivalence_groups` (school, programme_type, name, reason, created_by),

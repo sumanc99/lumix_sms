@@ -32,6 +32,21 @@ class PromotionRuleCriterion extends Model
 
     protected $fillable = ['school_id', 'promotion_rule_id', 'criterion', 'value'];
 
+    /**
+     * The condition in words, e.g. "CGPA at least 1.00" or "Last year's
+     * outcome was Probation".
+     */
+    public function describe(): string
+    {
+        [$label, $kind] = self::CRITERIA[$this->criterion] ?? [$this->criterion, null];
+
+        return $label.' '.match ($kind) {
+            'outcome' => PromotionRule::OUTCOMES[$this->value] ?? $this->value,
+            'percent' => $this->value.'%',
+            default => $this->value,
+        };
+    }
+
     public function rule(): BelongsTo
     {
         return $this->belongsTo(PromotionRule::class, 'promotion_rule_id');
