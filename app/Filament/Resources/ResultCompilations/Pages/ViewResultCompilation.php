@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\ResultCompilations\Pages;
 
+use App\Actions\Results\BuildBroadsheet;
 use App\Actions\Results\CompileResultBatch;
+use App\Actions\Results\GenerateBroadsheet;
 use App\Actions\Results\ResultBatchLifecycle;
 use App\Filament\Resources\ResultCompilations\ResultCompilationResource;
 use App\Models\ResultCompilation;
@@ -13,6 +15,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * A batch of results and the steps it can take next: compile again, submit,
@@ -39,6 +42,32 @@ class ViewResultCompilation extends ViewRecord
         $warning = fn (string $text): string => trim($text.' '.($lifecycle->samePersonWarning($this->batch(), auth()->user()) ?? ''));
 
         return [
+            ActionGroup::make([
+                Action::make('broadsheetPdf')
+                    ->label('Broadsheet (PDF)')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->action(fn (): StreamedResponse => response()->streamDownload(
+                        fn () => print (app(GenerateBroadsheet::class)->pdf($this->batch())->output()),
+                        BuildBroadsheet::fileName($this->batch(), 'pdf'),
+                        ['Content-Type' => 'application/pdf'],
+                    )),
+                Action::make('broadsheetXlsx')
+                    ->label('Broadsheet (Excel)')
+                    ->icon(Heroicon::OutlinedTableCells)
+                    ->action(function (): StreamedResponse {
+                        $path = app(GenerateBroadsheet::class)->xlsx($this->batch());
+
+                        return response()->streamDownload(function () use ($path): void {
+                            readfile($path);
+                            @unlink($path);
+                        }, BuildBroadsheet::fileName($this->batch(), 'xlsx'), ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+                    }),
+            ])
+                ->label('Download')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->button()
+                ->color('gray')
+                ->visible(fn (): bool => auth()->user()->can('view', $this->batch()) && $this->batch()->status !== ResultCompilation::DISCARDED),
             Action::make('compileAgain')
                 ->label('Compile again')
                 ->icon(Heroicon::OutlinedArrowPath)

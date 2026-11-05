@@ -1,11 +1,15 @@
 <?php
 
 use App\Actions\Results\ActivateResultPolicyVersion;
+use App\Actions\Results\BuildBroadsheet;
 use App\Actions\Results\CheckCompileReadiness;
 use App\Actions\Results\CompileResultBatch;
 use App\Actions\Results\CreateResultPolicyFromTemplate;
 use App\Actions\Results\DuplicateResultPolicyVersion;
 use App\Actions\Results\Engine\PolicySnapshot;
+use App\Actions\Results\GenerateBroadsheet;
+use App\Actions\Results\GenerateOpeningBalanceXlsx;
+use App\Actions\Results\GenerateStudentRecord;
 use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManageCourseEquivalences;
 use App\Actions\Results\ManageOpeningBalance;
@@ -34,6 +38,7 @@ use App\Models\Student;
 use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Database\QueryException;
+use OpenSpout\Reader\XLSX\Reader;
 
 /**
  * A Degree department (CSC) on a 100L-400L path with the University 5-point
@@ -537,4 +542,117 @@ it('marks unfinalized results out of date when a new policy version changes thei
     app(ActivateResultPolicyVersion::class)->handle($newer, '2027/2028', $setup['admin']);
 
     expect($newer->fresh()->status)->toBe('active')->and($batch->fresh()->is_stale)->toBeFalse();
+});
+
+/**
+ * Ada: last semester failed CSC203 (finalized); this semester CSC201 (A),
+ * the CSC205 elective (F) and CSC203 retaken (B); Bola: CSC201 (C). Ada
+ * brought in 20/20/80 with GST101 still failed.
+ *
+ * @return array{setup: array<string, mixed>, batch: ResultCompilation}
+ */
+function reportScenario(): array
+{
+    $setup = compileSchool();
+    OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['ada']->id, 'ctcr' => 22, 'ctce' => 20, 'ctgp' => '80', 'computed_cgpa' => '3.64'])
+        ->failedCourses()->create(['school_id' => $setup['school']->id, 'course_code' => 'GST101', 'normalised_code' => 'GST101', 'credit_units' => 2, 'grade_point' => '0', 'match_status' => 'not_found']);
+
+    $old = register($setup['ada'], $setup['csc203'], $setup['previous']);
+    assess($setup['csc203'], $setup['previous'], [$old->id => [5, 20]]);
+    lifecycle()->submitApproveAndFinalize(compile($setup, $setup['previous']), $setup['admin']);
+
+    $s = $setup['current'];
+    [$a1, $a2, $a3, $b1] = [register($setup['ada'], $setup['csc201'], $s), register($setup['ada'], $setup['csc205'], $s), register($setup['ada'], $setup['csc203'], $s), register($setup['bola'], $setup['csc201'], $s)];
+    assess($setup['csc201'], $s, [$a1->id => [25, 50], $b1->id => [15, 40]]); // 75 A, 55 C
+    assess($setup['csc205'], $s, [$a2->id => [5, 20]]);                       // 25 F
+    assess($setup['csc203'], $s, [$a3->id => [20, 45]]);                      // 65 B
+
+    return ['setup' => $setup, 'batch' => compile($setup)];
+}
+
+it('builds the broadsheet: a column per course, each student\'s grades, figures and outstanding courses', function () {
+    ['setup' => $setup, 'batch' => $batch] = reportScenario();
+
+    $sheet = app(BuildBroadsheet::class)->handle($batch);
+    $ada = $sheet['rows']->firstWhere('matric', 'M/001');
+    $bola = $sheet['rows']->firstWhere('matric', 'M/002');
+
+    expect($sheet['courses']->pluck('code')->all())->toBe(['CSC201', 'CSC203', 'CSC205'])
+        ->and($sheet['isFinal'])->toBeFalse()
+        ->and($ada['grades']['CSC201'])->toBe(['score' => '75', 'grade' => 'A', 'pass' => true, 'carryover' => false])
+        ->and($ada['grades']['CSC205']['pass'])->toBeFalse()
+        // the retaken CSC203 is passed; the failed elective and the brought-in GST101 are still owed
+        ->and($ada['outstanding'])->toBe(['GST101', 'CSC205'])
+        ->and($bola['grades'])->toHaveKey('CSC201')->not->toHaveKey('CSC203')
+        ->and($bola['outstanding'])->toBe([])
+        ->and($sheet['summary'])->toMatchArray(['students' => 2, 'passedAll' => 1]);
+});
+
+it('produces the broadsheet as a PDF and as an Excel file with a sheet of every course result', function () {
+    ['batch' => $batch] = reportScenario();
+
+    $pdf = app(GenerateBroadsheet::class)->pdf($batch)->output();
+    $path = app(GenerateBroadsheet::class)->xlsx($batch);
+
+    $reader = new Reader;
+    $reader->open($path);
+    $sheets = [];
+
+    foreach ($reader->getSheetIterator() as $sheet) {
+        foreach ($sheet->getRowIterator() as $row) {
+            $sheets[$sheet->getName()][] = $row->toArray();
+        }
+    }
+
+    $reader->close();
+    @unlink($path);
+
+    $headings = collect($sheets['Broadsheet'])->first(fn (array $row): bool => ($row[0] ?? null) === 'Matric Number');
+    $ada = collect($sheets['Broadsheet'])->first(fn (array $row): bool => ($row[0] ?? null) === 'M/001');
+
+    expect($pdf)->toStartWith('%PDF')
+        ->and($sheets['Broadsheet'][2][0])->toContain('(provisional)')
+        ->and(array_slice($headings, 0, 4))->toBe(['Matric Number', 'Name', 'CSC201 score', 'CSC201 grade'])
+        ->and($ada[array_search('CGPA', $headings, true)])->toBeFloat()
+        ->and($ada[array_search('Outstanding', $headings, true)])->toBe('GST101, CSC205')
+        ->and(count($sheets['Courses']))->toBe(5); // heading + 4 course results
+});
+
+it('builds a student\'s cumulative record from the opening balance through every semester', function () {
+    ['setup' => $setup] = reportScenario();
+
+    $record = app(GenerateStudentRecord::class)->data($setup['ada']);
+
+    expect($record['opening'])->toMatchArray(['ctcr' => 22, 'ctce' => 20, 'cgpa' => '3.64', 'outstanding' => ['GST101']])
+        ->and(array_column($record['semesters'], 'session'))->toBe(['2025/2026 Second', '2026/2027 First'])
+        ->and($record['semesters'][0]['final'])->toBeTrue()
+        ->and($record['semesters'][1]['final'])->toBeFalse()
+        ->and(array_column($record['semesters'][1]['courses'], 'grade'))->toEqualCanonicalizing(['A', 'B', 'F'])
+        ->and($record['now']['outstanding'])->toBe(['GST101', 'CSC205'])
+        ->and($record['now']['class'])->not->toBeNull()
+        ->and(app(GenerateStudentRecord::class)->pdf($setup['ada'])->output())->toStartWith('%PDF');
+});
+
+it('reports every opening balance with both CGPAs and the courses not linked', function () {
+    ['setup' => $setup] = reportScenario();
+    OpeningBalance::query()->update(['issued_cgpa' => '3.70', 'cgpa_matches' => false]);
+
+    $path = app(GenerateOpeningBalanceXlsx::class)->checkReport($setup['school']->id);
+    $reader = new Reader;
+    $reader->open($path);
+    $rows = [];
+
+    foreach ($reader->getSheetIterator() as $sheet) {
+        foreach ($sheet->getRowIterator() as $row) {
+            $rows[] = $row->toArray();
+        }
+    }
+
+    $reader->close();
+    @unlink($path);
+
+    expect($rows[1][0])->toBe('M/001')
+        ->and(array_slice($rows[1], 7, 3))->toBe([3.7, 3.64, 'Differs: review needed'])
+        ->and($rows[1][12])->toBe('GST101: No course has this code')
+        ->and($rows[1][13])->toBe('Yes'); // locked: last semester was finalized
 });

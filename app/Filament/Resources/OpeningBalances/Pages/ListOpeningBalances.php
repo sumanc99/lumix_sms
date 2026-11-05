@@ -24,6 +24,12 @@ class ListOpeningBalances extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('checkReport')
+                ->label('Check report')
+                ->icon(Heroicon::OutlinedDocumentMagnifyingGlass)
+                ->color('gray')
+                ->tooltip('Every balance with the school\'s CGPA beside Lumix\'s, and the outstanding courses not linked (Excel)')
+                ->action(fn (): StreamedResponse => $this->download(app(GenerateOpeningBalanceXlsx::class)->checkReport(auth()->user()->school_id), 'opening-balance-check.xlsx')),
             Action::make('downloadTemplate')
                 ->label('Download template')
                 ->icon(Heroicon::OutlinedArrowDownTray)

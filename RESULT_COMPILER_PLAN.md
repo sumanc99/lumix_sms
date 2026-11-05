@@ -99,7 +99,7 @@ report), `ClassificationResolver`. All in tests/Unit/ResultEngineTest.php.)
 ## Phase 3 – compilation, cumulative results, opening balances
 
 Split into releases: 3A1 opening balances data + import (done), 3A2 per-student opening balance screen (done), 3B
-compiling a batch (done), 3C1 lifecycle steps (done), 3C2 locks and restatements (done), 3D reports, 3E real-data check.
+compiling a batch (done), 3C1 lifecycle steps (done), 3C2 locks and restatements (done), 3D reports (done), 3E real-data check.
 
 3A1 is done: `opening_balance_imports`, `opening_balances` (unique student, ctcr/ctce/ctgp, issued/computed CGPA,
 cgpa_matches, policy version checked with, mismatch review fields, locked_at), `opening_balance_failed_courses`
@@ -138,6 +138,12 @@ cumulative figures and standing change; recorded old/new) triggered by compiling
 opening-balance change (incl. an import replacing one), and equivalence changes (stored repeat keys refreshed first).
 Reopen is no longer refused; its confirmation previews the later results to be restated; batch page lists the
 restatements it caused; opening-balance page says how many semesters a change restates.
+
+3D is done: `BuildBroadsheet` + `GenerateBroadsheet` (PDF landscape, A3 above 8 courses, PROVISIONAL until finalized,
+signature lines; Excel with a Broadsheet and a Courses sheet), `GenerateStudentRecord` (cumulative record PDF:
+opening-balance line, every semester with courses and figures, CGPA now, class it falls in, outstanding),
+`GenerateOpeningBalanceXlsx::checkReport()`; downloads on the batch page (Download menu), per student (Record) and on
+Opening balances (Check report).
 
 - `result_compilations` (unique session+department+level; policy version, snapshot + hash, status, is_stale,
   who/when per step), `result_compilation_events`, `semester_results` (unique student+session; TCR/TCE/TCF,

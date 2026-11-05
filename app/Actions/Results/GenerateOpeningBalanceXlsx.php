@@ -2,6 +2,8 @@
 
 namespace App\Actions\Results;
 
+use App\Models\OpeningBalance;
+use App\Models\OpeningBalanceFailedCourse;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
 use OpenSpout\Writer\XLSX\Options;
@@ -81,6 +83,62 @@ class GenerateOpeningBalanceXlsx
             foreach ($entries as $entry) {
                 $writer->addRow(Row::fromValues([$entry['sheet'], $entry['row'] > 0 ? $entry['row'] : '', $entry['matric'], $entry['message']]));
             }
+        }
+
+        $writer->close();
+
+        return $path;
+    }
+
+    /**
+     * Every opening balance of a school, for checking against the school's
+     * own records: the figures, the school's CGPA beside Lumix's (CTGP ÷ CTCR)
+     * and whether the difference was reviewed, and the outstanding courses,
+     * with those not linked to a Lumix course listed apart.
+     *
+     * @return string path of a temporary .xlsx file the caller must delete
+     */
+    public function checkReport(int $schoolId): string
+    {
+        $writer = $this->open($path, 14);
+        $heading = (new Style)->setFontBold()->setBackgroundColor('E8E8E8');
+        $point = fn (mixed $value): float|string => $value === null ? '' : (float) $value;
+
+        $writer->getCurrentSheet()->setName('Opening balances');
+        $writer->addRow(Row::fromValues(['Matric Number', 'Name', 'Department', 'Level', 'CTCR', 'CTCE', 'CTGP', "School's CGPA", 'Lumix CGPA (CTGP ÷ CTCR)', 'CGPA check', 'Review note', 'Outstanding courses', 'Not linked to a Lumix course', 'Locked'], $heading));
+
+        $balances = OpeningBalance::query()
+            ->where('school_id', $schoolId)
+            ->with(['student.department', 'failedCourses'])
+            ->get()
+            ->sortBy(fn (OpeningBalance $balance): string => ($balance->student->department?->name ?? '').'|'.$balance->student->matric_number);
+
+        foreach ($balances as $balance) {
+            $writer->addRow(Row::fromValues([
+                $balance->student->matric_number,
+                $balance->student->name,
+                $balance->student->department?->name ?? '',
+                $balance->student->level ?? '',
+                $balance->ctcr,
+                $balance->ctce,
+                $point($balance->ctgp),
+                $point($balance->issued_cgpa),
+                $point($balance->computed_cgpa),
+                match (true) {
+                    $balance->cgpa_matches === null => 'No CGPA given',
+                    $balance->cgpa_matches => 'Matches',
+                    $balance->mismatch_reviewed_at !== null => 'Differs, reviewed',
+                    default => 'Differs: review needed',
+                },
+                $balance->mismatch_note ?? '',
+                $balance->failedCourses->map(fn (OpeningBalanceFailedCourse $course): string => "{$course->course_code} ({$course->credit_units} u)")->implode(', '),
+                $balance->failedCourses->reject->isLinked()->map(fn (OpeningBalanceFailedCourse $course): string => "{$course->course_code}: ".(OpeningBalanceFailedCourse::STATUSES[$course->match_status] ?? $course->match_status))->implode('; '),
+                $balance->isLocked() ? 'Yes' : '',
+            ]));
+        }
+
+        if ($balances->isEmpty()) {
+            $writer->addRow(Row::fromValues(['No opening balances yet.']));
         }
 
         $writer->close();

@@ -2,19 +2,23 @@
 
 namespace App\Filament\Resources\ResultCompilations\RelationManagers;
 
+use App\Actions\Results\GenerateStudentRecord;
 use App\Models\CumulativeRestatement;
 use App\Models\SemesterResult;
 use App\Models\Student;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Grid;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\ColumnGroup;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Every student's semester and cumulative results in a batch; their course
@@ -56,6 +60,16 @@ class SemesterResultsRelationManager extends RelationManager
                 TextColumn::make('standing')->badge()->placeholder('—'),
             ])
             ->recordActions([
+                Action::make('record')
+                    ->label('Record')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->color('gray')
+                    ->tooltip('The student\'s cumulative academic record (PDF)')
+                    ->action(fn (SemesterResult $record): StreamedResponse => response()->streamDownload(
+                        fn () => print (app(GenerateStudentRecord::class)->pdf($record->student)->output()),
+                        GenerateStudentRecord::fileName($record->student),
+                        ['Content-Type' => 'application/pdf'],
+                    )),
                 ViewAction::make()
                     ->label('Courses')
                     ->modalHeading(fn (SemesterResult $record): string => "{$record->student->name} ({$record->student->matric_number})")
