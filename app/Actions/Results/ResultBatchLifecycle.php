@@ -3,6 +3,7 @@
 namespace App\Actions\Results;
 
 use App\Models\OpeningBalance;
+use App\Models\PromotionDecision;
 use App\Models\ResultCompilation;
 use App\Models\ResultCompilationEvent;
 use App\Models\SchoolResultSetting;
@@ -115,9 +116,11 @@ class ResultBatchLifecycle
     /**
      * What reopening touches: the later semester results of these students,
      * whose cumulative figures are restated when this batch is compiled
-     * again, and the batches they are in.
+     * again, the batches they are in, and the year's promotion decisions for
+     * the batch's students by status (applied ones are never undone;
+     * graduations are counted apart).
      *
-     * @return array{later_results: int, students: int, batches: array<int, string>}
+     * @return array{later_results: int, students: int, batches: array<int, string>, promotions: array<string, int>, graduations: int}
      */
     public function reopenPreview(ResultCompilation $batch): array
     {
@@ -127,10 +130,18 @@ class ResultBatchLifecycle
             ->with('compilation.academicSession', 'compilation.department')
             ->get();
 
+        $decisions = PromotionDecision::query()
+            ->current()
+            ->whereIn('student_id', $batch->semesterResults()->select('student_id'))
+            ->where('academic_year', $batch->academicSession->academic_year)
+            ->get();
+
         return [
             'later_results' => $later->count(),
             'students' => $later->pluck('student_id')->unique()->count(),
             'batches' => $later->pluck('compilation')->unique('id')->map(fn (ResultCompilation $other): string => "{$other->department->name} {$other->level_code}, {$other->academicSession->name} (".mb_strtolower(ResultCompilation::STATUSES[$other->status]).')')->values()->all(),
+            'promotions' => $decisions->countBy('status')->all(),
+            'graduations' => $decisions->where('status', PromotionDecision::APPLIED)->filter(fn (PromotionDecision $decision): bool => $decision->movement() === 'graduate')->count(),
         ];
     }
 

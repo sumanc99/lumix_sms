@@ -103,6 +103,15 @@ class PromotionDecision extends Model
     }
 
     /**
+     * Its status, or "superseded" once a newer decision replaced it (the
+     * status it had then is kept).
+     */
+    public function displayStatus(): string
+    {
+        return $this->is_current ? $this->status : self::SUPERSEDED;
+    }
+
+    /**
      * The outcome that will be applied: the override if there is one,
      * otherwise the recommendation.
      */

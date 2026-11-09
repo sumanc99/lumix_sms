@@ -11,7 +11,8 @@ return new class extends Migration
      * academic year, worked out once every semester of the year is finalized,
      * and what was decided and applied. One current decision per student and
      * year: is_current is true for it and null once superseded (a unique
-     * index ignores nulls), so superseded ones stay as history. A decision is
+     * index ignores nulls), so superseded ones stay as history with the
+     * status they had then. A decision is
      * superseded, never edited, when the results it was worked out from
      * change; an applied one is never undone. outcomes keeps, for each outcome
      * the rules have, where it moves the student, so an override can be
@@ -30,7 +31,7 @@ return new class extends Migration
             $table->boolean('is_final_level');
             $table->foreignId('result_policy_version_id')->constrained()->restrictOnDelete();
             $table->boolean('is_current')->nullable()->default(true); // true, or null once superseded
-            $table->string('status')->default('recommended'); // recommended | approved | rejected | applied | superseded
+            $table->string('status')->default('recommended'); // recommended | approved | rejected | applied (kept when superseded)
             $table->string('recommended_outcome');
             $table->string('recommended_movement'); // next | stay | none | graduate | final_stay
             $table->string('recommended_status')->nullable(); // academic status the matched rule sets

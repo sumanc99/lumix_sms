@@ -168,7 +168,7 @@ class EvaluatePromotions
             return 'unchanged';
         }
 
-        $current?->update(['is_current' => null, 'status' => PromotionDecision::SUPERSEDED, 'superseded_at' => now()]);
+        $current?->update(['is_current' => null, 'superseded_at' => now()]);
 
         PromotionDecision::create([
             ...$values,

@@ -194,9 +194,9 @@ Opening balances (Check report).
 
 ## Phase 5 – promotion
 
-Split into releases: 5A decisions data + evaluate/approve/apply actions (done), 5B Promotions page, 5C reports.
+Split into releases: 5A decisions data + evaluate/approve/apply actions (done), 5B Promotions page (done), 5C reports.
 
-5A is done: `promotion_decisions` (one current per student + year via `is_current` true|null, superseded rows kept;
+5A is done: `promotion_decisions` (one current per student + year via `is_current` true|null, superseded rows kept with the status they had;
 recommended outcome/movement/status, rule number, criteria_report, facts, outcomes map for overrides, warnings, final
 outcome/movement/status + override reason, who/when per step, `supersedes_id`), FK from `student_level_histories`;
 `EvaluatePromotions` (yearStatus: every semester of the year finalized, at least the path's semesters_per_year;
@@ -205,14 +205,14 @@ afterFinalizing, called by `ResultBatchLifecycle::finalize`, also re-evaluates l
 `ManagePromotionDecisions` (approve with optional override (reason + an outcome the rules have), approveMany,
 reject (note), apply/applyMany (next academic year only, student still active on the level, refused when it replaces
 an applied decision), movementFor). `CheckCompileReadiness`: a batch compiled again keeps the students already in it,
-even if promoted since. Not yet: reopen preview listing promotion decisions (5B).
+even if promoted since.
 
-### Release 5B – Promotions page
-- Promotions page (Admin and Exam Officer): choose year, department, level; year status (what isn't finalized);
-  "Evaluate" button; tabs Recommended / Needs review (overrides, warnings, superseded-after-applied) / Not meeting
-  (anything but promote); criteria report and facts per student; approve (override with reason), reject (note),
-  bulk approve, bulk apply; final level shows "stays on final level: not promoted"; history of superseded decisions.
-- Batch reopen confirmation also lists the year's promotion decisions by status.
+5B is done: "Promotions" in both panels (tabs Recommended / Needs review (warnings, rejected, replaces an applied
+one) / Not meeting / Approved, to apply / Applied / All; filters year, department, level; "Work out promotions" with a
+live year status; bulk approve as recommended and bulk apply, listing what was skipped), promotion page (decision,
+facts, outstanding courses, rules tried with each condition, warnings, earlier decisions; approve with another outcome
++ reason, reject, apply), `PromotionDecisionPolicy`, `PromotionDecision::displayStatus()`; the batch reopen
+confirmation lists the year's promotion decisions by status (`reopenPreview()['promotions']`).
 
 ### Release 5C – reports
 - Promotion list (incl. graduating students and classes), failed and outstanding courses list (PDF + Excel).

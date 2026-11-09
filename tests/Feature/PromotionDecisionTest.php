@@ -237,7 +237,8 @@ it('leaves a decision alone when nothing changed, supersedes it when the results
         ->and($replacement->only(['recommended_outcome', 'level_code']))->toBe(['recommended_outcome' => 'promote', 'level_code' => '100L'])
         ->and($replacement->facts)->toMatchArray(['cgpa' => '2.00', 'semesters' => 2])
         ->and($replacement->supersedes_id)->toBe($original->id)
-        ->and($original->fresh()->only(['status', 'is_current']))->toBe(['status' => 'superseded', 'is_current' => null])
+        ->and($original->fresh()->only(['status', 'is_current']))->toBe(['status' => 'applied', 'is_current' => null])
+        ->and($original->fresh()->displayStatus())->toBe('superseded')
         ->and($original->fresh()->applied_at)->not->toBeNull()
         ->and(fn () => promotions()->approve($original, $s['admin']))->toThrow(DomainException::class, 'superseded');
 
@@ -253,4 +254,12 @@ it('lets only the Admin and the Exam Officer of the school decide', function () 
 
     expect(fn () => promotions()->approve(decisionFor($s['ada']), $elsewhere))->toThrow(DomainException::class, 'Only the Admin or the Exam Officer')
         ->and(fn () => promotions()->reject(decisionFor($s['ada']), '', $s['admin']))->toThrow(DomainException::class, 'Say why it is rejected.');
+});
+
+it('lists the year\'s promotion decisions by status before a batch is reopened', function () {
+    $s = promotionSchool();
+    [, $second] = promotionYear($s);
+    promotions()->approve(decisionFor($s['ada']), $s['admin']);
+
+    expect(app(ResultBatchLifecycle::class)->reopenPreview($second))->toMatchArray(['promotions' => ['approved' => 1, 'recommended' => 1], 'graduations' => 0]);
 });

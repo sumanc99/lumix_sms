@@ -7,6 +7,7 @@ use App\Actions\Results\CompileResultBatch;
 use App\Actions\Results\GenerateBroadsheet;
 use App\Actions\Results\ResultBatchLifecycle;
 use App\Filament\Resources\ResultCompilations\ResultCompilationResource;
+use App\Models\PromotionDecision;
 use App\Models\ResultCompilation;
 use DomainException;
 use Filament\Actions\Action;
@@ -119,7 +120,17 @@ class ViewResultCompilation extends ViewRecord
                     $preview = $lifecycle->reopenPreview($this->batch());
                     $text = 'Opens these official results so they can be corrected and compiled again. Say why; it is recorded.';
 
-                    return $preview['later_results'] === 0 ? $text : $text." When they are compiled again, the cumulative figures (CTCR, CTGP, CGPA) of {$preview['later_results']} later semester result(s) of {$preview['students']} student(s) are restated and recorded; those semesters' own GPAs stay. Later results affected: ".implode('; ', $preview['batches']).'.';
+                    if ($preview['later_results'] > 0) {
+                        $text .= " When they are compiled again, the cumulative figures (CTCR, CTGP, CGPA) of {$preview['later_results']} later semester result(s) of {$preview['students']} student(s) are restated and recorded; those semesters' own GPAs stay. Later results affected: ".implode('; ', $preview['batches']).'.';
+                    }
+
+                    if ($preview['promotions'] !== []) {
+                        $text .= ' Promotion decisions for these students this year: '.collect($preview['promotions'])->map(fn (int $count, string $status): string => $count.' '.mb_strtolower(PromotionDecision::STATUSES[$status] ?? $status))->implode(', ')
+                            .($preview['graduations'] > 0 ? " ({$preview['graduations']} graduated)" : '')
+                            .'. Nothing can be decided until the results are finalized again; any that change are replaced by a new recommendation, and applied ones are never undone.';
+                    }
+
+                    return $text;
                 })
                 ->schema([Textarea::make('reason')->required()->rows(3)])
                 ->action(fn (array $data) => $this->run(fn () => $lifecycle->reopen($this->batch(), $data['reason'], auth()->user()), 'Results reopened')),
