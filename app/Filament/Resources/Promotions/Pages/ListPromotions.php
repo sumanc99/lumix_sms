@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Promotions\Pages;
 
+use App\Actions\Results\BuildPromotionReports;
 use App\Actions\Results\EvaluatePromotions;
+use App\Actions\Results\GeneratePromotionReports;
 use App\Filament\Resources\Promotions\PromotionResource;
 use App\Models\Department;
 use App\Models\PromotionDecision;
@@ -13,11 +15,13 @@ use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The year's promotions to decide, by what they need: recommended promotions
  * to approve, ones to look at more closely, students not meeting the
- * promotion rule, then approved ones ready to apply and those applied.
+ * promotion rule, then approved ones ready to apply and those applied; the
+ * promotion reports to download.
  */
 class ListPromotions extends ListRecords
 {
@@ -56,6 +60,39 @@ class ListPromotions extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('download')
+                ->label('Download')
+                ->icon(Heroicon::OutlinedArrowDownTray)
+                ->color('gray')
+                ->visible(fn (): bool => auth()->user()->can('viewAny', PromotionDecision::class))
+                ->modalWidth('xl')
+                ->modalDescription('The promotion list (every student by outcome, with graduating students\' classes) or the failed and outstanding courses list, for one year, department and level. Provisional until every decision is approved or applied.')
+                ->modalSubmitActionLabel('Download')
+                ->schema(fn (): array => PromotionResource::reportFields())
+                ->action(function (array $data): ?StreamedResponse {
+                    $department = Department::query()->where('school_id', auth()->user()->school_id)->findOrFail($data['department_id']);
+                    $reports = app(GeneratePromotionReports::class);
+                    $fileName = BuildPromotionReports::fileName($data['report'], $department, $data['level_code'], $data['academic_year'], $data['format']);
+
+                    try {
+                        if ($data['format'] === 'pdf') {
+                            $output = $reports->pdf($data['report'], $department, $data['level_code'], $data['academic_year'])->output();
+
+                            return response()->streamDownload(fn () => print ($output), $fileName, ['Content-Type' => 'application/pdf']);
+                        }
+
+                        $path = $reports->xlsx($data['report'], $department, $data['level_code'], $data['academic_year']);
+                    } catch (DomainException $exception) {
+                        Notification::make()->danger()->title('Nothing to download')->body($exception->getMessage())->persistent()->send();
+
+                        return null;
+                    }
+
+                    return response()->streamDownload(function () use ($path): void {
+                        readfile($path);
+                        @unlink($path);
+                    }, $fileName, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+                }),
             Action::make('evaluate')
                 ->label('Work out promotions')
                 ->icon(Heroicon::OutlinedCalculator)

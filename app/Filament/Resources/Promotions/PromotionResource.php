@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Promotions;
 
 use App\Actions\Results\EvaluatePromotions;
+use App\Actions\Results\GeneratePromotionReports;
 use App\Filament\Resources\Promotions\Pages\ListPromotions;
 use App\Filament\Resources\Promotions\Pages\ViewPromotion;
 use App\Filament\Resources\Promotions\Tables\PromotionsTable;
@@ -12,6 +13,7 @@ use App\Models\PromotionDecision;
 use App\Models\PromotionRule;
 use App\Models\PromotionRuleCriterion;
 use BackedEnum;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
@@ -225,12 +227,11 @@ class PromotionResource extends Resource
     }
 
     /**
-     * A year, department and level to work out, with what stops it shown as
-     * they are chosen.
+     * Choosing an academic year, a department and one of its path's levels.
      *
-     * @return array<int, mixed>
+     * @return array<int, Select>
      */
-    public static function evaluateFields(): array
+    public static function classFields(): array
     {
         $schoolId = auth()->user()->school_id;
 
@@ -252,6 +253,33 @@ class PromotionResource extends Resource
                 ->options(fn (Get $get): array => collect(Department::query()->where('school_id', $schoolId)->find($get('department_id'))?->progressionPath?->levelCodes() ?? [])->mapWithKeys(fn (string $code): array => [$code => $code])->all())
                 ->required()
                 ->live(),
+        ];
+    }
+
+    /**
+     * Which report, for which year, department and level, in which format.
+     *
+     * @return array<int, mixed>
+     */
+    public static function reportFields(): array
+    {
+        return [
+            Select::make('report')->options(GeneratePromotionReports::REPORTS)->default(GeneratePromotionReports::PROMOTION_LIST)->required(),
+            ...self::classFields(),
+            Radio::make('format')->options(['pdf' => 'PDF, to print and sign', 'xlsx' => 'Excel'])->default('pdf')->inline()->required(),
+        ];
+    }
+
+    /**
+     * A year, department and level to work out, with what stops it shown as
+     * they are chosen.
+     *
+     * @return array<int, mixed>
+     */
+    public static function evaluateFields(): array
+    {
+        return [
+            ...self::classFields(),
             Callout::make('Ready')
                 ->description('Every semester of the year is finalized for this department and level.')
                 ->success()

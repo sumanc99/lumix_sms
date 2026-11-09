@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\Results\ActivateResultPolicyVersion;
+use App\Actions\Results\BuildPromotionReports;
 use App\Actions\Results\CompileResultBatch;
 use App\Actions\Results\CreateResultPolicyFromTemplate;
 use App\Actions\Results\EvaluatePromotions;
+use App\Actions\Results\GeneratePromotionReports;
 use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManagePromotionDecisions;
 use App\Actions\Results\ResultBatchLifecycle;
@@ -25,6 +27,7 @@ use App\Models\Student;
 use App\Models\StudentLevelHistory;
 use App\Models\User;
 use App\Models\UserRole;
+use OpenSpout\Reader\XLSX\Reader;
 
 /**
  * A Degree department on a 100L → 200L path (200L final) with the
@@ -262,4 +265,56 @@ it('lists the year\'s promotion decisions by status before a batch is reopened',
     promotions()->approve(decisionFor($s['ada']), $s['admin']);
 
     expect(app(ResultBatchLifecycle::class)->reopenPreview($second))->toMatchArray(['promotions' => ['approved' => 1, 'recommended' => 1], 'graduations' => 0]);
+});
+
+it('lists the year\'s promotions by outcome, with graduating students\' classes, provisional until all are decided', function () {
+    $s = promotionSchool('200L');
+    promotionYear($s);
+    $build = app(BuildPromotionReports::class);
+
+    expect($build->promotionList($s['department'], '200L', '2025/2026'))->toMatchArray(['isFinal' => false, 'undecided' => 2]);
+
+    promotions()->approveMany(PromotionDecision::query()->current()->with('student')->get(), $s['admin']);
+    $list = $build->promotionList($s['department'], '200L', '2025/2026');
+
+    expect($list['isFinal'])->toBeTrue()
+        ->and($list['groups']->pluck('label')->all())->toBe(['Promote', 'Probation'])
+        ->and($list['groups'][0]['rows'][0])->toMatchArray(['matric' => 'P/001', 'cgpa' => '5.00', 'class' => 'First Class', 'effect' => 'Graduates', 'status' => 'Approved'])
+        ->and($list['groups'][1]['rows'][0])->toMatchArray(['matric' => 'P/002', 'class' => null, 'effect' => 'Stays on the final level: not promoted'])
+        ->and($list['summary'])->toBe(['students' => 2, 'outcomes' => ['Promote' => 1, 'Probation' => 1], 'classes' => ['First Class' => 1]])
+        ->and(fn () => $build->promotionList($s['department'], '200L', '2024/2025'))->toThrow(DomainException::class, 'No promotions have been worked out');
+});
+
+it('lists each student\'s failed and outstanding courses and how many students owe each course, as PDF and Excel', function () {
+    $s = promotionSchool();
+    promotionYear($s);
+
+    $list = app(BuildPromotionReports::class)->outstandingList($s['department'], '100L', '2025/2026');
+    $reports = app(GeneratePromotionReports::class);
+    $pdf = $reports->pdf(GeneratePromotionReports::OUTSTANDING, $s['department'], '100L', '2025/2026')->output();
+    $listPdf = $reports->pdf(GeneratePromotionReports::PROMOTION_LIST, $s['department'], '100L', '2025/2026')->output();
+    $path = $reports->xlsx(GeneratePromotionReports::OUTSTANDING, $s['department'], '100L', '2025/2026');
+
+    $reader = new Reader;
+    $reader->open($path);
+    $sheets = [];
+
+    foreach ($reader->getSheetIterator() as $sheet) {
+        foreach ($sheet->getRowIterator() as $row) {
+            $sheets[$sheet->getName()][] = $row->toArray();
+        }
+    }
+
+    $reader->close();
+    @unlink($path);
+
+    // only Bola failed: both semesters' courses, 3 units each
+    expect($list['rows'])->toHaveCount(1)
+        ->and($list['rows'][0])->toMatchArray(['matric' => 'P/002', 'outstandingUnits' => 6])
+        ->and($list['rows'][0]['failed'])->toHaveCount(2)
+        ->and($list['courses']->pluck('students')->all())->toBe([1, 1])
+        ->and([$pdf, $listPdf])->each->toStartWith('%PDF')
+        ->and($sheets['Students'][2][0])->toStartWith('Provisional: 2 not yet decided')
+        ->and(end($sheets['Students']))->toBe(['P/002', 'Student P/002', implode(', ', $list['rows'][0]['failed']), implode(', ', $list['rows'][0]['outstanding']), 6])
+        ->and(count($sheets['Courses']))->toBe(3);
 });
