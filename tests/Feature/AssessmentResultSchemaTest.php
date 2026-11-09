@@ -77,6 +77,19 @@ it('refuses a mark for a student without an approved registration for that cours
         ->and(AssessmentResult::count())->toBe(0);
 });
 
+it('refuses a mark above the assessment\'s maximum or below 0, however it is recorded', function () {
+    ['assessment' => $assessment, 'registration' => $registration] = assessmentScenario(); // out of 20
+
+    expect(fn () => AssessmentResult::record($assessment, $registration, 20.5))->toThrow(DomainException::class, 'must be between 0 and 20.00 (got 20.50)')
+        ->and(fn () => AssessmentResult::record($assessment, $registration, -1.0))->toThrow(DomainException::class, 'must be between 0 and 20.00')
+        ->and(fn () => AssessmentResult::recordMany($assessment, [['registration' => $registration, 'score' => 25.0]]))->toThrow(DomainException::class, 'must be between 0 and 20.00')
+        ->and(AssessmentResult::count())->toBe(0);
+
+    // the maximum itself and an absence are fine
+    expect((float) AssessmentResult::record($assessment, $registration, 20.0)->score)->toBe(20.0)
+        ->and(AssessmentResult::record($assessment, $registration, null)->status)->toBe(AssessmentResult::ABSENT);
+});
+
 it('refuses to record or change marks once the assessment is finalized, even through a stale copy', function () {
     ['assessment' => $assessment, 'registration' => $registration] = assessmentScenario();
     AssessmentResult::record($assessment, $registration, 12.0);

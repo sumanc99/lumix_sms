@@ -82,7 +82,8 @@ class AssessmentResult extends Model
 
     /**
      * Records (or updates) one student's mark and appends the change to its
-     * history when the score differs. Refused once the assessment is finalized. Safe to call repeatedly with the same
+     * history when the score differs. Refused once the assessment is finalized, or
+     * for a score outside 0 to the assessment's maximum. Safe to call repeatedly with the same
      * data: nothing is duplicated and nothing is logged.
      */
     public static function record(
@@ -98,6 +99,8 @@ class AssessmentResult extends Model
             || $registration->academic_session_id !== $assessment->academic_session_id) {
             throw new DomainException('A mark can only be recorded for a student with an approved registration for this course and session.');
         }
+
+        static::ensureWithinMaximum($assessment, $score);
 
         return DB::transaction(function () use ($assessment, $registration, $score, $by, $import, $attempt): self {
             static::ensureAssessmentOpen($assessment);
@@ -151,7 +154,7 @@ class AssessmentResult extends Model
     /**
      * Records many students' marks for one assessment in a fixed handful of
      * queries (used by mark uploads). Same rules as record(): refused once the
-     * assessment is finalized, only approved
+     * assessment is finalized or for any score outside 0 to its maximum, only approved
      * registrations for the assessment's course and session, unchanged scores
      * are skipped, and every real change is added to the history.
      *
@@ -170,6 +173,8 @@ class AssessmentResult extends Model
                 || $registration->academic_session_id !== $assessment->academic_session_id) {
                 throw new DomainException('A mark can only be recorded for a student with an approved registration for this course and session.');
             }
+
+            static::ensureWithinMaximum($assessment, $entry['score']);
         }
 
         return DB::transaction(function () use ($assessment, $entries, $by, $import): int {
@@ -255,6 +260,7 @@ class AssessmentResult extends Model
     {
         $registration = $adjustment->registration;
         $assessment = $adjustment->assessment;
+        static::ensureWithinMaximum($assessment, (float) $adjustment->new_score);
 
         $result = static::query()
             ->where('assessment_id', $assessment->id)
@@ -294,6 +300,20 @@ class AssessmentResult extends Model
      *
      * @throws DomainException when the assessment is finalized
      */
+    /**
+     * Every way a mark is saved comes through here, so a mark can never be
+     * outside 0 to the assessment's maximum, whichever screen or script
+     * records it. Null (absent) is always allowed.
+     *
+     * @throws DomainException saying the allowed range
+     */
+    protected static function ensureWithinMaximum(Assessment $assessment, ?float $score): void
+    {
+        if ($score !== null && ($score < 0 || $score > (float) $assessment->max_score)) {
+            throw new DomainException("A mark for \"{$assessment->title}\" must be between 0 and ".number_format((float) $assessment->max_score, 2).' (got '.number_format($score, 2).'). Nothing was saved.');
+        }
+    }
+
     protected static function ensureAssessmentOpen(Assessment $assessment): void
     {
         $status = Assessment::query()->whereKey($assessment->id)->lockForUpdate()->value('status');
