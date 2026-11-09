@@ -48,34 +48,34 @@ class ManageScoreAdjustments
     {
         $this->needReason($reason);
 
-        if ($registration->status !== 'approved' || $registration->course_id !== $assessment->course_id || $registration->academic_session_id !== $assessment->academic_session_id) {
-            throw new DomainException('Choose an assessment of the course and session the student is registered for.');
-        }
+        return $this->create($registration->course, $registration->academicSession, ScoreAdjustmentBatch::CORRECTION, $reason, $user, [
+            $this->correctionItem($registration, $assessment, $newScore),
+        ]);
+    }
 
-        $snapshot = $this->policy($registration->course, $registration->academicSession);
-        $mark = $this->number($newScore, 'The corrected mark');
-        $max = Scaled::parse((string) $assessment->max_score, Scaled::SCORE);
+    /**
+     * What a correction would do, before asking for it: the mark, course
+     * total and grade now and after, and how far a failing total still is
+     * from passing (shown only).
+     *
+     * @return array{original_score: ?string, new_score: string, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool, gap_to_pass: ?string}
+     *
+     * @throws DomainException saying what is wrong
+     */
+    public function previewCorrection(CourseRegistration $registration, Assessment $assessment, string|int|float $newScore): array
+    {
+        $item = $this->correctionItem($registration, $assessment, $newScore);
 
-        if ($mark > $max) {
-            throw new DomainException('The corrected mark can\'t be more than the assessment\'s maximum of '.Scaled::format($max, Scaled::SCORE, 2).'.');
-        }
-
-        $current = $this->marks($registration)[$assessment->id] ?? null;
-
-        if ($current === $mark) {
-            throw new DomainException('That is already the student\'s mark.');
-        }
-
-        $item = $this->item($registration, $snapshot, [$assessment->id => $mark], 0);
-
-        return $this->create($registration->course, $registration->academicSession, ScoreAdjustmentBatch::CORRECTION, $reason, $user, [[
-            ...$item,
-            'assessment_id' => $assessment->id,
-            'original_score' => $current === null ? null : Scaled::format($current, Scaled::SCORE, 2),
-            'new_score' => Scaled::format($mark, Scaled::SCORE, 2),
-            'delta' => Scaled::format(abs($mark - ($current ?? 0)), Scaled::SCORE, 2),
-            'sign' => $mark < ($current ?? 0) ? -1 : 1,
-        ]]);
+        return [
+            'original_score' => $item['original_score'],
+            'new_score' => $item['new_score'],
+            'original_total' => $item['original_total'],
+            'new_total' => $item['new_total'],
+            'original_grade' => $item['original_grade'],
+            'new_grade' => $item['new_grade'],
+            'crosses_pass_threshold' => $item['crosses_pass_threshold'],
+            'gap_to_pass' => $this->gapToPassFor($registration, $item['new_total']),
+        ];
     }
 
     /**
@@ -87,56 +87,41 @@ class ManageScoreAdjustments
     public function requestModeration(Course $course, AcademicSession $session, string|int|float $delta, ?array $registrationIds, string $reason, User $user): ScoreAdjustmentBatch
     {
         $this->needReason($reason);
-        $snapshot = $this->policy($course, $session);
-        $text = trim((string) $delta);
-        $negative = str_starts_with($text, '-');
-        $amount = $this->number(ltrim($text, '+-'), 'The moderation');
-        $signed = $negative ? -$amount : $amount;
+        $moderation = $this->moderationItems($course, $session, $delta, $registrationIds);
 
-        if ($amount === 0) {
-            throw new DomainException('A moderation has to add or take away some marks.');
+        if ($moderation['problems'] !== []) {
+            throw new DomainException('The moderation was not requested; nothing is clamped: '.implode(' ', $moderation['problems']));
         }
 
-        if ($snapshot->maxModerationDelta === 0) {
-            throw new DomainException('The result policy in force doesn\'t allow moderation (its largest moderation is 0).');
-        }
+        return $this->create($course, $session, ScoreAdjustmentBatch::MODERATION, $reason, $user, $moderation['items']);
+    }
 
-        $registrations = CourseRegistration::query()
-            ->where('course_id', $course->id)
-            ->where('academic_session_id', $session->id)
-            ->where('status', 'approved')
-            ->when($registrationIds !== null, fn ($query) => $query->whereKey($registrationIds))
-            ->with(['student', 'course', 'academicSession'])
-            ->get();
+    /**
+     * What a moderation would do, before asking for it: each student's
+     * course total and grade now and after, and the students it can't be
+     * applied to (it is then refused as a whole).
+     *
+     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session
+     * @return array{largest: string, items: array<int, array{student: string, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool}>, problems: array<int, string>}
+     *
+     * @throws DomainException when it can't be worked out at all
+     */
+    public function previewModeration(Course $course, AcademicSession $session, string|int|float $delta, ?array $registrationIds): array
+    {
+        $moderation = $this->moderationItems($course, $session, $delta, $registrationIds);
 
-        if ($registrations->isEmpty()) {
-            throw new DomainException('No approved students to moderate.');
-        }
-
-        $items = [];
-        $problems = [];
-
-        foreach ($registrations as $registration) {
-            $already = $this->approvedModeration($registration->id);
-
-            if (abs($already + $signed) > $snapshot->maxModerationDelta) {
-                $problems[] = "{$registration->student->matric_number}: together with moderations already approved (".Scaled::format($already, Scaled::SCORE, 2).') this goes past the largest moderation of '.Scaled::format($snapshot->maxModerationDelta, Scaled::SCORE, 2).'.';
-
-                continue;
-            }
-
-            try {
-                $items[] = [...$this->item($registration, $snapshot, [], $signed), 'delta' => Scaled::format($amount, Scaled::SCORE, 2), 'sign' => $negative ? -1 : 1];
-            } catch (DomainException $exception) {
-                $problems[] = "{$registration->student->matric_number}: {$exception->getMessage()}";
-            }
-        }
-
-        if ($problems !== []) {
-            throw new DomainException('The moderation was not requested; nothing is clamped: '.implode(' ', $problems));
-        }
-
-        return $this->create($course, $session, ScoreAdjustmentBatch::MODERATION, $reason, $user, $items);
+        return [
+            'largest' => Scaled::format($this->policy($course, $session)->maxModerationDelta, Scaled::SCORE, 2),
+            'items' => array_map(fn (array $item): array => [
+                'student' => $item['student'],
+                'original_total' => $item['original_total'],
+                'new_total' => $item['new_total'],
+                'original_grade' => $item['original_grade'],
+                'new_grade' => $item['new_grade'],
+                'crosses_pass_threshold' => $item['crosses_pass_threshold'],
+            ], $moderation['items']),
+            'problems' => $moderation['problems'],
+        ];
     }
 
     /**
@@ -247,14 +232,122 @@ class ManageScoreAdjustments
      */
     public function gapToPass(ScoreAdjustment $item): ?string
     {
-        if ($this->passes($item->registration, $item->new_total)) {
+        return $this->gapToPassFor($item->registration, (string) $item->new_total);
+    }
+
+    protected function gapToPassFor(CourseRegistration $registration, string $total): ?string
+    {
+        if ($this->passes($registration, $total)) {
             return null;
         }
 
-        $snapshot = $this->policy($item->registration->course, $item->registration->academicSession);
+        $snapshot = $this->policy($registration->course, $registration->academicSession);
         $passMark = collect($snapshot->scale->bands)->filter(fn (GradeBand $band): bool => $band->isPass)->min(fn (GradeBand $band): int => $band->minScore);
 
-        return Scaled::format($passMark - Scaled::parse((string) $item->new_total, Scaled::SCORE), Scaled::SCORE, 2);
+        return Scaled::format($passMark - Scaled::parse($total, Scaled::SCORE), Scaled::SCORE, 2);
+    }
+
+    /**
+     * A correction's item, checked: the student's mark, course total and
+     * grade now and after.
+     *
+     * @return array{course_registration_id: int, student_id: int, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool, assessment_id: int, original_score: ?string, new_score: string, delta: string, sign: int}
+     *
+     * @throws DomainException saying what is wrong
+     */
+    protected function correctionItem(CourseRegistration $registration, Assessment $assessment, string|int|float $newScore): array
+    {
+        if ($registration->status !== 'approved' || $registration->course_id !== $assessment->course_id || $registration->academic_session_id !== $assessment->academic_session_id) {
+            throw new DomainException('Choose an assessment of the course and session the student is registered for.');
+        }
+
+        $snapshot = $this->policy($registration->course, $registration->academicSession);
+        $mark = $this->number($newScore, 'The corrected mark');
+        $max = Scaled::parse((string) $assessment->max_score, Scaled::SCORE);
+
+        if ($mark > $max) {
+            throw new DomainException('The corrected mark can\'t be more than the assessment\'s maximum of '.Scaled::format($max, Scaled::SCORE, 2).'.');
+        }
+
+        $current = $this->marks($registration)[$assessment->id] ?? null;
+
+        if ($current === $mark) {
+            throw new DomainException('That is already the student\'s mark.');
+        }
+
+        return [
+            ...$this->item($registration, $snapshot, [$assessment->id => $mark], 0),
+            'assessment_id' => $assessment->id,
+            'original_score' => $current === null ? null : Scaled::format($current, Scaled::SCORE, 2),
+            'new_score' => Scaled::format($mark, Scaled::SCORE, 2),
+            'delta' => Scaled::format(abs($mark - ($current ?? 0)), Scaled::SCORE, 2),
+            'sign' => $mark < ($current ?? 0) ? -1 : 1,
+        ];
+    }
+
+    /**
+     * A moderation's items, checked, and every student it can't be applied
+     * to, with why.
+     *
+     * @param  array<int, int>|null  $registrationIds
+     * @return array{items: array<int, array{course_registration_id: int, student_id: int, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool, student: string, delta: string, sign: int}>, problems: array<int, string>}
+     *
+     * @throws DomainException when it can't be applied to anyone
+     */
+    protected function moderationItems(Course $course, AcademicSession $session, string|int|float $delta, ?array $registrationIds): array
+    {
+        $snapshot = $this->policy($course, $session);
+        $text = trim((string) $delta);
+        $negative = str_starts_with($text, '-');
+        $amount = $this->number(ltrim($text, '+-'), 'The moderation');
+        $signed = $negative ? -$amount : $amount;
+
+        if ($amount === 0) {
+            throw new DomainException('A moderation has to add or take away some marks.');
+        }
+
+        if ($snapshot->maxModerationDelta === 0) {
+            throw new DomainException('The result policy in force doesn\'t allow moderation (its largest moderation is 0).');
+        }
+
+        $registrations = CourseRegistration::query()
+            ->where('course_id', $course->id)
+            ->where('academic_session_id', $session->id)
+            ->where('status', 'approved')
+            ->when($registrationIds !== null, fn ($query) => $query->whereKey($registrationIds))
+            ->with(['student', 'course', 'academicSession'])
+            ->get()
+            ->sortBy('student.matric_number');
+
+        if ($registrations->isEmpty()) {
+            throw new DomainException('No approved students to moderate.');
+        }
+
+        $items = [];
+        $problems = [];
+
+        foreach ($registrations as $registration) {
+            $already = $this->approvedModeration($registration->id);
+
+            if (abs($already + $signed) > $snapshot->maxModerationDelta) {
+                $problems[] = "{$registration->student->matric_number}: together with moderations already approved (".Scaled::format($already, Scaled::SCORE, 2).') this goes past the largest moderation of '.Scaled::format($snapshot->maxModerationDelta, Scaled::SCORE, 2).'.';
+
+                continue;
+            }
+
+            try {
+                $items[] = [
+                    ...$this->item($registration, $snapshot, [], $signed),
+                    'student' => "{$registration->student->name} ({$registration->student->matric_number})",
+                    'delta' => Scaled::format($amount, Scaled::SCORE, 2),
+                    'sign' => $negative ? -1 : 1,
+                ];
+            } catch (DomainException $exception) {
+                $problems[] = "{$registration->student->matric_number}: {$exception->getMessage()}";
+            }
+        }
+
+        return ['items' => $items, 'problems' => $problems];
     }
 
     /**
@@ -279,7 +372,7 @@ class ManageScoreAdjustments
 
             foreach ($items as $item) {
                 $sign = $item['sign'];
-                unset($item['sign']);
+                unset($item['sign'], $item['student']);
                 $batch->items()->create([...$item, 'school_id' => $course->school_id, 'delta' => ($sign < 0 ? '-' : '').$item['delta']]);
             }
 

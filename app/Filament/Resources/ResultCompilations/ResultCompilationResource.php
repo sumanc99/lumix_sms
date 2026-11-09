@@ -7,12 +7,15 @@ use App\Filament\Resources\ResultCompilations\Pages\ListResultCompilations;
 use App\Filament\Resources\ResultCompilations\Pages\ViewResultCompilation;
 use App\Filament\Resources\ResultCompilations\RelationManagers\SemesterResultsRelationManager;
 use App\Filament\Resources\ResultCompilations\Tables\ResultCompilationsTable;
+use App\Filament\Resources\ScoreAdjustments\ScoreAdjustmentResource;
 use App\Models\AcademicSession;
+use App\Models\CourseResult;
 use App\Models\CumulativeRestatement;
 use App\Models\Department;
 use App\Models\Level;
 use App\Models\ResultCompilation;
 use App\Models\ResultCompilationEvent;
+use App\Models\ScoreAdjustmentBatch;
 use BackedEnum;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\RepeatableEntry;
@@ -102,6 +105,36 @@ class ResultCompilationResource extends Resource
                             ->table([TableColumn::make('Student'), TableColumn::make('Semester'), TableColumn::make('CGPA'), TableColumn::make('CTCR'), TableColumn::make('When')])
                             ->schema([TextEntry::make('student'), TextEntry::make('semester'), TextEntry::make('cgpa')->weight('semibold'), TextEntry::make('units'), TextEntry::make('when')->color('gray')]),
                     ]),
+                Section::make('Score adjustments approved')
+                    ->icon(Heroicon::OutlinedAdjustmentsHorizontal)
+                    ->description('Corrections and moderations approved for these students\' courses in this session. Approving one makes compiled results out of date until they are compiled again.')
+                    ->visible(fn (ResultCompilation $record): bool => self::approvedAdjustments($record)->exists())
+                    ->collapsible()
+                    ->schema([
+                        RepeatableEntry::make('approvedAdjustments')
+                            ->hiddenLabel()
+                            ->state(fn (ResultCompilation $record): array => self::approvedAdjustments($record)
+                                ->with(['course', 'decider'])
+                                ->withCount(['items' => fn (Builder $query): Builder => $query->whereIn('course_registration_id', self::registrationIds($record))])
+                                ->latest('decided_at')
+                                ->get()
+                                ->all())
+                            ->table([TableColumn::make('Approved'), TableColumn::make('Kind'), TableColumn::make('Course'), TableColumn::make('Students'), TableColumn::make('Reason'), TableColumn::make('By')])
+                            ->schema([
+                                TextEntry::make('decided_at')->dateTime('j M Y, H:i'),
+                                TextEntry::make('kind')
+                                    ->badge()
+                                    ->color('gray')
+                                    ->formatStateUsing(fn (string $state, ScoreAdjustmentBatch $record): string => ScoreAdjustmentBatch::KINDS[$state].($record->self_approved ? ' (self-approved)' : '')),
+                                TextEntry::make('course.code')
+                                    ->weight('semibold')
+                                    ->color('primary')
+                                    ->url(fn (ScoreAdjustmentBatch $record): string => ScoreAdjustmentResource::getUrl('view', ['record' => $record])),
+                                TextEntry::make('items_count'),
+                                TextEntry::make('reason'),
+                                TextEntry::make('decider.name'),
+                            ]),
+                    ]),
                 Section::make('History')
                     ->icon(Heroicon::OutlinedClock)
                     ->collapsible()
@@ -119,6 +152,28 @@ class ResultCompilationResource extends Resource
                             ]),
                     ]),
             ]);
+    }
+
+    /**
+     * Approved adjustments of any course registration in the batch.
+     *
+     * @return Builder<ScoreAdjustmentBatch>
+     */
+    protected static function approvedAdjustments(ResultCompilation $batch): Builder
+    {
+        return ScoreAdjustmentBatch::query()
+            ->where('status', ScoreAdjustmentBatch::APPROVED)
+            ->whereHas('items', fn (Builder $query): Builder => $query->whereIn('course_registration_id', self::registrationIds($batch)));
+    }
+
+    /**
+     * @return Builder<CourseResult>
+     */
+    protected static function registrationIds(ResultCompilation $batch): Builder
+    {
+        return CourseResult::query()
+            ->whereIn('semester_result_id', $batch->semesterResults()->select('id'))
+            ->select('course_registration_id');
     }
 
     public static function point(mixed $value): string

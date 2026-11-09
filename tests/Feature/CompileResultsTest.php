@@ -821,3 +821,41 @@ it('shows how far a failing total is from passing, without applying it', functio
     expect(adjustments()->gapToPass($request->items()->sole()))->toBe('1.00')
         ->and(adjustments()->gapToPass(adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '41', 'x', $s['officer'])->items()->sole()))->toBeNull();
 });
+
+it('previews a correction without asking for it, with the same checks', function () {
+    $s = adjustmentScenario();
+
+    expect(adjustments()->previewCorrection($s['adaReg'], $s['exam'], '25'))->toEqual([
+        'original_score' => '20.00', 'new_score' => '25.00', 'original_total' => '38.00', 'new_total' => '43.00',
+        'original_grade' => 'F', 'new_grade' => 'E', 'crosses_pass_threshold' => true, 'gap_to_pass' => null,
+    ])
+        ->and(adjustments()->previewCorrection($s['adaReg'], $s['exam'], '21')['gap_to_pass'])->toBe('1.00')
+        ->and(fn () => adjustments()->previewCorrection($s['adaReg'], $s['exam'], '71'))->toThrow(DomainException::class, 'more than the assessment\'s maximum')
+        ->and(ScoreAdjustmentBatch::count())->toBe(0);
+});
+
+it('previews a moderation for each student, listing the students it can\'t be applied to instead of refusing', function () {
+    $s = adjustmentScenario('50');
+
+    $preview = adjustments()->previewModeration($s['csc201'], $s['current'], '-39', null);
+
+    // Ada 38 - 39 = -1: not possible; Bola 55 -> 16
+    expect($preview['largest'])->toBe('50.00')
+        ->and($preview['items'])->toBe([[
+            'student' => 'Student M/002 (M/002)', 'original_total' => '55.00', 'new_total' => '16.00',
+            'original_grade' => 'C', 'new_grade' => 'F', 'crosses_pass_threshold' => false,
+        ]])
+        ->and($preview['problems'])->toBe(['M/001: the course total would be -1.00, outside 0 to 100.00.'])
+        ->and(ScoreAdjustmentBatch::count())->toBe(0);
+});
+
+it('lets only the Admin and Exam Officer of the school ask for and decide adjustments', function () {
+    $s = adjustmentScenario();
+    $request = adjustments()->requestCorrection($s['bolaReg'], $s['exam'], '35', 'Addition error', $s['officer']);
+    $elsewhere = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::Admin]);
+
+    expect($s['officer']->can('update', $request))->toBeTrue()
+        ->and($s['admin']->can('view', $request))->toBeTrue()
+        ->and($elsewhere->can('view', $request))->toBeFalse()
+        ->and($elsewhere->can('update', $request))->toBeFalse();
+});

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\ResultCompilations\RelationManagers;
 
 use App\Actions\Results\GenerateStudentRecord;
+use App\Filament\Resources\ScoreAdjustments\ScoreAdjustmentResource;
 use App\Models\CumulativeRestatement;
 use App\Models\SemesterResult;
 use App\Models\Student;
@@ -99,6 +100,7 @@ class SemesterResultsRelationManager extends RelationManager
                                     $record->is_carryover ? 'Carryover' : null,
                                     $record->is_elective ? 'Elective' : null,
                                     $record->missing_marks > 0 ? "{$record->missing_marks} missing mark(s) counted as 0" : null,
+                                    (float) $record->moderation !== 0.0 ? 'Moderated '.ScoreAdjustmentResource::signed((string) $record->moderation).' (in the score)' : null,
                                 ])))->badge()->color('gray')->placeholder('—'),
                             ]),
                         RepeatableEntry::make('restatements')
