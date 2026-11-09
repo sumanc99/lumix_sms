@@ -9,7 +9,7 @@ Add a section for each new release here and delete it in the commit that finishe
 
 ## How to work on this
 
-- Branch: `result-compiler`. One commit per release, so each can be merged and deployed alone.
+- Work on `main`. One commit per release, so each can be deployed alone.
 - After each release: **stop** and report what changed, what to run after deploying, and how to
   roll it back. Wait for approval before starting the next release.
 - Tests: Pest feature tests for behaviour; **no Filament/Livewire tests** (UI is checked by hand).
