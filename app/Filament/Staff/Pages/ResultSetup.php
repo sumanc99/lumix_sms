@@ -33,6 +33,7 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
+use UnitEnum;
 
 /**
  * Everything the school's results are worked out with, for the Exam Officer
@@ -44,7 +45,9 @@ class ResultSetup extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedScale;
 
-    protected static ?int $navigationSort = 20;
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Result setup';
 

@@ -34,6 +34,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 /**
  * Corrections and moderations: asking for them, the queue waiting for a
@@ -48,7 +49,9 @@ class ScoreAdjustmentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
 
-    protected static ?int $navigationSort = 11;
+    protected static string|UnitEnum|null $navigationGroup = 'Results';
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Score adjustments';
 

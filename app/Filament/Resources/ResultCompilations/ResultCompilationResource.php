@@ -31,6 +31,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class ResultCompilationResource extends Resource
 {
@@ -38,7 +39,9 @@ class ResultCompilationResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentChartBar;
 
-    protected static ?int $navigationSort = 11;
+    protected static string|UnitEnum|null $navigationGroup = 'Results';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Results';
 

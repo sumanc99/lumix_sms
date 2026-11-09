@@ -20,6 +20,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class CourseEquivalenceGroupResource extends Resource
 {
@@ -27,7 +28,9 @@ class CourseEquivalenceGroupResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedLink;
 
-    protected static ?int $navigationSort = 16;
+    protected static string|UnitEnum|null $navigationGroup = 'Academic Structure';
+
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Course equivalences';
 

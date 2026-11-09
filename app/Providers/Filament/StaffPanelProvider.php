@@ -8,6 +8,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -37,6 +38,14 @@ class StaffPanelProvider extends PanelProvider
             // No Dashboard page: the first sidebar item is the landing page,
             // both at the panel root and after login.
             ->discoverWidgets(in: app_path('Filament/Staff/Widgets'), for: 'App\Filament\Staff\Widgets')
+            ->navigationGroups([
+                NavigationGroup::make('Academic Structure'),
+                NavigationGroup::make('People'),
+                NavigationGroup::make('Registration'),
+                NavigationGroup::make('CBT'),
+                NavigationGroup::make('Results'),
+                NavigationGroup::make('Settings')->collapsed(),
+            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,

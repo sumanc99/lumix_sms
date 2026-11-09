@@ -8,6 +8,7 @@ use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use UnitEnum;
 
 class ManageLiveCbts extends Page implements HasTable
 {
@@ -17,7 +18,9 @@ class ManageLiveCbts extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBolt;
 
-    protected static ?int $navigationSort = 6;
+    protected static string|UnitEnum|null $navigationGroup = 'CBT';
+
+    protected static ?int $navigationSort = 2;
 
     protected string $view = 'filament.pages.manage-cbts';
 }

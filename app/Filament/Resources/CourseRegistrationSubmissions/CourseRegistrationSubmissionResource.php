@@ -18,6 +18,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 /**
  * The Admin's fallback view of course lists, drilled down
@@ -35,7 +36,9 @@ class CourseRegistrationSubmissionResource extends Resource
 
     protected static ?string $modelLabel = 'course list';
 
-    protected static ?int $navigationSort = 11;
+    protected static string|UnitEnum|null $navigationGroup = 'Registration';
+
+    protected static ?int $navigationSort = 2;
 
     public static function table(Table $table): Table
     {

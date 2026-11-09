@@ -12,7 +12,7 @@ use App\Filament\Staff\Resources\OpeningBalances\Pages\ViewOpeningBalance;
  */
 class OpeningBalanceResource extends AdminOpeningBalanceResource
 {
-    protected static ?int $navigationSort = 21;
+    protected static ?int $navigationSort = 4;
 
     public static function getPages(): array
     {

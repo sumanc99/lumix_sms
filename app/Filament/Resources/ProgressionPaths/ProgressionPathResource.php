@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class ProgressionPathResource extends Resource
 {
@@ -21,7 +22,9 @@ class ProgressionPathResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowsRightLeft;
 
-    protected static ?int $navigationSort = 8;
+    protected static string|UnitEnum|null $navigationGroup = 'Academic Structure';
+
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $navigationLabel = 'Progression paths';
 

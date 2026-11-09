@@ -6,6 +6,7 @@ use App\Filament\Resources\Concerns\HasStudentElectiveManagement;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
+use UnitEnum;
 
 class ManageStudentElective extends Page
 {
@@ -13,7 +14,9 @@ class ManageStudentElective extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowPath;
 
-    protected static ?int $navigationSort = 12;
+    protected static string|UnitEnum|null $navigationGroup = 'Registration';
+
+    protected static ?int $navigationSort = 3;
 
     protected string $view = 'filament.pages.manage-student-elective';
 }

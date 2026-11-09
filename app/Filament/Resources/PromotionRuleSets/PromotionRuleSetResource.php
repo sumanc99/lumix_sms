@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use UnitEnum;
 
 class PromotionRuleSetResource extends Resource
 {
@@ -21,7 +22,9 @@ class PromotionRuleSetResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedArrowUpCircle;
 
-    protected static ?int $navigationSort = 13;
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Promotion rules';
 

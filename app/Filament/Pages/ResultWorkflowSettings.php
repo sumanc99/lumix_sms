@@ -15,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use UnitEnum;
 
 /**
  * The Admin's results workflow settings for their school, and the record
@@ -24,7 +25,9 @@ class ResultWorkflowSettings extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
 
-    protected static ?int $navigationSort = 15;
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Result workflow';
 
