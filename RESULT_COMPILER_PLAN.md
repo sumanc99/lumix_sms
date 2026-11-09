@@ -194,6 +194,31 @@ Opening balances (Check report).
 
 ## Phase 5 – promotion
 
+Split into releases: 5A decisions data + evaluate/approve/apply actions (done), 5B Promotions page, 5C reports.
+
+5A is done: `promotion_decisions` (one current per student + year via `is_current` true|null, superseded rows kept;
+recommended outcome/movement/status, rule number, criteria_report, facts, outcomes map for overrides, warnings, final
+outcome/movement/status + override reason, who/when per step, `supersedes_id`), FK from `student_level_histories`;
+`EvaluatePromotions` (yearStatus: every semester of the year finalized, at least the path's semesters_per_year;
+handle: rules from the year's last batch snapshot, unchanged decisions kept, changed ones superseded;
+afterFinalizing, called by `ResultBatchLifecycle::finalize`, also re-evaluates later years already decided);
+`ManagePromotionDecisions` (approve with optional override (reason + an outcome the rules have), approveMany,
+reject (note), apply/applyMany (next academic year only, student still active on the level, refused when it replaces
+an applied decision), movementFor). `CheckCompileReadiness`: a batch compiled again keeps the students already in it,
+even if promoted since. Not yet: reopen preview listing promotion decisions (5B).
+
+### Release 5B – Promotions page
+- Promotions page (Admin and Exam Officer): choose year, department, level; year status (what isn't finalized);
+  "Evaluate" button; tabs Recommended / Needs review (overrides, warnings, superseded-after-applied) / Not meeting
+  (anything but promote); criteria report and facts per student; approve (override with reason), reject (note),
+  bulk approve, bulk apply; final level shows "stays on final level: not promoted"; history of superseded decisions.
+- Batch reopen confirmation also lists the year's promotion decisions by status.
+
+### Release 5C – reports
+- Promotion list (incl. graduating students and classes), failed and outstanding courses list (PDF + Excel).
+
+### Phase 5 design (all releases)
+
 - Add the foreign key `student_level_histories.promotion_decision_id` → `promotion_decisions` (column exists since B2;
   set `$student->levelChangePromotionDecisionId` / `levelChangeReason` before changing the level).
 - `promotion_decisions` (unique student + academic_year; policy version, recommended outcome,

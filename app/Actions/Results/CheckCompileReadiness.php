@@ -10,11 +10,13 @@ use App\Models\AssessmentResult;
 use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\Department;
+use App\Models\ResultCompilation;
 use App\Models\ResultPolicyVersion;
 use App\Models\ScoreAdjustment;
 use App\Models\ScoreAdjustmentBatch;
 use App\Models\SemesterResult;
 use App\Models\Student;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,7 +31,9 @@ use Illuminate\Support\Collection;
  * continuing students with no opening balance, and missing marks counted as
  * 0 under the "fail" policy.
  *
- * The batch is the department's active students currently on the level.
+ * The batch is the department's active students currently on the level, and
+ * when compiled again, the students already in it (who may have been promoted
+ * since).
  */
 class CheckCompileReadiness
 {
@@ -72,11 +76,20 @@ class CheckCompileReadiness
             $blocks[] = "{$department->name} has no progression path. Give it one on the department page.";
         }
 
+        // compiled again (e.g. reopened after promotions were applied), a batch keeps the students already in it
+        $alreadyIn = SemesterResult::query()
+            ->whereIn('result_compilation_id', ResultCompilation::query()
+                ->where('academic_session_id', $session->id)
+                ->where('department_id', $department->id)
+                ->where('level_code', $levelCode)
+                ->select('id'))
+            ->select('student_id');
+
         $students = Student::query()
             ->where('school_id', $department->school_id)
-            ->where('department_id', $department->id)
-            ->where('level', $levelCode)
-            ->where('academic_status', Student::ACTIVE)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query->where('department_id', $department->id)->where('level', $levelCode)->where('academic_status', Student::ACTIVE))
+                ->orWhereIn('id', $alreadyIn))
             ->with(['openingBalance', 'department.progressionPath'])
             ->orderBy('matric_number')
             ->get();
