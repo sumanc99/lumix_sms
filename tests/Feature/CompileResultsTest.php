@@ -592,34 +592,29 @@ it('builds the broadsheet: a column per course, each student\'s grades, figures 
         ->and($sheet['summary'])->toMatchArray(['students' => 2, 'passedAll' => 1]);
 });
 
-it('produces the broadsheet as a PDF and as an Excel file with a sheet of every course result', function () {
+it('produces the broadsheet as a PDF', function () {
     ['batch' => $batch] = reportScenario();
 
-    $pdf = app(GenerateBroadsheet::class)->pdf($batch)->output();
-    $path = app(GenerateBroadsheet::class)->xlsx($batch);
+    expect(app(GenerateBroadsheet::class)->pdf($batch)->output())->toStartWith('%PDF');
+});
 
-    $reader = new Reader;
-    $reader->open($path);
-    $sheets = [];
+it('produces the summary sheet as a PDF with only the semester and cumulative figures and the carry-overs', function () {
+    ['batch' => $batch] = reportScenario();
 
-    foreach ($reader->getSheetIterator() as $sheet) {
-        foreach ($sheet->getRowIterator() as $row) {
-            $sheets[$sheet->getName()][] = $row->toArray();
-        }
-    }
+    $data = app(GenerateBroadsheet::class)->summaryData($batch);
+    $html = view('pdf.result-summary', $data)->render();
+    $ada = $data['rows']->firstWhere('matric', 'M/001');
 
-    $reader->close();
-    @unlink($path);
-
-    $headings = collect($sheets['Broadsheet'])->first(fn (array $row): bool => ($row[0] ?? null) === 'Matric Number');
-    $ada = collect($sheets['Broadsheet'])->first(fn (array $row): bool => ($row[0] ?? null) === 'M/001');
-
-    expect($pdf)->toStartWith('%PDF')
-        ->and($sheets['Broadsheet'][2][0])->toContain('(provisional)')
-        ->and(array_slice($headings, 0, 4))->toBe(['Matric Number', 'Name', 'CSC201 score', 'CSC201 grade'])
-        ->and($ada[array_search('CGPA', $headings, true)])->toBeFloat()
-        ->and($ada[array_search('Outstanding', $headings, true)])->toBe('GST101, CSC205')
-        ->and(count($sheets['Courses']))->toBe(5); // heading + 4 course results
+    expect(app(GenerateBroadsheet::class)->summaryPdf($batch)->output())->toStartWith('%PDF')
+        ->and($data['title'])->toBe('Semester Result Summary')
+        ->and($html)->toContain('<th>CTCR</th><th>CTCE</th><th>CTGP</th><th>CGPA</th>')
+        ->toContain('Carry Over')
+        ->toContain($ada['cgpa'])
+        // the failed elective and the brought-in GST101; Bola has none
+        ->toContain('GST101, CSC205')
+        ->toContain('None')
+        // no course columns
+        ->not->toContain('CSC201<br>');
 });
 
 it('builds a student\'s cumulative record from the opening balance through every semester', function () {

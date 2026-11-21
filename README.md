@@ -682,11 +682,12 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 - CBT authoring (form and Excel/CSV import, explicit session choice) with direct publish (no separate review step; any number of CBTs may be live per school at once), retakes (any ended reason, permanently audited), reopen (until cleanup has run), deleting a draft or live CBT outright, attempts review, score sheets, and a closure pipeline that deletes temporary attempt data (no report of it is kept). A flat, searchable CBT Tests table plus standalone Manage Live CBTs / Manage Closed CBTs pages, in both the Admin and Staff panels.
 - Student CBT taking screen (server timer, autosave with revisions, offline queue, single active window, violation handling, submission) — scores stay provisional on the attempt and only become the official result when the CBT closes.
 - Assessments and results: manual/CBT assessments, marks-sheet download/upload with all-or-nothing validation, audited changes, attendance and CA sheets.
+- Result compilation (version 1): grading schemes and result policies versioned by academic year (school default, then Degree/Diploma), GPA/CGPA compiled per semester batch through compiled → submitted → approved → finalized (with discard and reopen, every step logged), score adjustments (fail→pass needs a second person unless the school allows self-approval), course equivalences, opening balances for results from before Lumix (single or Excel import), restatement of later cumulative figures after corrections, broadsheets and summary sheets (PDF), a per-student cumulative record PDF, and promotion rule sets, progression paths and promotion decisions with the promotion list and the failed and outstanding courses list.
 - Minimal public landing page (logo, app name, a single login button); light theme by default (dark is opt-in).
 
 ### Partially implemented
 
-- **Results:** marks can be recorded, imported, audited and finalized, but there is **no student-facing results view** (students are deliberately not shown CBT scores) and **no result compilation** (totals, grades, GPA, transcripts).
+- **Results:** results are compiled, finalized and reported to staff, but there is **no student-facing results view** (students are deliberately not shown CBT scores or results). What version 1 of the result compiler left out (course-level GPA exclusions, per-student exceptions, department/level policy overrides, ranking and classification lists, and more) is listed in `RESULT_COMPILER_PLAN.md`.
 - **Attendance:** only printable attendance/CA sheets exist; attendance is not recorded in the system.
 - **CBT offline resilience:** works while the page stays open (answers kept in the browser and retried). A service worker for reopening the page offline was deferred and is not implemented.
 - **Anti-cheating:** tab-switch detection and warnings are a deterrent and an audit trail, not a lockdown.
@@ -695,7 +696,7 @@ Tests cover models, policies, the registration workflow, CBT actions and HTTP la
 
 ### Not found in the codebase
 
-Notifications or email, payments/fees, timetables, parent/guardian accounts, an API for third-party clients, teaching-staff/lecturer accounts (removed, not pending), and result compilation/transcripts. **No roadmap is recorded in the repository**, so nothing here should be read as planned.
+Notifications or email, payments/fees, timetables, parent/guardian accounts, an API for third-party clients, and teaching-staff/lecturer accounts (removed, not pending). **No roadmap is recorded in the repository** beyond the result compiler's deferred list, so nothing here should be read as planned.
 
 ---
 

@@ -45,24 +45,21 @@ class ViewResultCompilation extends ViewRecord
         return [
             ActionGroup::make([
                 Action::make('broadsheetPdf')
-                    ->label('Broadsheet (PDF)')
+                    ->label('Broadsheet')
                     ->icon(Heroicon::OutlinedPrinter)
                     ->action(fn (): StreamedResponse => response()->streamDownload(
                         fn () => print (app(GenerateBroadsheet::class)->pdf($this->batch())->output()),
                         BuildBroadsheet::fileName($this->batch(), 'pdf'),
                         ['Content-Type' => 'application/pdf'],
                     )),
-                Action::make('broadsheetXlsx')
-                    ->label('Broadsheet (Excel)')
-                    ->icon(Heroicon::OutlinedTableCells)
-                    ->action(function (): StreamedResponse {
-                        $path = app(GenerateBroadsheet::class)->xlsx($this->batch());
-
-                        return response()->streamDownload(function () use ($path): void {
-                            readfile($path);
-                            @unlink($path);
-                        }, BuildBroadsheet::fileName($this->batch(), 'xlsx'), ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
-                    }),
+                Action::make('summaryPdf')
+                    ->label('Summary sheet')
+                    ->icon(Heroicon::OutlinedPrinter)
+                    ->action(fn (): StreamedResponse => response()->streamDownload(
+                        fn () => print (app(GenerateBroadsheet::class)->summaryPdf($this->batch())->output()),
+                        BuildBroadsheet::fileName($this->batch(), 'pdf', 'result summary'),
+                        ['Content-Type' => 'application/pdf'],
+                    )),
             ])
                 ->label('Download')
                 ->icon(Heroicon::OutlinedArrowDownTray)

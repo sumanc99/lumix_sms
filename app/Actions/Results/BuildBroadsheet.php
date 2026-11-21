@@ -100,9 +100,9 @@ class BuildBroadsheet
         ];
     }
 
-    public static function fileName(ResultCompilation $batch, string $extension): string
+    public static function fileName(ResultCompilation $batch, string $extension, string $kind = 'broadsheet'): string
     {
-        return str("broadsheet {$batch->department->name} {$batch->level_code} {$batch->academicSession->name}")->slug()->append(".{$extension}")->toString();
+        return str("{$kind} {$batch->department->name} {$batch->level_code} {$batch->academicSession->name}")->slug()->append(".{$extension}")->toString();
     }
 
     /**
