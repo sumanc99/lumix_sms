@@ -14,6 +14,7 @@ use App\Actions\Results\GradingSchemeTemplates;
 use App\Actions\Results\ManageCourseEquivalences;
 use App\Actions\Results\ManageOpeningBalance;
 use App\Actions\Results\ManageScoreAdjustments;
+use App\Actions\Results\RescaleAssessment;
 use App\Actions\Results\ResultBatchLifecycle;
 use App\Actions\Results\ResultsNotReady;
 use App\Actions\Results\SaveGradingScheme;
@@ -230,6 +231,44 @@ it('refuses to compile until everything is ready, saying what is not', function 
     expect(fn () => compile($setup))->toThrow(ResultsNotReady::class)
         ->and(ResultCompilation::count())->toBe(0)
         ->and(SemesterResult::count())->toBe(0);
+});
+
+it('changes a finalized assessment\'s maximum, converting its marks and recording each change, so the course can compile', function () {
+    $setup = compileSchool();
+    $a = register($setup['ada'], $setup['csc203'], $setup['current']);
+    $b = register($setup['bola'], $setup['csc203'], $setup['current']);
+    assess($setup['csc203'], $setup['current'], [$a->id => [20, 56], $b->id => [10, null]], maximums: [30, 100]);
+    $exam = Assessment::query()->where('title', 'Exam')->sole();
+
+    $changed = app(RescaleAssessment::class)->handle($exam, '70', 'The exam counts out of 70', $setup['admin']);
+
+    $mark = AssessmentResult::query()->where('assessment_id', $exam->id)->where('student_id', $setup['ada']->id)->sole();
+
+    expect($changed)->toBe(1)
+        ->and((float) $exam->fresh()->max_score)->toBe(70.0)
+        ->and($exam->fresh()->isFinalized())->toBeTrue()
+        ->and((float) $mark->score)->toBe(39.2)
+        ->and($mark->changes()->latest('id')->first()->only(['source', 'changed_by']))->toBe(['source' => 'rescale', 'changed_by' => $setup['admin']->id])
+        ->and(AssessmentResult::query()->where('assessment_id', $exam->id)->where('student_id', $setup['bola']->id)->value('score'))->toBeNull()
+        ->and(readiness($setup)['blocks'])->toBe([]);
+});
+
+it('refuses to change a maximum under locked results, without a reason, or for staff of another school', function () {
+    $setup = compileSchool();
+    $registration = register($setup['ada'], $setup['csc201'], $setup['current']);
+    assess($setup['csc201'], $setup['current'], [$registration->id => [20, 50]]);
+    $exam = Assessment::query()->where('title', 'Exam')->sole();
+    $otherSchoolAdmin = User::factory()->create(['school_id' => School::factory()->create()->id, 'role' => UserRole::Admin]);
+    $rescale = app(RescaleAssessment::class);
+
+    expect(fn () => $rescale->handle($exam, '60', 'x', $setup['admin']))->toThrow(DomainException::class, 'Give a reason')
+        ->and(fn () => $rescale->handle($exam, '0', 'Exam is out of 0', $setup['admin']))->toThrow(DomainException::class, 'more than 0')
+        ->and(fn () => $rescale->handle($exam, '60', 'Exam is out of 60', $otherSchoolAdmin))->toThrow(DomainException::class, 'Only the Admin or the Exam Officer');
+
+    compile($setup);
+
+    expect(fn () => $rescale->handle($exam->fresh(), '60', 'Exam is out of 60', $setup['admin']))->toThrow(DomainException::class, ResultCompilation::LOCKED_MESSAGE)
+        ->and((float) $exam->fresh()->max_score)->toBe(70.0);
 });
 
 it('refuses without a progression path or a policy in force, and warns about students left out', function () {
