@@ -39,7 +39,7 @@ it('allows the same department name in different schools', function () {
     expect(DB::table('departments')->where('name', 'Computer Science')->count())->toBe(2);
 });
 
-it('prevents duplicate department names within the same school', function () {
+it('prevents duplicate department names for the same programme within a school', function () {
     $school = School::factory()->create();
     $faculty = Faculty::factory()->create(['school_id' => $school->id]);
 
@@ -47,6 +47,7 @@ it('prevents duplicate department names within the same school', function () {
         'school_id' => $school->id,
         'faculty_id' => $faculty->id,
         'name' => 'Computer Science',
+        'programme_type' => 'degree',
         'created_at' => now(),
         'updated_at' => now(),
     ]);
@@ -55,6 +56,7 @@ it('prevents duplicate department names within the same school', function () {
         'school_id' => $school->id,
         'faculty_id' => $faculty->id,
         'name' => 'Computer Science',
+        'programme_type' => 'degree',
         'created_at' => now(),
         'updated_at' => now(),
     ]))->toThrow(QueryException::class);
