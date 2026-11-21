@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Resources\Courses\RelationManagers;
 
 use App\Actions\Results\Engine\Scaled;
+use App\Actions\Results\MergeAssessments;
 use App\Actions\Results\RescaleAssessment;
 use App\Actions\Results\ResolveResultPolicy;
 use App\Models\AcademicSession;
@@ -18,6 +19,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -32,7 +35,9 @@ use Illuminate\Validation\Rules\Unique;
  * tests and exams in the current session. CBT assessments appear here too
  * (created automatically when a CBT goes live) but are read-only, except
  * that any assessment's maximum can be changed with its marks converted, so
- * the course's assessments add up to the course total.
+ * the course's assessments add up to the course total, and two finalized
+ * assessments of the same type can be merged into one (e.g. a CBT and the
+ * assessment made for students who came after it closed).
  */
 class AssessmentsRelationManager extends RelationManager
 {
@@ -163,6 +168,42 @@ class AssessmentsRelationManager extends RelationManager
 
                         Notification::make()->success()->title('Maximum changed')->body("{$changed} mark(s) converted.")->send();
                     }),
+                Action::make('merge')
+                    ->label('Merge into…')
+                    ->icon('heroicon-o-arrows-pointing-in')
+                    ->color('gray')
+                    ->visible(fn (Assessment $record): bool => $record->isFinalized()
+                        && $this->mergeTargets($record) !== []
+                        && ! $record->hasLockedResults()
+                        && auth()->user()->can('recordResults', [$record->course, $record->type]))
+                    ->modalDescription(fn (Assessment $record): string => "Moves the marks of \"{$record->title}\" into the assessment you choose and deletes \"{$record->title}\". The marks keep their history; they are converted if the two maximums differ. A student marked in both keeps the higher mark. A CBT behind \"{$record->title}\" can no longer be reopened.")
+                    ->schema(fn (Assessment $record): array => [
+                        Select::make('kept_id')
+                            ->label('Merge into')
+                            ->options($this->mergeTargets($record))
+                            ->required()
+                            ->live(),
+                        Text::make(fn (Get $get): string => $this->describeMerge($record, $get('kept_id')))
+                            ->visible(fn (Get $get): bool => filled($get('kept_id'))),
+                        Textarea::make('reason')
+                            ->required()
+                            ->minLength(5)
+                            ->placeholder('Late students took a second CBT after the first one closed.'),
+                    ])
+                    ->modalSubmitActionLabel('Merge')
+                    ->action(function (Assessment $record, array $data, Action $action): void {
+                        try {
+                            $kept = Assessment::query()->where('course_id', $record->course_id)->findOrFail($data['kept_id']);
+                            $merge = app(MergeAssessments::class)->handle($record, $kept, $data['reason'], auth()->user());
+                        } catch (DomainException $exception) {
+                            Notification::make()->danger()->title('Not merged')->body($exception->getMessage())->persistent()->send();
+                            $action->halt();
+
+                            return;
+                        }
+
+                        Notification::make()->success()->title('Assessments merged')->body(count($merge->moved_result_ids).' mark(s) moved into "'.$kept->title.'".')->send();
+                    }),
                 // results compiled from it keep it
                 DeleteAction::make()
                     ->hidden(fn (Assessment $record): bool => $record->hasLockedResults()),
@@ -211,6 +252,52 @@ class AssessmentsRelationManager extends RelationManager
         $others = (float) Assessment::query()->where('course_id', $record->course_id)->where('academic_session_id', $record->academic_session_id)->whereKeyNot($record->id)->sum('max_score');
 
         return $total === null || $total - $others <= 0 || $total - $others === (float) $record->max_score ? null : number_format($total - $others, 2, '.', '');
+    }
+
+    /**
+     * The finalized assessments of the same course, semester and type that
+     * the record can be merged into.
+     *
+     * @return array<int, string>
+     */
+    protected function mergeTargets(Assessment $record): array
+    {
+        return Assessment::query()
+            ->where('course_id', $record->course_id)
+            ->where('academic_session_id', $record->academic_session_id)
+            ->where('type', $record->type)
+            ->where('status', Assessment::STATUS_FINALIZED)
+            ->whereKeyNot($record->id)
+            ->orderBy('id')
+            ->get()
+            ->mapWithKeys(fn (Assessment $assessment): array => [$assessment->id => "{$assessment->title} (out of ".number_format((float) $assessment->max_score, 2).')'])
+            ->all();
+    }
+
+    protected function describeMerge(Assessment $record, mixed $keptId): string
+    {
+        $kept = Assessment::query()->where('course_id', $record->course_id)->find($keptId);
+
+        if ($kept === null) {
+            return '';
+        }
+
+        try {
+            $preview = app(MergeAssessments::class)->preview($record, $kept, auth()->user());
+        } catch (DomainException $exception) {
+            return $exception->getMessage();
+        }
+
+        $line = "{$preview['moving']} mark(s) move into \"{$kept->title}\"";
+        $line .= $preview['converting'] > 0 ? ", {$preview['converting']} of them converted from out of ".number_format((float) $record->max_score, 2).' to out of '.number_format((float) $kept->max_score, 2).'.' : '.';
+
+        if ($preview['both']->isNotEmpty()) {
+            $line .= ' '.$preview['both']->count().' student(s) are marked in both and keep the higher mark ('.$preview['raising'].' of them from "'.$record->title.'"): '
+                .$preview['both']->take(5)->map(fn ($result): string => $result->student->matric_number)->implode(', ')
+                .($preview['both']->count() > 5 ? ' and '.($preview['both']->count() - 5).' more' : '').'.';
+        }
+
+        return $line;
     }
 
     /**

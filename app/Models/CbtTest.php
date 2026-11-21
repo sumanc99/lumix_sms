@@ -38,6 +38,7 @@ class CbtTest extends Model
         'type',
         'duration_minutes',
         'max_score',
+        'merged_into_assessment_id',
         'starts_at',
         'ends_at',
         'status',
@@ -122,6 +123,23 @@ class CbtTest extends Model
     public function assessment(): HasOne
     {
         return $this->hasOne(Assessment::class);
+    }
+
+    /**
+     * The assessment its marks are in after its own was merged into it.
+     */
+    public function mergedIntoAssessment(): BelongsTo
+    {
+        return $this->belongsTo(Assessment::class, 'merged_into_assessment_id');
+    }
+
+    /**
+     * Its assessment was merged into another, so its marks live there and it
+     * can't be reopened.
+     */
+    public function isMerged(): bool
+    {
+        return $this->merged_into_assessment_id !== null;
     }
 
     public function validator(): BelongsTo
@@ -423,6 +441,10 @@ class CbtTest extends Model
     {
         if ($this->status !== self::CLOSED) {
             throw new DomainException('Only a closed CBT can be reopened.');
+        }
+
+        if ($this->isMerged()) {
+            throw new DomainException('This CBT\'s marks were merged into another assessment, so it can\'t be reopened. Create a new CBT instead.');
         }
 
         if ($this->isDataPurged()) {

@@ -4,7 +4,10 @@ use App\Actions\BuildCbtScoreSheet;
 use App\Actions\Cbt\CloseCbtSession;
 use App\Actions\GenerateCbtScoreSheetPdf;
 use App\Actions\GenerateCbtScoreSheetXlsx;
+use App\Actions\Results\MergeAssessments;
 use App\Models\AcademicSession;
+use App\Models\Assessment;
+use App\Models\AssessmentMerge;
 use App\Models\AssessmentResult;
 use App\Models\CbtAnswer;
 use App\Models\CbtAttempt;
@@ -295,4 +298,64 @@ it('exports the score sheet as an A4 PDF and as an Excel file with numeric score
         ->and($xml)->toContain('<v>16</v>')->toContain('<v>8</v>')
         ->and($xml)->toContain('orientation="landscape" paperSize="9"')
         ->and(BuildCbtScoreSheet::fileName($sheet, 'pdf'))->toBe('cbt-scores-csc201-mid-semester-cbt.pdf');
+});
+
+/**
+ * The closed CBT's scenario plus a manual test out of 40 for those who came
+ * late: Chi scored 30, and Ada (already 16/20 on the CBT) 36. Finalized.
+ */
+function lateAssessmentScenario(): array
+{
+    $setup = closedCbtScenario();
+    $late = Assessment::factory()->create(['course_id' => $setup['course']->id, 'academic_session_id' => $setup['session']->id, 'title' => 'Late CBT', 'type' => 'test', 'max_score' => 40]);
+    AssessmentResult::record($late, $setup['chi'], 30);
+    AssessmentResult::record($late, $setup['ada'], 36);
+    $late->update(['status' => Assessment::STATUS_FINALIZED, 'finalized_at' => now()]);
+
+    return $setup + ['late' => $late->fresh(), 'cbtAssessment' => $setup['cbt']->assessment];
+}
+
+it('merges a late assessment into the CBT\'s, converting its marks and keeping the higher mark of a student marked in both', function () {
+    ['late' => $late, 'cbtAssessment' => $kept, 'officer' => $officer, 'ada' => $ada, 'chi' => $chi] = lateAssessmentScenario();
+
+    $merge = app(MergeAssessments::class)->handle($late, $kept, 'Late students took it after the CBT closed', $officer);
+
+    $marks = AssessmentResult::query()->where('assessment_id', $kept->id)->get()->keyBy('student_id');
+    $chiMark = $marks[$chi->student_id];
+
+    expect(Assessment::find($late->id))->toBeNull()
+        ->and($marks)->toHaveCount(3)
+        ->and((float) $chiMark->score)->toBe(15.0)
+        ->and((float) $marks[$ada->student_id]->score)->toBe(18.0)
+        ->and($marks[$ada->student_id]->changes()->get()->last()->only(['old_score', 'new_score', 'source']))->toEqual(['old_score' => '16.00', 'new_score' => '18.00', 'source' => 'merge'])
+        ->and($chiMark->changes()->pluck('source')->all())->toBe(['manual', 'merge'])
+        ->and($merge->only(['merged_title', 'converted_count', 'dropped_marks']))->toBe(['merged_title' => 'Late CBT', 'converted_count' => 1, 'dropped_marks' => [['student_id' => $ada->student_id, 'score' => '16.00', 'from' => 'Mid-semester CBT']]])
+        ->and(AssessmentMerge::count())->toBe(1);
+});
+
+it('keeps a merged CBT\'s score sheet and stops it being reopened', function () {
+    ['late' => $late, 'cbtAssessment' => $cbtAssessment, 'officer' => $officer, 'cbt' => $cbt] = lateAssessmentScenario();
+
+    app(MergeAssessments::class)->handle($cbtAssessment, $late, 'Keep the late test as the one assessment', $officer);
+    $cbt = $cbt->fresh();
+
+    expect($cbt->merged_into_assessment_id)->toBe($late->id)
+        ->and($officer->can('reopen', $cbt))->toBeFalse()
+        ->and(fn () => $cbt->reopen($officer, 'more students'))->toThrow(DomainException::class, 'merged into another assessment')
+        ->and(app(BuildCbtScoreSheet::class)->handle($cbt, $officer)['rows']->pluck('matric')->all())->toBe(['CSC/1/002']) // Ada's late 36/40 beats her CBT 32/40
+        ->and($cbt->events()->get()->last()->event)->toBe('merged');
+});
+
+it('refuses to merge assessments of different types, not finalized, or without a reason', function () {
+    ['late' => $late, 'cbtAssessment' => $kept, 'officer' => $officer, 'course' => $course, 'session' => $session] = lateAssessmentScenario();
+    $exam = Assessment::factory()->create(['course_id' => $course->id, 'academic_session_id' => $session->id, 'title' => 'Exam', 'type' => 'exam', 'max_score' => 60, 'status' => Assessment::STATUS_FINALIZED]);
+    $merge = app(MergeAssessments::class);
+
+    expect(fn () => $merge->handle($exam, $kept, 'Wrong one', $officer))->toThrow(DomainException::class, 'A test and an exam can\'t be merged')
+        ->and(fn () => $merge->handle($late, $kept, 'x', $officer))->toThrow(DomainException::class, 'Give a reason');
+
+    $late->update(['status' => Assessment::STATUS_OPEN]);
+
+    expect(fn () => $merge->handle($late->fresh(), $kept, 'Late students', $officer))->toThrow(DomainException::class, 'is not finalized')
+        ->and(AssessmentResult::query()->where('assessment_id', $late->id)->count())->toBe(2);
 });

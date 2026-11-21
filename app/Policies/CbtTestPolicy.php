@@ -73,7 +73,7 @@ class CbtTestPolicy
      */
     public function reopen(User $user, CbtTest $cbt): bool
     {
-        return $cbt->status === CbtTest::CLOSED && ! $cbt->isDataPurged() && $this->staffOf($user, $cbt);
+        return $cbt->status === CbtTest::CLOSED && ! $cbt->isDataPurged() && ! $cbt->isMerged() && $this->staffOf($user, $cbt);
     }
 
     /**

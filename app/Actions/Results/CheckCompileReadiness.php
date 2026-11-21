@@ -237,7 +237,7 @@ class CheckCompileReadiness
             $sum = $courseAssessments->sum(fn (Assessment $assessment): int => Scaled::parse((string) $assessment->max_score, Scaled::SCORE));
 
             if ($sum !== $snapshot->scale->courseTotal) {
-                $blocks[] = "{$course->code}: the assessments add up to ".Scaled::format($sum, Scaled::SCORE, 2)." marks, not the course total of {$total}. Nothing is scaled; fix it with \"Change maximum\" on the course's assessments (Staff panel → Courses → the course).";
+                $blocks[] = "{$course->code}: the assessments add up to ".Scaled::format($sum, Scaled::SCORE, 2)." marks, not the course total of {$total}. Nothing is scaled; fix it with \"Change maximum\", or \"Merge into…\" for two assessments that should be one, on the course's assessments (Staff panel → Courses → the course).";
             }
 
             $missing = [];

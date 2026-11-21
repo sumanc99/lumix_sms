@@ -27,7 +27,9 @@ class BuildCbtScoreSheet
     {
         Gate::forUser($user)->authorize('downloadScores', $cbt);
 
+        // after a merge its marks are in the kept assessment, among others
         $assessment = $cbt->assessment
+            ?? $cbt->mergedIntoAssessment
             ?? throw new DomainException('This CBT has no results recorded.');
 
         $course = $cbt->course;
@@ -44,6 +46,7 @@ class BuildCbtScoreSheet
 
         $results = AssessmentResult::query()
             ->where('assessment_id', $assessment->id)
+            ->when($cbt->isMerged(), fn ($query) => $query->whereIn('cbt_attempt_id', CbtAttempt::query()->select('id')->where('cbt_test_id', $cbt->id)))
             ->with(['student', 'cbtAttempt'])
             ->get()
             ->sortBy(fn (AssessmentResult $result): string => mb_strtolower($result->student->name))
