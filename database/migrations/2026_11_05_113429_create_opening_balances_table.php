@@ -69,8 +69,9 @@ return new class extends Migration
             $table->timestamp('linked_at')->nullable();
             $table->timestamps();
 
-            $table->unique(['opening_balance_id', 'normalised_code']);
-            $table->foreign(['opening_balance_id', 'school_id'])->references(['id', 'school_id'])->on('opening_balances')->cascadeOnDelete();
+            // named here: the default names are over MySQL's 64 characters
+            $table->unique(['opening_balance_id', 'normalised_code'], 'opening_balance_failed_courses_balance_code_unique');
+            $table->foreign(['opening_balance_id', 'school_id'], 'opening_balance_failed_courses_balance_school_foreign')->references(['id', 'school_id'])->on('opening_balances')->cascadeOnDelete();
         });
 
         Schema::create('opening_balance_changes', function (Blueprint $table) {

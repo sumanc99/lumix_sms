@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -18,6 +19,14 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // A first run on MySQL stopped at an index name over 64 characters, after
+        // creating these tables; start again without them, but only while empty.
+        foreach (['result_policy_versions', 'result_policies'] as $leftOver) {
+            if (Schema::hasTable($leftOver) && DB::table($leftOver)->doesntExist()) {
+                Schema::drop($leftOver);
+            }
+        }
+
         Schema::create('result_policies', function (Blueprint $table) {
             $table->id();
             $table->foreignId('school_id')->constrained()->cascadeOnDelete();
@@ -50,7 +59,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['result_policy_id', 'version_number']);
-            $table->index(['result_policy_id', 'status', 'effective_from_year']);
+            $table->index(['result_policy_id', 'status', 'effective_from_year'], 'result_policy_versions_policy_status_year_index');
 
             $table->foreign(['result_policy_id', 'school_id'])->references(['id', 'school_id'])->on('result_policies')->cascadeOnDelete();
             $table->foreign(['grading_scheme_id', 'school_id'])->references(['id', 'school_id'])->on('grading_schemes')->restrictOnDelete();
