@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Log;
  * take every step, except that finalizing and reopening follow the school's
  * workflow settings. A batch out of date must be compiled again first.
  * Finalizing locks the opening balances of its students and, once the
- * whole year is finalized, works out its promotions. Every step is
+ * whole year is finalized, works out its promotions, which are applied
+ * automatically as soon as a session of the next academic year is current. Every step is
  * recorded, noting when the person who took it also took the step before.
  */
 class ResultBatchLifecycle
@@ -43,6 +44,7 @@ class ResultBatchLifecycle
         $this->ensureCanFinalize($batch, $user);
         $this->step($batch, $user, ResultCompilation::APPROVED, ResultCompilation::FINALIZED, 'finalized');
         app(EvaluatePromotions::class)->afterFinalizing($batch->refresh(), $user);
+        app(ManagePromotionDecisions::class)->applyAutomatically($batch->school_id, $user);
     }
 
     /**

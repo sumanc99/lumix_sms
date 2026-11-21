@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Actions\Results\ManagePromotionDecisions;
 use Database\Factories\AcademicSessionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
 
 class AcademicSession extends Model
 {
@@ -31,7 +33,9 @@ class AcademicSession extends Model
 
     protected static function booted(): void
     {
-        // Making a session current retires the school's previous current one.
+        // Making a session current retires the school's previous current one,
+        // and, when a signed-in Admin or Exam Officer starts a new academic
+        // year with it, applies the previous year's promotions.
         static::saved(function (AcademicSession $session): void {
             if ($session->is_current) {
                 static::query()
@@ -39,6 +43,12 @@ class AcademicSession extends Model
                     ->whereKeyNot($session->getKey())
                     ->where('is_current', true)
                     ->update(['is_current' => false]);
+
+                $user = Auth::guard('web')->user();
+
+                if (($session->wasRecentlyCreated || $session->wasChanged('is_current')) && $user instanceof User) {
+                    app(ManagePromotionDecisions::class)->applyAutomatically($session->school_id, $user);
+                }
             }
         });
     }

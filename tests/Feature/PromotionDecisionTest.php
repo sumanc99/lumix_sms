@@ -170,6 +170,41 @@ it('applies approved promotions only in the next academic year, moving the stude
         ->and(fn () => promotions()->apply(decisionFor($s['ada']), $s['admin']))->toThrow(DomainException::class, 'This decision is applied.');
 });
 
+it('promotes automatically when the year is finalized while a session of the next year is current', function () {
+    $s = promotionSchool();
+    $s['next']->update(['is_current' => true]);
+
+    promotionYear($s);
+
+    expect($s['ada']->fresh()->level)->toBe('200L')
+        ->and($s['bola']->fresh()->level)->toBe('200L') // probation still moves up
+        ->and(decisionFor($s['ada'])->only(['status', 'decided_by', 'applied_by']))->toBe(['status' => 'applied', 'decided_by' => $s['admin']->id, 'applied_by' => $s['admin']->id]);
+});
+
+it('waits for a session of the next year to be made current, then applies the recommendations a person has not rejected', function () {
+    $s = promotionSchool();
+    promotionYear($s);
+
+    expect(decisionFor($s['ada'])->status)->toBe('recommended')
+        ->and($s['ada']->fresh()->level)->toBe('100L');
+
+    promotions()->reject(decisionFor($s['bola']), 'Repeats the level.', $s['admin']);
+
+    // without a signed-in Admin or Exam Officer (e.g. a seeder), making it current applies nothing
+    $s['next']->update(['is_current' => true]);
+    $s['second']->update(['is_current' => true]);
+
+    expect($s['ada']->fresh()->level)->toBe('100L');
+
+    $this->actingAs($s['officer']);
+    $s['next']->fresh()->update(['is_current' => true]);
+
+    expect($s['ada']->fresh()->level)->toBe('200L')
+        ->and(decisionFor($s['ada'])->only(['status', 'applied_by']))->toBe(['status' => 'applied', 'applied_by' => $s['officer']->id])
+        ->and($s['bola']->fresh()->level)->toBe('100L')
+        ->and(decisionFor($s['bola'])->status)->toBe('rejected');
+});
+
 it('overrides the recommendation only with a reason and an outcome the rules have, applying it the same way', function () {
     $s = promotionSchool();
     promotionYear($s);

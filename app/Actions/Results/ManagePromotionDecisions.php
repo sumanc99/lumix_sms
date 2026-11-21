@@ -19,7 +19,9 @@ use Illuminate\Support\Facades\Log;
  * the next academic year: the student moves up, stays, graduates or leaves,
  * with a level-history row pointing back at the decision. The Admin and the
  * Exam Officer can do every step. Nothing is decided while a semester of the
- * year is not finalized, and nothing applied is ever undone.
+ * year is not finalized, and nothing applied is ever undone. Without anyone
+ * deciding, applyAutomatically() approves and applies the recommendations
+ * once the next academic year has begun.
  */
 class ManagePromotionDecisions
 {
@@ -182,6 +184,44 @@ class ManagePromotionDecisions
     public function applyMany(iterable $decisions, User $user): array
     {
         return $this->many($decisions, fn (PromotionDecision $decision) => $this->apply($decision, $user));
+    }
+
+    /**
+     * Promotion without anyone deciding it: once the school's current session
+     * is in the next academic year, the previous year's recommendations are
+     * approved as they are and every approved decision is applied, as the
+     * user. Runs after results are finalized and when a session is made
+     * current. A rejected decision, or one that can't be approved or applied
+     * (e.g. it replaces an applied one), is left for a person.
+     *
+     * @return array{done: int, skipped: array<int, string>} how many were applied, and those that couldn't be
+     */
+    public function applyAutomatically(int $schoolId, User $user): array
+    {
+        $current = AcademicSession::currentFor($schoolId);
+
+        if ($current === null || blank($current->academic_year) || $user->school_id !== $schoolId) {
+            return ['done' => 0, 'skipped' => []];
+        }
+
+        $start = ResultPolicyVersion::startYear((string) $current->academic_year) - 1;
+        $previousYear = $start.'/'.($start + 1);
+        $decisions = fn (string $status) => PromotionDecision::query()
+            ->current()
+            ->where('school_id', $schoolId)
+            ->where('academic_year', $previousYear)
+            ->where('status', $status)
+            ->with(['student', 'department'])
+            ->get();
+
+        $this->approveMany($decisions(PromotionDecision::RECOMMENDED), $user);
+        $result = $this->applyMany($decisions(PromotionDecision::APPROVED), $user);
+
+        if ($result['done'] > 0 || $result['skipped'] !== []) {
+            Log::info('Promotions applied automatically', ['school_id' => $schoolId, 'academic_year' => $previousYear, 'applied' => $result['done'], 'skipped' => $result['skipped'], 'user_id' => $user->id]);
+        }
+
+        return $result;
     }
 
     /**
