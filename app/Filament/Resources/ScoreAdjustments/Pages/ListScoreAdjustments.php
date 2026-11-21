@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The queue waiting for a decision, the self-approved fail→pass changes, and
- * every adjustment; asking for a correction or a moderation.
+ * every adjustment; asking for a correction or a moderation, and for the
+ * Admin, a moderation asked for and approved in one step.
  */
 class ListScoreAdjustments extends ListRecords
 {
@@ -89,6 +90,27 @@ class ListScoreAdjustments extends ListRecords
                         $data['reason'],
                         auth()->user(),
                     ), 'Moderation requested', $action);
+                }),
+            Action::make('moderateAndApprove')
+                ->label('Moderate and approve')
+                ->icon(Heroicon::OutlinedCheckBadge)
+                ->color('gray')
+                ->visible(fn (): bool => $canRequest() && auth()->user()->isAdmin())
+                ->modalWidth('3xl')
+                ->modalDescription('Asks for the moderation and approves it yourself in one step; both are recorded. It goes on the course totals the next time results are compiled. Refused while results it changes are finalized.')
+                ->modalSubmitActionLabel('Moderate and approve')
+                ->schema(fn (): array => ScoreAdjustmentResource::moderationFields(approveNow: true))
+                ->action(function (array $data, Action $action): void {
+                    $schoolId = auth()->user()->school_id;
+
+                    $this->request(fn (ManageScoreAdjustments $adjustments): ScoreAdjustmentBatch => $adjustments->moderateAndApprove(
+                        Course::query()->where('school_id', $schoolId)->findOrFail($data['course_id']),
+                        AcademicSession::query()->where('school_id', $schoolId)->findOrFail($data['academic_session_id']),
+                        (string) $data['delta'],
+                        $data['who'] === 'chosen' ? array_map('intval', $data['registration_ids'] ?? []) : null,
+                        $data['reason'],
+                        auth()->user(),
+                    ), 'Moderation approved', $action);
                 }),
         ];
     }

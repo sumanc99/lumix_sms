@@ -281,7 +281,7 @@ class ScoreAdjustmentResource extends Resource
      *
      * @return array<int, mixed>
      */
-    public static function moderationFields(): array
+    public static function moderationFields(bool $approveNow = false): array
     {
         $schoolId = auth()->user()->school_id;
 
@@ -312,6 +312,7 @@ class ScoreAdjustmentResource extends Resource
             Radio::make('who')
                 ->label('Students')
                 ->options(['everyone' => 'Everyone approved for the course this session', 'chosen' => 'Only the students I choose'])
+                ->helperText('When adding marks to everyone, students already passing the course are left out.')
                 ->default('everyone')
                 ->required()
                 ->live(),
@@ -333,7 +334,7 @@ class ScoreAdjustmentResource extends Resource
                 ->required(fn (Get $get): bool => $get('who') === 'chosen')
                 ->live(),
             Callout::make('What it changes')
-                ->description(fn (Get $get): string => is_array($preview = self::moderationPreview($get)) ? self::describeModeration($preview) : (string) $preview)
+                ->description(fn (Get $get): string => is_array($preview = self::moderationPreview($get)) ? self::describeModeration($preview, $approveNow) : (string) $preview)
                 ->status(fn (Get $get): string => match (true) {
                     ! is_array($preview = self::moderationPreview($get)) || $preview['problems'] !== [] => 'danger',
                     collect($preview['items'])->contains('crosses_pass_threshold', true) => 'warning',
@@ -435,13 +436,14 @@ class ScoreAdjustmentResource extends Resource
     /**
      * @param  array<string, mixed>  $preview
      */
-    protected static function describeModeration(array $preview): string
+    protected static function describeModeration(array $preview, bool $approveNow = false): string
     {
         $crossing = collect($preview['items'])->where('crosses_pass_threshold', true);
         $text = count($preview['items'])." student(s) can be moderated. The largest moderation allowed (with any already approved) is {$preview['largest']}.";
 
         if ($crossing->isNotEmpty()) {
-            $text .= " It turns a fail into a pass for {$crossing->count()}: ".$crossing->map(fn (array $item): string => "{$item['student']} {$item['original_grade']} → {$item['new_grade']}")->implode('; ').'. It needs a second person to approve it.';
+            $text .= " It turns a fail into a pass for {$crossing->count()}: ".$crossing->map(fn (array $item): string => "{$item['student']} {$item['original_grade']} → {$item['new_grade']}")->implode('; ').'.'
+                .($approveNow ? ' You approve it yourself, so it is listed as self-approved.' : ' It needs a second person to approve it.');
         }
 
         return $text;

@@ -760,7 +760,7 @@ it('refuses corrections that are not real changes or not possible', function () 
 it('moderates course totals within the largest moderation, applied when compiled, never touching the marks', function () {
     $s = adjustmentScenario();
 
-    $request = adjustments()->requestModeration($s['csc201'], $s['current'], '+3', null, 'Exam was too hard', $s['officer']);
+    $request = adjustments()->requestModeration($s['csc201'], $s['current'], '+3', [$s['adaReg']->id, $s['bolaReg']->id], 'Exam was too hard', $s['officer']);
     $items = $request->items()->get()->keyBy('student_id');
 
     // Ada 38 -> 41 (F -> E), Bola 55 -> 58
@@ -775,7 +775,44 @@ it('moderates course totals within the largest moderation, applied when compiled
     expect([(float) $ada->total_score, (float) $ada->moderation, $ada->grade])->toBe([41.0, 3.0, 'E'])
         ->and((float) AssessmentResult::query()->where('course_registration_id', $s['adaReg']->id)->sum('score'))->toBe(38.0)
         // 3 approved; 3 more would make 6, past the largest of 5
-        ->and(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '3', null, 'again', $s['officer']))->toThrow(DomainException::class, 'goes past the largest moderation of 5.00');
+        ->and(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '3', [$s['adaReg']->id], 'again', $s['officer']))->toThrow(DomainException::class, 'goes past the largest moderation of 5.00');
+});
+
+it('adds marks to everyone failing the course, leaving out those already passing, but takes marks from everyone', function () {
+    $s = adjustmentScenario('50');
+
+    // Ada 38 (F) is moderated; Bola 55 (C) already passes and is left out
+    $added = adjustments()->requestModeration($s['csc201'], $s['current'], '+3', null, 'Exam was too hard', $s['officer']);
+
+    expect($added->items()->pluck('student_id')->all())->toBe([$s['ada']->id])
+        ->and(adjustments()->previewModeration($s['csc201'], $s['current'], '+3', null)['items'])->toHaveCount(1);
+
+    adjustments()->approve($added, $s['admin']);
+
+    // with the 3 approved, Ada passes too (41, E), so there is no one left to add marks to
+    expect(fn () => adjustments()->requestModeration($s['csc201'], $s['current'], '+1', null, 'again', $s['officer']))->toThrow(DomainException::class, 'already passes it')
+        ->and(adjustments()->requestModeration($s['csc201'], $s['current'], '-2', null, 'Too generous', $s['officer'])->items()->count())->toBe(2);
+});
+
+it('lets the Admin ask for a moderation and approve it in one step, without the self-approval setting', function () {
+    $s = adjustmentScenario();
+
+    expect(fn () => adjustments()->moderateAndApprove($s['csc201'], $s['current'], '-1', null, 'x', $s['officer']))->toThrow(DomainException::class, 'Only the Admin');
+
+    // Ada F -> E: the school doesn't allow self-approved fail -> pass, but the Admin's one step does it anyway
+    $batch = adjustments()->moderateAndApprove($s['csc201'], $s['current'], '+3', null, 'Exam was too hard', $s['admin']);
+
+    expect(SchoolResultSetting::forSchool($s['school']->id)->allow_self_approved_fail_to_pass)->toBeFalse()
+        ->and($batch->only(['kind', 'status', 'crosses_pass_threshold', 'requested_by', 'decided_by', 'self_approved', 'self_approval_reason']))
+        ->toBe(['kind' => 'moderation', 'status' => 'approved', 'crosses_pass_threshold' => true, 'requested_by' => $s['admin']->id, 'decided_by' => $s['admin']->id, 'self_approved' => true, 'self_approval_reason' => 'Exam was too hard']);
+});
+
+it('keeps nothing when the Admin\'s one-step moderation can\'t be approved', function () {
+    $s = adjustmentScenario();
+    lifecycle()->submitApproveAndFinalize($s['batch'], $s['admin']);
+
+    expect(fn () => adjustments()->moderateAndApprove($s['csc201'], $s['current'], '+3', null, 'Exam was too hard', $s['admin']))->toThrow(DomainException::class, 'are finalized')
+        ->and(ScoreAdjustmentBatch::count())->toBe(0);
 });
 
 it('refuses a moderation that would push a total past 0 or the course total, never clamping it', function () {

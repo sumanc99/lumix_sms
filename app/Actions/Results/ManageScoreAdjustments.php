@@ -35,7 +35,9 @@ use InvalidArgumentException;
  * (reopen them first), checks everything again, applies corrections to the
  * marks, and marks compiled results it changes out of date. Moderations are
  * applied when results are compiled. Nothing is ever applied on its own to
- * reach a pass mark.
+ * reach a pass mark. Adding marks to everyone on a course moderates only the
+ * students failing it; the Admin can ask for a moderation and approve it in
+ * one step, without the self-approval setting.
  */
 class ManageScoreAdjustments
 {
@@ -80,7 +82,7 @@ class ManageScoreAdjustments
 
     /**
      * @param  string|int|float  $delta  marks to add (negative to take away), at most 2 decimals
-     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session
+     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session (when adding marks, only those failing it)
      *
      * @throws DomainException saying what is wrong
      */
@@ -101,7 +103,7 @@ class ManageScoreAdjustments
      * course total and grade now and after, and the students it can't be
      * applied to (it is then refused as a whole).
      *
-     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session
+     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session (when adding marks, only those failing it)
      * @return array{largest: string, items: array<int, array{student: string, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool}>, problems: array<int, string>}
      *
      * @throws DomainException when it can't be worked out at all
@@ -125,6 +127,31 @@ class ManageScoreAdjustments
     }
 
     /**
+     * The Admin asking for a moderation and approving it in one step, each
+     * recorded as usual. When it turns a fail into a pass it is approved
+     * whatever the school's self-approval setting, and listed as
+     * self-approved with the moderation's reason. When it can't be approved
+     * (e.g. results it changes are finalized), nothing is kept.
+     *
+     * @param  array<int, int>|null  $registrationIds  as for requestModeration()
+     *
+     * @throws DomainException saying what is wrong
+     */
+    public function moderateAndApprove(Course $course, AcademicSession $session, string|int|float $delta, ?array $registrationIds, string $reason, User $user): ScoreAdjustmentBatch
+    {
+        if (! $user->isAdmin()) {
+            throw new DomainException('Only the Admin can ask for and approve a moderation in one step.');
+        }
+
+        return DB::transaction(function () use ($course, $session, $delta, $registrationIds, $reason, $user): ScoreAdjustmentBatch {
+            $batch = $this->requestModeration($course, $session, $delta, $registrationIds, $reason, $user);
+            $this->decide($batch, $user, null, $reason, true, adminOneStep: true);
+
+            return $batch->refresh();
+        });
+    }
+
+    /**
      * Whether this person approving would need the school's self-approval
      * setting: it turns a fail into a pass, and they asked for it.
      */
@@ -143,9 +170,20 @@ class ManageScoreAdjustments
      */
     public function approve(ScoreAdjustmentBatch $batch, User $user, ?string $note = null, ?string $selfApprovalReason = null, bool $confirmed = false): void
     {
+        $this->decide($batch, $user, $note, $selfApprovalReason, $confirmed, adminOneStep: false);
+    }
+
+    /**
+     * Approves the batch; in the Admin's one step (moderateAndApprove()) an
+     * own fail → pass change doesn't need the school's self-approval setting.
+     *
+     * @throws DomainException saying why it can't be approved
+     */
+    protected function decide(ScoreAdjustmentBatch $batch, User $user, ?string $note, ?string $selfApprovalReason, bool $confirmed, bool $adminOneStep): void
+    {
         $this->ensureCanDecide($batch, $user);
 
-        DB::transaction(function () use ($batch, $user, $note, $selfApprovalReason, $confirmed): void {
+        DB::transaction(function () use ($batch, $user, $note, $selfApprovalReason, $confirmed, $adminOneStep): void {
             $batch = ScoreAdjustmentBatch::query()->whereKey($batch->id)->lockForUpdate()->firstOrFail();
 
             if (! $batch->isPending()) {
@@ -166,7 +204,7 @@ class ManageScoreAdjustments
             $self = false;
 
             if ($this->needsSecondPerson($batch, $user)) {
-                if (! $this->selfApprovalAllowed($batch)) {
+                if (! $adminOneStep && ! $this->selfApprovalAllowed($batch)) {
                     throw new DomainException('This turns a fail into a pass, and you asked for it: another person has to approve it.');
                 }
 
@@ -287,9 +325,10 @@ class ManageScoreAdjustments
 
     /**
      * A moderation's items, checked, and every student it can't be applied
-     * to, with why.
+     * to, with why. Adding marks to everyone leaves out the students whose
+     * course total (with moderations already approved) is already a pass.
      *
-     * @param  array<int, int>|null  $registrationIds
+     * @param  array<int, int>|null  $registrationIds  only these students; null for everyone approved for the course this session
      * @return array{items: array<int, array{course_registration_id: int, student_id: int, original_total: string, new_total: string, original_grade: string, new_grade: string, crosses_pass_threshold: bool, student: string, delta: string, sign: int}>, problems: array<int, string>}
      *
      * @throws DomainException when it can't be applied to anyone
@@ -321,6 +360,20 @@ class ManageScoreAdjustments
 
         if ($registrations->isEmpty()) {
             throw new DomainException('No approved students to moderate.');
+        }
+
+        // adding marks to everyone leaves out those already passing
+        if ($registrationIds === null && ! $negative) {
+            $grader = new GradeCalculator($snapshot->scale);
+            $registrations = $registrations->reject(function (CourseRegistration $registration) use ($grader, $snapshot): bool {
+                $total = array_sum($this->marks($registration)) + $this->approvedModeration($registration->id);
+
+                return $grader->grade(Scaled::format(max(0, min($total, $snapshot->scale->courseTotal)), Scaled::SCORE))->band->isPass;
+            });
+
+            if ($registrations->isEmpty()) {
+                throw new DomainException('Everyone approved for the course already passes it, so there is no one to add marks to.');
+            }
         }
 
         $items = [];
