@@ -22,7 +22,7 @@ class GradingScheme extends Model
     /** @use HasFactory<GradingSchemeFactory> */
     use HasFactory;
 
-    public const LOCKED_MESSAGE = 'An active result policy uses this grading scheme, so its values can no longer change (results worked out with them must stay the same). Copy it as a new scheme and use the copy in a new policy version.';
+    public const LOCKED_MESSAGE = 'Results or opening balances have been worked out with this grading scheme, so its values can no longer change (they must stay the same). Create a new scheme and use it in a new policy version.';
 
     protected $fillable = [
         'school_id', 'name', 'course_total_score', 'score_precision', 'score_rounding', 'max_grade_point',
@@ -59,14 +59,18 @@ class GradingScheme extends Model
     }
 
     /**
-     * Used by a result policy version that is (or was) in force, so its values
-     * can no longer change: results already worked out with them must stay
-     * the same. To change them, copy the scheme and use the copy in a new
-     * policy version.
+     * Results (not discarded) have been compiled, or opening balances checked,
+     * with a policy version using it, so its values can no longer change:
+     * what was worked out with them must stay the same. Until then, even a
+     * scheme in force can be corrected. To change it after, use a new scheme
+     * in a new policy version.
      */
     public function isLocked(): bool
     {
-        return $this->policyVersions()->where('status', '!=', ResultPolicyVersion::DRAFT)->exists();
+        $versions = $this->policyVersions()->select('id');
+
+        return ResultCompilation::query()->whereIn('result_policy_version_id', $versions)->where('status', '!=', ResultCompilation::DISCARDED)->exists()
+            || OpeningBalance::query()->whereIn('result_policy_version_id', $versions)->exists();
     }
 
     public function confirmer(): BelongsTo

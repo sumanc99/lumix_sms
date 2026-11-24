@@ -267,14 +267,22 @@ class ManageOpeningBalance
      * The rules the balance is checked with: those in force for the
      * student's programme in the current academic year, as at import.
      *
-     * @throws DomainException when none are in force
+     * @throws DomainException when none are in force, or its grading scheme is not confirmed
      */
     protected function policy(OpeningBalance $balance): PolicySnapshot
     {
         $year = AcademicSession::currentFor($balance->school_id)?->academic_year;
-        $snapshot = $year === null ? null : $this->policies->snapshot($balance->school_id, $balance->student->department?->programme_type, $year);
+        $version = $year === null ? null : $this->policies->version($balance->school_id, $balance->student->department?->programme_type, $year);
 
-        return $snapshot ?? throw new DomainException('No result policy is in force for the student\'s programme in the current academic year, so the balance can\'t be checked.');
+        if ($version === null) {
+            throw new DomainException('No result policy is in force for the student\'s programme in the current academic year, so the balance can\'t be checked.');
+        }
+
+        if (! $version->gradingScheme->isConfirmed()) {
+            throw new DomainException("The grading scheme \"{$version->gradingScheme->name}\" was changed and hasn't been confirmed again, so the balance can't be checked. Confirm it first.");
+        }
+
+        return $this->policies->freeze($version);
     }
 
     protected function whole(mixed $value, string $label): int

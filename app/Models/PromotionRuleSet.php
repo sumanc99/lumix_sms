@@ -17,7 +17,7 @@ class PromotionRuleSet extends Model
     /** @use HasFactory<PromotionRuleSetFactory> */
     use HasFactory;
 
-    public const LOCKED_MESSAGE = 'An active result policy uses these promotion rules, so they can no longer change (decisions made with them must stay the same). Copy them as a new rule set and use the copy in a new policy version.';
+    public const LOCKED_MESSAGE = 'Results or promotions have been worked out with these promotion rules, so they can no longer change (decisions made with them must stay the same). Create a new rule set and use it in a new policy version.';
 
     protected $fillable = ['school_id', 'name', 'template_key', 'confirmed_by', 'confirmed_at'];
 
@@ -44,14 +44,18 @@ class PromotionRuleSet extends Model
     }
 
     /**
-     * Used by a result policy version that is (or was) in force, so its values
-     * can no longer change: results already worked out with them must stay
-     * the same. To change them, copy the rule set and use the copy in a new
-     * policy version.
+     * Results (not discarded) have been compiled, or promotions worked out,
+     * with a policy version using it, so its rules can no longer change:
+     * decisions made with them must stay the same. Until then, even a rule
+     * set in force can be corrected. To change it after, use a new rule set
+     * in a new policy version.
      */
     public function isLocked(): bool
     {
-        return $this->policyVersions()->where('status', '!=', ResultPolicyVersion::DRAFT)->exists();
+        $versions = $this->policyVersions()->select('id');
+
+        return ResultCompilation::query()->whereIn('result_policy_version_id', $versions)->where('status', '!=', ResultCompilation::DISCARDED)->exists()
+            || PromotionDecision::query()->whereIn('result_policy_version_id', $versions)->exists();
     }
 
     public function confirmer(): BelongsTo

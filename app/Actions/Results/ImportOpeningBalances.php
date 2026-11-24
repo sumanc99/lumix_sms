@@ -208,13 +208,21 @@ class ImportOpeningBalances
             }
 
             $programme = $student->department?->programme_type;
-            $snapshot = $this->policies->snapshot($schoolId, $programme, $academicYear);
+            $version = $this->policies->version($schoolId, $programme, $academicYear);
 
-            if ($snapshot === null) {
+            if ($version === null) {
                 $this->error(self::BALANCES, $number, $matric, 'No result policy is in force for '.(Department::PROGRAMME_TYPES[$programme] ?? 'this programme')." in {$academicYear}, so this balance can't be checked. Activate one first.");
 
                 continue;
             }
+
+            if (! $version->gradingScheme->isConfirmed()) {
+                $this->error(self::BALANCES, $number, $matric, "The grading scheme \"{$version->gradingScheme->name}\" was changed and hasn't been confirmed again, so this balance can't be checked. Confirm it first.");
+
+                continue;
+            }
+
+            $snapshot = $this->policies->freeze($version);
 
             $maxPoint = $snapshot->scale->maxGradePoint;
             $problems = array_filter([

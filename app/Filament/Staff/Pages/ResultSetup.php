@@ -369,7 +369,7 @@ class ResultSetup extends Page
 
     protected function confirmation(GradingScheme|PromotionRuleSet $model): string
     {
-        $locked = $model->isLocked() ? ' In use by a policy in force, so it can no longer change.' : '';
+        $locked = $model->isLocked() ? ' Results have been worked out with it, so it can no longer change.' : '';
 
         return $model->isConfirmed()
             ? 'Confirmed by '.($model->confirmer?->name ?? 'a former user').' on '.$model->confirmed_at->format('j M Y').'.'.$locked

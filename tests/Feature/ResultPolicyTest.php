@@ -138,28 +138,19 @@ it('refuses a scheme or rules of another school, and settings that are not valid
     ], $admin))->toThrow(InvalidArgumentException::class, 'Choose one of this school\'s grading schemes. Choose one of this school\'s promotion rule sets. Choose which attempt counts when a course is repeated. The largest moderation must be a mark from 0 to 100');
 });
 
-it('locks the values of a scheme and rules once a version using them is in force, but not their names', function () {
+it('lets a scheme and rules in force change while nothing is worked out with them, unconfirming them', function () {
     $admin = policyAdmin();
     $version = confirmedDraft($admin);
-    $scheme = $version->gradingScheme;
     $schemes = app(SaveGradingScheme::class);
-    $values = $schemes->current($scheme);
-    $values['bands'][0]['remark'] = 'Failed';
-
-    // a draft does not lock anything
-    $scheme = $schemes->handle($admin->school_id, $scheme, $values, confirm: true, user: $admin);
-    activate($version, '2026/2027', $admin);
-    $values['bands'][0]['remark'] = 'Fail';
-
-    expect(fn () => $schemes->handle($admin->school_id, $scheme, $values, confirm: true, user: $admin))->toThrow(DomainException::class, GradingScheme::LOCKED_MESSAGE)
-        ->and($schemes->handle($admin->school_id, $scheme, [...$schemes->current($scheme), 'name' => 'Renamed'], confirm: false, user: $admin)->name)->toBe('Renamed');
-
     $ruleSets = app(SavePromotionRuleSet::class);
+    activate($version, '2026/2027', $admin);
+    $values = $schemes->current($version->gradingScheme);
+    $values['bands'][0]['remark'] = 'Failed';
     $rules = $ruleSets->current($version->promotionRuleSet);
     $rules['rules'][0]['min_cgpa'] = '1.50';
 
-    expect(fn () => $ruleSets->handle($admin->school_id, $version->promotionRuleSet, $rules, confirm: true, user: $admin))
-        ->toThrow(DomainException::class, PromotionRuleSet::LOCKED_MESSAGE);
+    expect($schemes->handle($admin->school_id, $version->gradingScheme, $values, confirm: false, user: $admin)->isConfirmed())->toBeFalse()
+        ->and($ruleSets->handle($admin->school_id, $version->promotionRuleSet, $rules, confirm: false, user: $admin)->isConfirmed())->toBeFalse();
 });
 
 it('keeps what a version uses, and a policy that has been in force', function () {

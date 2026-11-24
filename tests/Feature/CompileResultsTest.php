@@ -29,9 +29,11 @@ use App\Models\CourseRegistration;
 use App\Models\CourseRegistrationSubmission;
 use App\Models\CourseResult;
 use App\Models\Department;
+use App\Models\GradingScheme;
 use App\Models\Level;
 use App\Models\OpeningBalance;
 use App\Models\ProgressionPath;
+use App\Models\PromotionRuleSet;
 use App\Models\ResultCompilation;
 use App\Models\ResultPolicyVersion;
 use App\Models\School;
@@ -403,6 +405,58 @@ it('locks the students\' opening balances when their results are finalized', fun
     lifecycle()->finalize($batch, $setup['admin']);
 
     expect($balance->fresh()->isLocked())->toBeTrue();
+});
+
+it('lets the scheme in force change until results or opening balances are worked out with it, confirmed again before compiling', function () {
+    $setup = compileSchool();
+    $scheme = $setup['version']->gradingScheme;
+    $schemes = app(SaveGradingScheme::class);
+    $fourPoint = $schemes->current($scheme);
+    $fourPoint['max_grade_point'] = '4.00';
+    $fourPoint['bands'] = array_map(fn (array $band): array => [...$band, 'grade_point' => min((float) $band['grade_point'], 4.0)], $fourPoint['bands']);
+    $fourPoint['classification_bands'] = [];
+
+    $scheme = $schemes->handle($setup['school']->id, $scheme, $fourPoint, confirm: false, user: $setup['admin']);
+
+    expect(readiness($setup)['blocks'])->toContain("The grading scheme \"{$scheme->name}\" was changed and hasn't been confirmed again. Confirm it under Grading schemes.");
+
+    $scheme = $schemes->handle($setup['school']->id, $scheme, $fourPoint, confirm: true, user: $setup['admin']);
+    $batch = compiledBatch($setup);
+    $fourPoint['bands'][0]['remark'] = 'Failed';
+
+    expect($scheme->isLocked())->toBeTrue()
+        ->and(fn () => $schemes->handle($setup['school']->id, $scheme, $fourPoint, confirm: true, user: $setup['admin']))->toThrow(DomainException::class, GradingScheme::LOCKED_MESSAGE);
+
+    lifecycle()->discard($batch, 'Wrong scale', $setup['admin']);
+
+    expect($scheme->isLocked())->toBeFalse();
+
+    OpeningBalance::create(['school_id' => $setup['school']->id, 'student_id' => $setup['bola']->id, 'ctcr' => 10, 'ctce' => 10, 'ctgp' => '30', 'computed_cgpa' => '3.00', 'result_policy_version_id' => $setup['version']->id]);
+
+    expect($scheme->isLocked())->toBeTrue();
+});
+
+it('lets the promotion rules in force change until results are worked out with them, confirmed again before compiling', function () {
+    $setup = compileSchool();
+    $ruleSet = $setup['version']->promotionRuleSet;
+    $ruleSets = app(SavePromotionRuleSet::class);
+    $rules = $ruleSets->current($ruleSet);
+    $rules['rules'][0]['min_cgpa'] = '1.50';
+
+    $ruleSet = $ruleSets->handle($setup['school']->id, $ruleSet, $rules, confirm: false, user: $setup['admin']);
+
+    expect(readiness($setup)['blocks'])->toContain("The promotion rules \"{$ruleSet->name}\" were changed and haven't been confirmed again. Confirm them under Promotion rule sets.");
+
+    $ruleSet = $ruleSets->handle($setup['school']->id, $ruleSet, $rules, confirm: true, user: $setup['admin']);
+    $batch = compiledBatch($setup);
+    $rules['rules'][0]['min_cgpa'] = '1.00';
+
+    expect($ruleSet->isLocked())->toBeTrue()
+        ->and(fn () => $ruleSets->handle($setup['school']->id, $ruleSet, $rules, confirm: true, user: $setup['admin']))->toThrow(DomainException::class, PromotionRuleSet::LOCKED_MESSAGE);
+
+    lifecycle()->discard($batch, 'Wrong rules', $setup['admin']);
+
+    expect($ruleSet->isLocked())->toBeFalse();
 });
 
 it('discards results never finalized, keeping the batch\'s history, and compiles them again later', function () {

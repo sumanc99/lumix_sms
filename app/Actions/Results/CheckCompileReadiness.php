@@ -70,6 +70,14 @@ class CheckCompileReadiness
             if ($snapshot === null) {
                 $blocks[] = 'No result policy is in force for '.(Department::PROGRAMME_TYPES[$department->programme_type] ?? 'this programme')." in {$session->academic_year}. Activate one under Result policies.";
             }
+
+            if ($version !== null && ! $version->gradingScheme->isConfirmed()) {
+                $blocks[] = "The grading scheme \"{$version->gradingScheme->name}\" was changed and hasn't been confirmed again. Confirm it under Grading schemes.";
+            }
+
+            if ($version !== null && ! $version->promotionRuleSet->isConfirmed()) {
+                $blocks[] = "The promotion rules \"{$version->promotionRuleSet->name}\" were changed and haven't been confirmed again. Confirm them under Promotion rule sets.";
+            }
         }
 
         if ($department->progression_path_id === null) {
