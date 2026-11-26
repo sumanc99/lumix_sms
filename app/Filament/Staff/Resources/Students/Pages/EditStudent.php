@@ -29,7 +29,9 @@ class EditStudent extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            // the policy refuses a student with results; show why instead of hiding it
             DeleteAction::make()
+                ->authorizationTooltip()
                 ->before(function (): void {
                     $this->deleteRedirectUrl = $this->listUrl();
                 })

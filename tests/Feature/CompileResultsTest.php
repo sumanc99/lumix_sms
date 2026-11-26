@@ -44,6 +44,7 @@ use App\Models\SemesterResult;
 use App\Models\Student;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Policies\StudentPolicy;
 use Illuminate\Database\QueryException;
 use OpenSpout\Reader\XLSX\Reader;
 
@@ -457,6 +458,22 @@ it('lets the promotion rules in force change until results are worked out with t
     lifecycle()->discard($batch, 'Wrong rules', $setup['admin']);
 
     expect($ruleSet->isLocked())->toBeFalse();
+});
+
+it('refuses to delete a student with compiled results, saying why, until the results are discarded', function () {
+    $setup = compileSchool();
+    $batch = compiledBatch($setup);
+    $policy = new StudentPolicy;
+    $response = $policy->delete($setup['admin'], $setup['ada']);
+
+    expect($response->denied())->toBeTrue()
+        ->and($response->message())->toBe(StudentPolicy::HAS_RESULTS_MESSAGE)
+        ->and($response->message(2, 3))->toBe('2 of the selected students have compiled results, promotion decisions or score adjustments, so they were not deleted.')
+        ->and($policy->delete($setup['admin'], $setup['bola'])->allowed())->toBeTrue();
+
+    lifecycle()->discard($batch, 'Wrong student', $setup['admin']);
+
+    expect($policy->delete($setup['admin'], $setup['ada'])->allowed())->toBeTrue();
 });
 
 it('discards results never finalized, keeping the batch\'s history, and compiles them again later', function () {

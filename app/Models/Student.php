@@ -152,6 +152,17 @@ class Student extends Authenticatable implements FilamentUser
         return $this->academic_status === self::ACTIVE;
     }
 
+    /**
+     * Compiled results, promotion decisions or score adjustments record this
+     * student, so the record must be kept (the database refuses to delete it).
+     */
+    public function hasResults(): bool
+    {
+        return SemesterResult::query()->where('student_id', $this->id)->exists()
+            || PromotionDecision::query()->where('student_id', $this->id)->exists()
+            || ScoreAdjustment::query()->where('student_id', $this->id)->exists();
+    }
+
     public function courseRegistrations(): HasMany
     {
         return $this->hasMany(CourseRegistration::class);
