@@ -720,9 +720,9 @@ it('produces the summary sheet as a PDF with only the semester and cumulative fi
         ->and($html)->toContain('<th>CTCR</th><th>CTCE</th><th>CTGP</th><th>CGPA</th>')
         ->toContain('Carry Over')
         ->toContain($ada['cgpa'])
-        // the failed elective and the brought-in GST101; Bola has none
+        // the failed elective and the brought-in GST101; Bola passed everything
         ->toContain('GST101, CSC205')
-        ->toContain('None')
+        ->toContain('Pass')
         // no course columns
         ->not->toContain('CSC201<br>');
 });

@@ -79,7 +79,7 @@
                     <td class="strong">{{ $row['gpa'] ?? '–' }}</td>
                     <td>{{ $row['ctcr'] }}</td><td>{{ $row['ctce'] }}</td><td>{{ $row['ctgp'] }}</td>
                     <td class="strong">{{ $row['cgpa'] ?? '–' }}{{ $row['restated'] ? '†' : '' }}</td>
-                    <td class="left">{{ implode(', ', $row['outstanding']) ?: 'None' }}</td>
+                    <td class="left">{{ implode(', ', $row['outstanding']) ?: 'Pass' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="13">No results in this batch.</td></tr>
