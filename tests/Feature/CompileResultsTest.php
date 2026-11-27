@@ -718,10 +718,10 @@ it('produces the summary sheet as a PDF with only the semester and cumulative fi
     expect(app(GenerateBroadsheet::class)->summaryPdf($batch)->output())->toStartWith('%PDF')
         ->and($data['title'])->toBe('Semester Result Summary')
         ->and($html)->toContain('<th>CTCR</th><th>CTCE</th><th>CTGP</th><th>CGPA</th>')
-        ->toContain('Carry Over')
+        ->toContain('Remark')
         ->toContain($ada['cgpa'])
         // the failed elective and the brought-in GST101; Bola passed everything
-        ->toContain('GST101, CSC205')
+        ->toContain('RPT: GST101, CSC205')
         ->toContain('Pass')
         // no course columns
         ->not->toContain('CSC201<br>');

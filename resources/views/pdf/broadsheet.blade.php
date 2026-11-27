@@ -67,7 +67,7 @@
                 @endif
                 <th colspan="5" class="group">This semester</th>
                 <th colspan="4" class="group">Cumulative</th>
-                <th rowspan="2">Carry Over</th>
+                <th rowspan="2">Remark</th>
             </tr>
             <tr>
                 @foreach ($courses as $course)
@@ -97,7 +97,7 @@
                     <td class="strong">{{ $row['gpa'] ?? '–' }}</td>
                     <td>{{ $row['ctcr'] }}</td><td>{{ $row['ctce'] }}</td><td>{{ $row['ctgp'] }}</td>
                     <td class="strong">{{ $row['cgpa'] ?? '–' }}{{ $row['restated'] ? '†' : '' }}</td>
-                    <td class="left">{{ implode(', ', $row['outstanding']) ?: 'Pass' }}</td>
+                    <td class="left">{{ $row['outstanding'] ? 'RPT: '.implode(', ', $row['outstanding']) : 'Pass' }}</td>
                 </tr>
             @empty
                 <tr><td colspan="{{ 15 + $courses->count() }}">No results in this batch.</td></tr>
@@ -110,7 +110,7 @@
     </p>
     <p class="key">
         Key: score / grade per course; red = fail; * = carryover; – = not taken. TCR/TCE/TCF = units registered / earned / failed this semester; TGP = grade points; CTCR/CTCE/CTGP = cumulative.
-        † = cumulative figures restated after an earlier change. Carry Over = failed and not yet passed, including courses brought in from before Lumix.
+        † = cumulative figures restated after an earlier change. RPT = courses to repeat: failed and not yet passed, including courses brought in from before Lumix.
         @foreach ($courses as $course) {{ $course['code'] }}: {{ $course['title'] }} ({{ $course['units'] }} u){{ $loop->last ? '.' : ';' }} @endforeach
     </p>
 
